@@ -107,6 +107,8 @@ The `Event` struct captures HTTP request/response data for observability:
 | `RequestBody` | `[]byte` | Request body |
 | `ResponseBody` | `[]byte` | Response body |
 | `ResponseHeaders` | `http.Header` | Response headers |
+| `ProjectID` | `string` | Project of the caller; empty when the request was denied before token validation succeeded |
+| `TokenID` | `string` | Obfuscated token, never the raw token; empty when the request was denied before token validation succeeded |
 
 ## Configuration Options
 

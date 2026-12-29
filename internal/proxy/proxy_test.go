@@ -17,6 +17,7 @@ import (
 	"errors"
 
 	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/middleware"
 	"github.com/sofatutor/llm-proxy/internal/token"
 	"github.com/stretchr/testify/assert"
@@ -2001,6 +2002,68 @@ func TestNewTransparentProxyWithLoggerAndObservability(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, proxy)
 	assert.NotNil(t, proxy.obsMiddleware)
+}
+
+func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
+	const rawToken = "sk-abcdefghijklmnopqrstuv"
+	upstream := createMockAPIServer(t) // echoes the Authorization header that it receives
+	defer upstream.Close()
+
+	tests := []struct {
+		name          string
+		validateErr   error
+		projectActive bool
+		wantStatus    int
+		wantProjectID string
+		wantTokenID   string
+	}{
+		{"valid token", nil, true, http.StatusOK, "p1", "sk-abcde...stuv"},
+		{"inactive project", nil, false, http.StatusForbidden, "p1", "sk-abcde...stuv"},
+		{"invalid token", errors.New("unknown"), true, http.StatusUnauthorized, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			validator := new(MockTokenValidator)
+			validator.On("ValidateTokenWithTracking", mock.Anything, rawToken).Return("p1", tt.validateErr)
+			store := new(MockProjectStore)
+			store.On("GetProjectActive", mock.Anything, "p1").Return(tt.projectActive, nil)
+			store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)
+
+			bus := eventbus.NewInMemoryEventBus(1)
+			defer bus.Stop()
+			events := bus.Subscribe()
+			p, err := NewTransparentProxyWithLoggerAndObservability(ProxyConfig{
+				TargetBaseURL:        upstream.URL,
+				AllowedEndpoints:     []string{"/v1/chat/completions"},
+				AllowedMethods:       []string{http.MethodPost},
+				EnforceProjectActive: true,
+			}, validator, store, zap.NewNop(), middleware.ObservabilityConfig{Enabled: true, EventBus: bus})
+			require.NoError(t, err)
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o"}`))
+			req.Header.Set("Authorization", "Bearer "+rawToken)
+			w := httptest.NewRecorder()
+			p.Handler().ServeHTTP(w, req)
+			require.Equal(t, tt.wantStatus, w.Code)
+
+			var evt eventbus.Event
+			select {
+			case evt = <-events:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no event published")
+			}
+			assert.Equal(t, tt.wantProjectID, evt.ProjectID)
+			assert.Equal(t, tt.wantTokenID, evt.TokenID)
+
+			serialized, err := json.Marshal(evt)
+			require.NoError(t, err)
+			assert.NotContains(t, string(serialized), rawToken)
+			// JSON encodes the bodies as base64, so check their plain form too.
+			assert.NotEmpty(t, evt.ResponseBody)
+			assert.NotContains(t, string(evt.ResponseBody), rawToken)
+			assert.NotContains(t, string(evt.RequestBody), rawToken)
+		})
+	}
 }
 
 // --- Project Active Enforcement Coverage ---
