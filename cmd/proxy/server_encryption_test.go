@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -175,10 +174,6 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, _ := newSQLiteFixture(t, []string{encryptValue(t, encryptor, "sk-invented")}, nil)
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			require.NoError(t, err)
-			addr := listener.Addr().String()
-			require.NoError(t, listener.Close())
 
 			// The timeout stops a server that starts by mistake.
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -187,7 +182,7 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 			child.Dir = t.TempDir() // holds no .env file
 			child.Env = []string{
 				childMarker + "=1",
-				"LISTEN_ADDR=" + addr,
+				"LISTEN_ADDR=127.0.0.1:0",
 				"MANAGEMENT_TOKEN=invented-management-token",
 				"LLM_PROXY_EVENT_BUS=in-memory",
 				"DB_DRIVER=sqlite",

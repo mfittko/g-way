@@ -40,6 +40,8 @@ At each start, the server compares `ENCRYPTION_KEY` with the stored data. It exi
 
 If only some encrypted provider keys do not decrypt, the server starts. It logs an error at each start with the failing count, the total and the project IDs. See [Some Provider Keys Fail](#some-provider-keys-fail).
 
+If the database holds no encrypted provider key, the server cannot detect a wrong key, because token hashes do not depend on the key.
+
 In daemon mode, the parent process still reports a start. The reason for a refusal is in the log file.
 
 If `ENCRYPTION_KEY` is not set and the database holds no encrypted or hashed value, the server starts, logs a warning and stores sensitive data in plaintext. For production deployments, you can force a hard failure instead:
