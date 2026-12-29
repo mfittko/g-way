@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -1361,120 +1362,120 @@ func TestNewTransparentProxy_Coverage(t *testing.T) {
 	}
 }
 
-// --- CIRCUIT BREAKER TESTS ---
-func TestTransparentProxy_CircuitBreaker_OpensOnRepeatedFailures(t *testing.T) {
-	failures := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		failures++
-		w.WriteHeader(http.StatusGatewayTimeout) // 504 (transient)
-	}))
-	defer server.Close()
-
-	p := newTestProxyWithConfig(ProxyConfig{
-		TargetBaseURL:    server.URL,
-		AllowedEndpoints: []string{"/test"},
-		AllowedMethods:   []string{"GET"},
-	})
-
-	handler := p.Handler() // Reuse the same handler for all requests
-
-	// Hit the proxy enough times to trip the circuit breaker (threshold is 5)
-	for i := 0; i < 5; i++ {
-		req := httptest.NewRequest("GET", "/test", nil)
-		req.Header.Set("Authorization", "Bearer valid-token")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		resp := w.Result()
-		if err := resp.Body.Close(); err != nil {
-			t.Logf("Failed to close response body: %v", err)
-		}
-		if resp.StatusCode != http.StatusGatewayTimeout {
-			t.Errorf("expected 504 (upstream failure), got %d", resp.StatusCode)
-		}
+// --- FAILURE ISOLATION TESTS ---
+func TestHandler_FailuresOfOneProjectDoNotAffectAnother(t *testing.T) {
+	tests := []struct {
+		name       string
+		upgrade    string
+		keyErr     error
+		wantStatus int
+	}{
+		{name: "invalid Upgrade header", upgrade: "caf\u00e9", wantStatus: http.StatusBadGateway},
+		{name: "failed API key lookup", keyErr: errors.New("lookup failed"), wantStatus: http.StatusServiceUnavailable},
+		{name: "response header timeout", wantStatus: http.StatusGatewayTimeout},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var reachedByB atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer key-b" {
+					<-r.Context().Done() // no answer for project A
+					return
+				}
+				reachedByB.Add(1)
+			}))
+			defer upstream.Close()
 
-	// Next request should get 503 from circuit breaker
-	req := httptest.NewRequest("GET", "/test", nil)
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	resp := w.Result()
-	if err := resp.Body.Close(); err != nil {
-		t.Logf("Failed to close response body: %v", err)
-	}
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("expected 503 from circuit breaker, got %d", resp.StatusCode)
+			validator := new(MockTokenValidator)
+			validator.On("ValidateTokenWithTracking", mock.Anything, "token-a").Return("a", nil)
+			validator.On("ValidateTokenWithTracking", mock.Anything, "token-b").Return("b", nil)
+			store := new(MockProjectStore)
+			store.On("GetAPIKeyForProject", mock.Anything, "a").Return("key-a", tt.keyErr)
+			store.On("GetAPIKeyForProject", mock.Anything, "b").Return("key-b", nil)
+			p, err := NewTransparentProxyWithLogger(ProxyConfig{
+				TargetBaseURL:         upstream.URL,
+				AllowedEndpoints:      []string{"/test"},
+				AllowedMethods:        []string{http.MethodGet},
+				ResponseHeaderTimeout: 300 * time.Millisecond,
+			}, validator, store, zap.NewNop())
+			require.NoError(t, err)
+			handler := p.Handler()
+
+			for range 6 {
+				req := httptest.NewRequest(http.MethodGet, "/test", nil)
+				req.Header.Set("Authorization", "Bearer token-a")
+				if tt.upgrade != "" {
+					req.Header.Set("Connection", "Upgrade")
+					req.Header.Set("Upgrade", tt.upgrade)
+				}
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				assert.Equal(t, tt.wantStatus, w.Code)
+			}
+
+			req := httptest.NewRequest(http.MethodGet, "/test", nil)
+			req.Header.Set("Authorization", "Bearer token-b")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.Equal(t, int32(1), reachedByB.Load())
+		})
 	}
 }
 
-func TestTransparentProxy_CircuitBreaker_ClosesOnRecovery(t *testing.T) {
-	failures := 0
-	var allowSuccess bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowSuccess {
-			failures++
-			w.WriteHeader(http.StatusGatewayTimeout) // 504 (transient)
+func TestHandler_ForwardsEveryRequestAfterUpstream503s(t *testing.T) {
+	const failures = 6
+	var cachedCalls, liveCalls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/cached" {
+			cachedCalls.Add(1)
+			w.Header().Set("Cache-Control", "public, max-age=60")
+			_, _ = io.WriteString(w, "from cache")
 			return
 		}
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write([]byte(`{"ok":true}`)); err != nil {
-			t.Logf("Failed to write response: %v", err)
+		if liveCalls.Add(1) <= failures {
+			w.Header().Set("Retry-After", "7")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, "model overloaded")
+			return
 		}
+		_, _ = io.WriteString(w, "recovered")
 	}))
-	defer server.Close()
+	defer upstream.Close()
 
-	p := newTestProxyWithConfig(ProxyConfig{
-		TargetBaseURL:    server.URL,
-		AllowedEndpoints: []string{"/test"},
-		AllowedMethods:   []string{"GET"},
-	})
-
-	handler := p.Handler()
-
-	// Use a short cooldown for test speed
-	cooldown := 100 * time.Millisecond
-
-	// Trip the circuit breaker (threshold is 5)
-	for i := 0; i < 5; i++ {
-		req := httptest.NewRequest("GET", "/test", nil)
-		req = req.WithContext(context.WithValue(req.Context(), cbCooldownOverrideKey, cooldown))
+	handler := newTestProxyWithConfig(ProxyConfig{
+		TargetBaseURL:           upstream.URL,
+		AllowedEndpoints:        []string{"/cached", "/live"},
+		AllowedMethods:          []string{http.MethodGet},
+		HTTPCacheEnabled:        true,
+		HTTPCacheMaxObjectBytes: 1024,
+	}).Handler()
+	send := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("Authorization", "Bearer valid-token")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
+		return w
 	}
 
-	// Next request should get 503 from circuit breaker
-	req := httptest.NewRequest("GET", "/test", nil)
-	req = req.WithContext(context.WithValue(req.Context(), cbCooldownOverrideKey, cooldown))
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	resp := w.Result()
-	if err := resp.Body.Close(); err != nil {
-		t.Logf("Failed to close response body: %v", err)
-	}
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("expected 503 from circuit breaker, got %d", resp.StatusCode)
+	require.Equal(t, http.StatusOK, send("/cached").Code)
+	for range failures {
+		w := send("/live")
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		assert.Equal(t, "model overloaded", w.Body.String())
+		assert.Equal(t, "7", w.Header().Get("Retry-After"))
 	}
 
-	// Wait for cooldown
-	t.Log("Waiting for circuit breaker cooldown...")
-	time.Sleep(cooldown + 10*time.Millisecond)
-	allowSuccess = true
+	hit := send("/cached")
+	assert.Equal(t, http.StatusOK, hit.Code)
+	assert.Equal(t, "from cache", hit.Body.String())
+	assert.Equal(t, "hit", hit.Header().Get("X-PROXY-CACHE"))
+	assert.Equal(t, int32(1), cachedCalls.Load())
 
-	// Now the circuit breaker should close and allow traffic again
-	req = httptest.NewRequest("GET", "/test", nil)
-	req = req.WithContext(context.WithValue(req.Context(), cbCooldownOverrideKey, cooldown))
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	resp = w.Result()
-	if err := resp.Body.Close(); err != nil {
-		t.Logf("Failed to close response body: %v", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected 200 after circuit breaker recovery, got %d", resp.StatusCode)
-	}
+	next := send("/live")
+	assert.Equal(t, http.StatusOK, next.Code)
+	assert.Equal(t, "recovered", next.Body.String())
+	assert.Equal(t, int32(failures+1), liveCalls.Load())
 }
 
 // --- VALIDATION SCOPE TESTS ---
