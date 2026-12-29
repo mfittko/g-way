@@ -265,7 +265,6 @@ The Event Dispatcher is a standalone service that can run:
 **Key Features:**
 - Pluggable backend architecture
 - Configurable batching and retry logic
-- Circuit breaker pattern for backend failures
 - Graceful shutdown with event preservation
 
 ## Core Implementation: ReverseProxy
