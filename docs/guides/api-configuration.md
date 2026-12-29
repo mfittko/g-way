@@ -200,7 +200,8 @@ An empty `allowed_endpoints` or `allowed_methods` list does not make the file in
 - A path matches an entry only when both are equal. `/v1/models` admits `/v1/models`. It denies `/v1/models/gpt-4o` and `/v1/modelsX`. The query string is not part of the match.
 - An entry that ends in `/*` admits one or more further path segments. `/v1/images/*` admits `/v1/images/edits` and denies `/v1/images`. To admit both, list both entries.
 - An empty or missing list denies every path.
-- A path with dot segments, a double slash, a trailing slash or an encoded slash (`%2F`) is denied, also when its cleaned form is in the list.
+- A path with encoded dot segments (`%2e%2e`), an encoded slash (`%2F`) or a trailing slash is denied, also when its cleaned form is in the list.
+- The server redirects a path with plain dot segments or a double slash to its cleaned path with a 307 status. The allowlist applies to the redirected request.
 
 A denied path gets a 404 error with the code `endpoint_not_found`.
 
