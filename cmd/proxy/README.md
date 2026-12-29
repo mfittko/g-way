@@ -133,7 +133,7 @@ llm-proxy openai chat --token $PROXY_TOKEN
 llm-proxy openai chat --token your-proxy-token
 
 # Chat with customized parameters
-llm-proxy openai chat --token your-proxy-token --model gpt-4 --temperature 0.9 --system "You are a helpful coding assistant."
+llm-proxy openai chat --token your-proxy-token --model gpt-4o --temperature 0.9 --system "You are a helpful coding assistant."
 
 # Show timing information with verbose mode
 llm-proxy openai chat --token $PROXY_TOKEN --verbose
@@ -234,7 +234,7 @@ curl -X POST http://localhost:8080/manage/tokens \
 
 # For a more customized chat experience
 ./llm-proxy openai chat --token PROXY_TOKEN \
-  --model gpt-4 \
+  --model gpt-4o \
   --temperature 0.8 \
   --system "You are a helpful assistant specializing in coding."
 ```

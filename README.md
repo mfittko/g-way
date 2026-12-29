@@ -212,7 +212,7 @@ Example:
 ```bash
 curl -H "Authorization: Bearer <withering-token>" \
      -H "Content-Type: application/json" \
-     -d '{"model":"gpt-4","messages":[{"role":"user","content":"Hello"}]}' \
+     -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}' \
      http://localhost:8080/v1/chat/completions
 ```
 

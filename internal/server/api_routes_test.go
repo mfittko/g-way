@@ -4,13 +4,82 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/config"
+	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
+
+func TestInitializeAPIRoutes_IncompleteProviders(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "api_providers.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+default_api: complete
+apis:
+  no_methods:
+    base_url: https://no-methods.example.com
+    allowed_endpoints: [/v1/test]
+    allowed_methods: []
+  complete:
+    base_url: https://complete.example.com
+    allowed_endpoints: [/v1/test]
+    allowed_methods: [GET]
+  empty:
+    base_url: https://empty.example.com
+`), 0o600))
+
+	srv, err := New(&config.Config{
+		APIConfigPath:      configPath,
+		DefaultAPIProvider: "complete",
+		EventBusBackend:    "in-memory",
+	}, &mockTokenStore{}, &mockProjectStore{})
+	require.NoError(t, err)
+	core, logs := observer.New(zapcore.WarnLevel)
+	srv.logger = zap.New(core)
+	require.NoError(t, srv.initializeAPIRoutes())
+
+	// One warning per incomplete provider, and no warning about the built-in config.
+	got := []map[string]any{}
+	for _, entry := range logs.All() {
+		got = append(got, entry.ContextMap())
+	}
+	assert.Equal(t, []map[string]any{
+		{"provider": "empty", "empty_lists": []any{"allowed_endpoints", "allowed_methods"}},
+		{"provider": "no_methods", "empty_lists": []any{"allowed_methods"}},
+	}, got)
+
+	status := func(path string) int {
+		rr := httptest.NewRecorder()
+		srv.server.Handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		return rr.Code
+	}
+	assert.Equal(t, http.StatusUnauthorized, status("/v1/test"), "the selected provider serves its own path")
+	assert.Equal(t, http.StatusNotFound, status("/v1/models"), "the built-in config is not used")
+}
+
+func TestShippedOpenAIConfigMatchesFallback(t *testing.T) {
+	shipped, err := proxy.LoadAPIConfigFromFile("../../config/api_providers.yaml")
+	require.NoError(t, err)
+	want := shipped.APIs["openai"]
+	require.NotNil(t, want)
+	assert.ElementsMatch(t, []string{
+		"/v1/chat/completions", "/v1/models", "/v1/embeddings", "/v1/moderations",
+	}, want.AllowedEndpoints)
+
+	srv, err := New(&config.Config{EventBusBackend: "in-memory"}, &mockTokenStore{}, &mockProjectStore{})
+	require.NoError(t, err)
+	got := srv.fallbackAPIConfig().APIs["openai"]
+	assert.Equal(t, want.AllowedEndpoints, got.AllowedEndpoints)
+	assert.Equal(t, want.AllowedMethods, got.AllowedMethods)
+	assert.NotEmpty(t, got.ParamWhitelist)
+	assert.Equal(t, want.ParamWhitelist, got.ParamWhitelist)
+}
 
 // TestAPIRoutesInitialization tests the initialization of API routes
 func TestAPIRoutesInitialization(t *testing.T) {

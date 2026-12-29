@@ -297,7 +297,9 @@ Advanced API provider settings are configured in `api_providers.yaml`.
 | `DEFAULT_API_PROVIDER` | string | `openai` | Default API provider |
 | `OPENAI_API_URL` | string | `https://api.openai.com` | Base URL for OpenAI API |
 
-See [API Configuration Guide](api-configuration.md) for detailed provider configuration.
+Endpoints match exactly, or by an entry that ends in `/*`. An empty `allowed_endpoints` or `allowed_methods` list denies every request of the provider. If the file is missing or invalid, the proxy uses a built-in OpenAI configuration with the same allowlists as the shipped `openai` entry.
+
+See [API Configuration Guide](../guides/api-configuration.md) for detailed provider configuration.
 
 ## Performance Tuning
 
@@ -449,7 +451,8 @@ The proxy validates configuration at startup and will fail if:
 - `MANAGEMENT_TOKEN` is not set
 - `DATABASE_URL` is invalid (when using PostgreSQL)
 - `ENCRYPTION_KEY` is not 32 bytes (when provided)
-- API provider configuration is malformed
+
+A malformed API provider configuration does not stop the proxy. It logs a warning and uses the built-in OpenAI configuration.
 
 Check logs for configuration errors:
 ```bash

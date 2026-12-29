@@ -122,7 +122,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
   -H "Authorization: Bearer sk-wt-your-token-here" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gpt-4",
+    "model": "gpt-4o",
     "messages": [{"role": "user", "content": "Hello!"}]
   }'
 ```

@@ -55,8 +55,8 @@ apis:
 Each API provider has the following configuration options:
 
 - `base_url`: The base URL of the API provider (required)
-- `allowed_endpoints`: A list of endpoint paths that are allowed to be accessed (required)
-- `allowed_methods`: A list of HTTP methods that are allowed (required)
+- `allowed_endpoints`: A list of endpoint paths that are allowed to be accessed. An empty or missing list denies every path. See [Endpoint Matching](#endpoint-matching).
+- `allowed_methods`: A list of HTTP methods that are allowed. An empty or missing list denies every method. See [Method Validation](#method-validation).
 - `timeouts`: Timeout settings for various operations
   - `request`: Overall request timeout
   - `response_header`: Timeout for receiving response headers
@@ -100,6 +100,13 @@ apis:
 ```
 
 **param_whitelist**: Use this to restrict which models or other parameters can be used in requests. If a request specifies a value not in the whitelist, it will be rejected with a 400 error.
+
+The check applies to the whole provider:
+
+- The proxy parses every POST request with a non-empty body as a JSON object. The `Content-Type` header has no effect on the check.
+- A body that is not a JSON object is rejected with a 400 error and the code `invalid_request_body`. The proxy also rejects a compressed body.
+- Multipart endpoints (audio transcription and translation, file upload, image edits and variations) need a configuration without `param_whitelist`.
+- A request that does not name a listed parameter passes the check.
 
 **allowed_origins**: Use this to enforce CORS policies. Only requests from these origins will be accepted. If not set, all origins are allowed by default.
 
@@ -180,19 +187,39 @@ For unlimited tokens, the proxy can batch `request_count`/`last_used_at` updates
 
 ## Example Configuration
 
-See [api_providers_example.yaml](../config/api_providers_example.yaml) for a comprehensive example configuration with multiple API providers.
+See [api_providers_example.yaml](../../config/api_providers_example.yaml) for a comprehensive example configuration with multiple API providers.
 
 ## Fallback Behavior
 
-If the configuration file cannot be loaded or contains errors, the proxy will fall back to a default OpenAI configuration with common endpoints. This ensures that the proxy can still function even without a valid configuration file.
+If the configuration file is missing or invalid, the proxy logs a warning and uses a built-in OpenAI configuration. The built-in configuration has the same `allowed_endpoints`, `allowed_methods` and `param_whitelist` as the `openai` entry in the shipped `config/api_providers.yaml`. The Docker image contains no configuration file, so a container without a mounted file uses the built-in configuration.
+
+An empty `allowed_endpoints` or `allowed_methods` list does not make the file invalid. The proxy loads the file, logs one warning for each provider with an empty list, and denies the requests of that provider. The other providers work. To recover, complete the list that the warning names and restart the proxy.
 
 ## Endpoint Matching
 
-Endpoints are matched by prefix. For example, if `/v1/chat/completions` is in the allowed endpoints, then both `/v1/chat/completions` and `/v1/chat/completions?temperature=0.7` will match.
+- A path matches an entry only when both are equal. `/v1/models` admits `/v1/models`. It denies `/v1/models/gpt-4o` and `/v1/modelsX`. The query string is not part of the match.
+- An entry that ends in `/*` admits one or more further path segments. `/v1/images/*` admits `/v1/images/edits` and denies `/v1/images`. To admit both, list both entries.
+- An empty or missing list denies every path.
+- A path with encoded dot segments (`%2e%2e`), an encoded slash (`%2F`) or a trailing slash is denied, also when its cleaned form is in the list.
+- The server redirects a path with plain dot segments or a double slash to its cleaned path with a 307 status. The allowlist applies to the redirected request.
+
+A denied path gets a 404 error with the code `endpoint_not_found`.
 
 ## Method Validation
 
-HTTP methods (GET, POST, DELETE, etc.) are validated against the `allowed_methods` list. If a request uses a method that is not in the list, it will be rejected with a 405 Method Not Allowed error.
+HTTP methods (GET, POST, DELETE, etc.) are validated against the `allowed_methods` list. If a request uses a method that is not in the list, it will be rejected with a 405 Method Not Allowed error. An empty or missing list denies every method. The proxy answers `OPTIONS` requests itself, and they never reach the provider.
+
+## Breaking Change: Narrower Defaults
+
+Earlier versions matched endpoints by prefix, rejected a configuration file with an empty `allowed_endpoints` or `allowed_methods` list and used the built-in configuration instead, and had wider defaults. Check these points before you upgrade:
+
+- The shipped `openai` entry and the built-in configuration admit only `/v1/chat/completions`, `/v1/embeddings`, `/v1/models` and `/v1/moderations`. To use another endpoint, add it to `allowed_endpoints` in your own configuration file.
+- The built-in configuration no longer admits `DELETE`.
+- A deployment without a configuration file now also gets the model list of the `openai` entry. A request for a model outside the list gets a 400 error.
+- The shipped `anthropic` entry admits only the models `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5`.
+- An entry no longer admits the paths below it. Add a `/*` entry for each endpoint with subpaths, for example `/v1/files/*`.
+- A configuration file with an empty `allowed_endpoints` or `allowed_methods` list now loads. Only the provider with the empty list denies its requests.
+- With a `param_whitelist`, a POST body that is not a JSON object is rejected, whatever its `Content-Type` is.
 
 ## Testing Your Configuration
 

@@ -755,7 +755,7 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 func (p *TransparentProxy) Handler() http.Handler {
 	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Short-circuit OPTIONS requests: no auth required, respond with 204 and CORS headers
-		if r.Method == http.MethodOptions {
+		if strings.EqualFold(r.Method, http.MethodOptions) {
 			// Set CORS headers for preflight requests
 			if origin := r.Header.Get("Origin"); origin != "" {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -1163,7 +1163,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			}
 
 			// Let the dedicated preflight handler answer before request validation.
-			if r.Method == http.MethodOptions {
+			if strings.EqualFold(r.Method, http.MethodOptions) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -1187,7 +1187,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			}
 
 			// Check if endpoint is allowed
-			if !p.isEndpointAllowed(r.URL.Path) {
+			if !p.isEndpointAllowed(r.URL) {
 				p.logger.Warn("Endpoint not allowed",
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path))
@@ -1201,41 +1201,45 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			// --- End of validation scope ---
 
 			// --- Begin param whitelist validation ---
-			if r.Method == http.MethodPost && len(p.config.ParamWhitelist) > 0 && r.Header.Get("Content-Type") == "application/json" {
+			// The client controls Content-Type, so the check does not depend on it.
+			// EqualFold matches isMethodAllowed, which also admits "post".
+			if strings.EqualFold(r.Method, http.MethodPost) && len(p.config.ParamWhitelist) > 0 {
 				// Read and buffer the body for validation and later proxying
 				var bodyBytes []byte
+				var err error
 				if r.Body != nil {
-					bodyBytes, _ = io.ReadAll(r.Body)
+					bodyBytes, err = io.ReadAll(r.Body)
 				}
-				if len(bodyBytes) > 0 {
+				if err != nil || len(bodyBytes) > 0 {
 					var bodyMap map[string]interface{}
-					if err := json.Unmarshal(bodyBytes, &bodyMap); err == nil {
-						for param, allowed := range p.config.ParamWhitelist {
-							if val, ok := bodyMap[param]; ok {
-								valStr := ""
-								switch v := val.(type) {
-								case string:
-									valStr = v
-								case float64:
-									valStr = fmt.Sprintf("%v", v)
-								default:
-									valStr = fmt.Sprintf("%v", v)
+					if err == nil {
+						err = json.Unmarshal(bodyBytes, &bodyMap)
+					}
+					// JSON null parses without an error and leaves the map nil.
+					if err != nil || bodyMap == nil {
+						writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
+							Error: "Request body must be a JSON object",
+							Code:  "invalid_request_body",
+						})
+						return
+					}
+					for param, allowed := range p.config.ParamWhitelist {
+						if val, ok := bodyMap[param]; ok {
+							valStr := fmt.Sprintf("%v", val)
+							found := false
+							// Support glob expressions in allowed values
+							for _, allowedVal := range allowed {
+								if ok, _ := path.Match(allowedVal, valStr); ok {
+									found = true
+									break
 								}
-								found := false
-								// Support glob expressions in allowed values
-								for _, allowedVal := range allowed {
-									if ok, _ := path.Match(allowedVal, valStr); ok {
-										found = true
-										break
-									}
-								}
-								if !found {
-									writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
-										Error: fmt.Sprintf("Parameter '%s' value '%s' is not allowed. Allowed patterns: %v", param, valStr, allowed),
-										Code:  "param_not_allowed",
-									})
-									return
-								}
+							}
+							if !found {
+								writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
+									Error: fmt.Sprintf("Parameter '%s' value '%s' is not allowed. Allowed patterns: %v", param, valStr, allowed),
+									Code:  "param_not_allowed",
+								})
+								return
 							}
 						}
 					}
@@ -1361,13 +1365,8 @@ func (p *TransparentProxy) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-// isMethodAllowed checks if a method is in the allowed list
+// isMethodAllowed checks if a method is in the allowed list. An empty list denies every method.
 func (p *TransparentProxy) isMethodAllowed(method string) bool {
-	// If no allowed methods are specified, allow all methods
-	if len(p.config.AllowedMethods) == 0 {
-		return true
-	}
-
 	for _, allowed := range p.config.AllowedMethods {
 		if strings.EqualFold(method, allowed) {
 			return true
@@ -1377,16 +1376,21 @@ func (p *TransparentProxy) isMethodAllowed(method string) bool {
 	return false
 }
 
-// isEndpointAllowed checks if an endpoint is in the allowed list
-func (p *TransparentProxy) isEndpointAllowed(path string) bool {
-	// If no allowed endpoints are specified, allow all endpoints
-	if len(p.config.AllowedEndpoints) == 0 {
-		return true
+// isEndpointAllowed checks if the path of u is in the allowed list. An empty list denies every path.
+// An entry matches exactly, or, when it ends in "/*", admits one or more further segments.
+func (p *TransparentProxy) isEndpointAllowed(u *url.URL) bool {
+	// The upstream receives the escaped path and may resolve dot segments or encoded
+	// slashes, so a path that is not in its plain form is denied.
+	if path.Clean(u.Path) != u.Path || strings.Contains(strings.ToLower(u.EscapedPath()), "%2f") {
+		return false
 	}
 
-	// Check if path matches any allowed endpoint
 	for _, endpoint := range p.config.AllowedEndpoints {
-		if strings.HasPrefix(path, endpoint) {
+		if u.Path == endpoint {
+			return true
+		}
+		// The clean path has no trailing slash, so a match on "/v1/images/" has a further segment.
+		if prefix, ok := strings.CutSuffix(endpoint, "/*"); ok && strings.HasPrefix(u.Path, prefix+"/") {
 			return true
 		}
 	}

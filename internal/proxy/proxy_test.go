@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"errors"
@@ -822,26 +823,214 @@ func TestExtractTokenFromHeader(t *testing.T) {
 
 func TestIsMethodAllowed(t *testing.T) {
 	p := &TransparentProxy{config: ProxyConfig{}}
-	// No allowed methods: allow all
-	assert.True(t, p.isMethodAllowed("GET"))
-	assert.True(t, p.isMethodAllowed("POST"))
+	// No allowed methods: deny all
+	assert.False(t, p.isMethodAllowed("GET"))
+	assert.False(t, p.isMethodAllowed("POST"))
 
 	p.config.AllowedMethods = []string{"GET", "POST"}
 	assert.True(t, p.isMethodAllowed("GET"))
 	assert.True(t, p.isMethodAllowed("POST"))
 	assert.False(t, p.isMethodAllowed("DELETE"))
+
+	// Case insensitivity
+	p.config.AllowedMethods = []string{"get"}
+	assert.True(t, p.isMethodAllowed("GET"))
 }
 
-func TestIsEndpointAllowed(t *testing.T) {
-	p := &TransparentProxy{config: ProxyConfig{}}
-	// No allowed endpoints: allow all
-	assert.True(t, p.isEndpointAllowed("/v1/foo"))
-	assert.True(t, p.isEndpointAllowed("/v1/bar"))
+// newRecordingUpstream returns an upstream that records the body of every request it receives.
+func newRecordingUpstream(t *testing.T) (string, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	bodies := []string{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		bodies = append(bodies, string(body))
+	}))
+	t.Cleanup(upstream.Close)
+	return upstream.URL, &bodies
+}
 
-	p.config.AllowedEndpoints = []string{"/v1/foo", "/v1/bar"}
-	assert.True(t, p.isEndpointAllowed("/v1/foo/extra")) // prefix match
-	assert.True(t, p.isEndpointAllowed("/v1/bar"))
-	assert.False(t, p.isEndpointAllowed("/v1/baz"))
+func TestHandler_EmptyAllowlistDeniesEverything(t *testing.T) {
+	endpoints := []string{"/v1/models"}
+	methods := []string{"GET", "POST"}
+	cases := []struct {
+		name       string
+		endpoints  []string
+		methods    []string
+		wantStatus int
+		wantCode   string
+	}{
+		{"missing endpoints", nil, methods, http.StatusNotFound, "endpoint_not_found"},
+		{"empty endpoints", []string{}, methods, http.StatusNotFound, "endpoint_not_found"},
+		{"missing methods", endpoints, nil, http.StatusMethodNotAllowed, "method_not_allowed"},
+		{"empty methods", endpoints, []string{}, http.StatusMethodNotAllowed, "method_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamURL, bodies := newRecordingUpstream(t)
+			h := newTestProxyWithConfig(ProxyConfig{
+				TargetBaseURL:    upstreamURL,
+				AllowedEndpoints: tc.endpoints,
+				AllowedMethods:   tc.methods,
+			}).Handler()
+
+			for _, method := range []string{"GET", "POST"} {
+				for _, target := range []string{"/v1/models", "/v1/files", "/"} {
+					r := httptest.NewRequest(method, target, nil)
+					r.Header.Set("Authorization", "Bearer valid-token")
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, r)
+					assert.Equal(t, tc.wantStatus, w.Code, "%s %s", method, target)
+					assert.Contains(t, w.Body.String(), tc.wantCode)
+				}
+			}
+
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("OPTIONS", "/v1/models", nil))
+			assert.Equal(t, http.StatusNoContent, w.Code, "OPTIONS is answered locally")
+
+			assert.Empty(t, *bodies, "no request may reach the upstream")
+		})
+	}
+}
+
+func TestHandler_LowerCaseOptionsIsAnsweredLocally(t *testing.T) {
+	cases := []struct {
+		name    string
+		methods []string
+	}{
+		{"OPTIONS listed", []string{"POST", "OPTIONS"}},
+		{"OPTIONS not listed", []string{"POST"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamURL, bodies := newRecordingUpstream(t)
+			h := newTestProxyWithConfig(ProxyConfig{
+				TargetBaseURL:    upstreamURL,
+				AllowedEndpoints: []string{"/v1/chat/completions"},
+				AllowedMethods:   tc.methods,
+				ParamWhitelist:   map[string][]string{"model": {"gpt-4o"}},
+			}).Handler()
+
+			r := httptest.NewRequest("options", "/v1/chat/completions", strings.NewReader(`{"model":"gpt-3.5-turbo"}`))
+			r.Header.Set("Authorization", "Bearer valid-token")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+
+			assert.Equal(t, http.StatusNoContent, w.Code)
+			assert.Empty(t, *bodies, "no request may reach the upstream")
+		})
+	}
+}
+
+func TestHandler_EndpointMatching(t *testing.T) {
+	exact := []string{"/v1/messages", "/v1/models", "/v1/chat/completions"}
+	wildcard := []string{"/v1/images/*"}
+	cases := []struct {
+		name      string
+		endpoints []string
+		target    string
+		allowed   bool
+	}{
+		{"listed path", exact, "/v1/chat/completions", true},
+		{"listed path with query", exact, "/v1/models?limit=1", true},
+		{"unlisted path", exact, "/v1/files", false},
+		{"subpath", exact, "/v1/messages/batches", false},
+		{"longer segment", exact, "/v1/modelsX", false},
+		{"dot segments", exact, "/v1/chat/completions/../files", false},
+		{"dot segments that resolve to a listed path", exact, "/v1/files/../models", false},
+		{"encoded dot segments", exact, "/v1/chat/completions/%2e%2e/files", false},
+		{"encoded slash", exact, "/v1/chat%2Fcompletions", false},
+		{"encoded slash in lower case", exact, "/v1/chat%2fcompletions", false},
+		{"trailing slash", exact, "/v1/chat/completions/", false},
+		{"double slash", exact, "/v1//models", false},
+		{"wildcard segment", wildcard, "/v1/images/edits", true},
+		{"wildcard with two segments", wildcard, "/v1/images/a/b", true},
+		{"wildcard bare path", wildcard, "/v1/images", false},
+		{"wildcard without segment", wildcard, "/v1/images/", false},
+		{"wildcard longer segment", wildcard, "/v1/imagesX", false},
+		{"wildcard encoded dot segments", wildcard, "/v1/images/%2e%2e/files", false},
+		{"wildcard encoded slash", wildcard, "/v1/images/a%2Fb", false},
+		{"entry with trailing slash is no prefix", []string{"/v1/"}, "/v1/models", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamURL, bodies := newRecordingUpstream(t)
+			h := newTestProxyWithConfig(ProxyConfig{
+				TargetBaseURL:    upstreamURL,
+				AllowedEndpoints: tc.endpoints,
+				AllowedMethods:   []string{"GET"},
+			}).Handler()
+
+			r := httptest.NewRequest("GET", tc.target, nil)
+			r.Header.Set("Authorization", "Bearer valid-token")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+
+			if tc.allowed {
+				assert.Equal(t, http.StatusOK, w.Code)
+				assert.Len(t, *bodies, 1)
+				return
+			}
+			assert.Equal(t, http.StatusNotFound, w.Code)
+			assert.Contains(t, w.Body.String(), "endpoint_not_found")
+			assert.Empty(t, *bodies)
+		})
+	}
+}
+
+func TestHandler_ParamWhitelistIgnoresContentType(t *testing.T) {
+	const denied = `{"model":"gpt-3.5-turbo"}`
+	const allowed = `{"model": "gpt-4o", "n": 1}`
+	cases := []struct {
+		name        string
+		method      string
+		contentType string
+		body        io.Reader
+		wantCode    string // empty when the request must reach the upstream
+	}{
+		{"denied model as JSON with charset", "POST", "application/json; charset=utf-8", strings.NewReader(denied), "param_not_allowed"},
+		{"denied model as text", "POST", "text/plain", strings.NewReader(denied), "param_not_allowed"},
+		{"denied model without content type", "POST", "", strings.NewReader(denied), "param_not_allowed"},
+		{"denied model with lower-case method", "post", "application/json", strings.NewReader(denied), "param_not_allowed"},
+		{"invalid JSON", "POST", "application/json", strings.NewReader(`{"model":`), "invalid_request_body"},
+		{"multipart body", "POST", "multipart/form-data; boundary=x", strings.NewReader("--x\r\n"), "invalid_request_body"},
+		{"JSON array", "POST", "application/json", strings.NewReader(`[` + denied + `]`), "invalid_request_body"},
+		{"JSON null", "POST", "application/json", strings.NewReader(`null`), "invalid_request_body"},
+		{"two JSON objects", "POST", "application/json", strings.NewReader(allowed + denied), "invalid_request_body"},
+		{"failed body read", "POST", "application/json", io.MultiReader(strings.NewReader(allowed), iotest.ErrReader(errors.New("read failed"))), "invalid_request_body"},
+		{"allowed model as text", "POST", "text/plain", strings.NewReader(allowed), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamURL, bodies := newRecordingUpstream(t)
+			h := newTestProxyWithConfig(ProxyConfig{
+				TargetBaseURL:    upstreamURL,
+				AllowedEndpoints: []string{"/v1/chat/completions"},
+				AllowedMethods:   []string{"POST"},
+				ParamWhitelist:   map[string][]string{"model": {"gpt-4o"}},
+			}).Handler()
+
+			r := httptest.NewRequest(tc.method, "/v1/chat/completions", tc.body)
+			r.Header.Set("Authorization", "Bearer valid-token")
+			if tc.contentType != "" {
+				r.Header.Set("Content-Type", tc.contentType)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+
+			if tc.wantCode == "" {
+				assert.Equal(t, http.StatusOK, w.Code)
+				assert.Equal(t, []string{allowed}, *bodies, "the body is forwarded unchanged")
+				return
+			}
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Contains(t, w.Body.String(), tc.wantCode)
+			assert.Empty(t, *bodies)
+		})
+	}
 }
 
 func TestValidateRequestMiddleware_MethodNotAllowed(t *testing.T) {
@@ -1327,7 +1516,10 @@ func TestTransparentProxy_ValidationScope_OnlyTokenPathMethod(t *testing.T) {
 
 func TestTransparentProxy_ValidationScope_NoAPISpecificValidation(t *testing.T) {
 	// Setup proxy with no API-specific validation
-	p := newTestProxyWithConfig(ProxyConfig{})
+	p := newTestProxyWithConfig(ProxyConfig{
+		AllowedMethods:   []string{"POST"},
+		AllowedEndpoints: []string{"/v1/test"},
+	})
 	ts := httptest.NewServer(p.Handler())
 	defer ts.Close()
 
@@ -1506,30 +1698,6 @@ func TestResponseRecorder_Flush(t *testing.T) {
 	rec := &responseRecorder{ResponseWriter: &testFlusher{httptest.NewRecorder()}}
 	rec.Flush()
 	assert.True(t, testFlushed, "Flush should call underlying Flusher")
-}
-
-func TestIsEndpointAllowed_EdgeCases(t *testing.T) {
-	p := &TransparentProxy{config: ProxyConfig{}}
-	// No allowed endpoints: allow all
-	assert.True(t, p.isEndpointAllowed("/foo"))
-	p.config.AllowedEndpoints = []string{"/v1/foo"}
-	assert.True(t, p.isEndpointAllowed("/v1/foo"))
-	assert.True(t, p.isEndpointAllowed("/v1/foo/extra")) // prefix match
-	assert.False(t, p.isEndpointAllowed("/v1/bar"))
-}
-
-func TestIsMethodAllowed_EdgeCases(t *testing.T) {
-	p := &TransparentProxy{config: ProxyConfig{}}
-	// No allowed methods: allow all
-	assert.True(t, p.isMethodAllowed("GET"))
-	assert.True(t, p.isMethodAllowed("POST"))
-	p.config.AllowedMethods = []string{"GET", "POST"}
-	assert.True(t, p.isMethodAllowed("GET"))
-	assert.True(t, p.isMethodAllowed("POST"))
-	assert.False(t, p.isMethodAllowed("DELETE"))
-	// Case insensitivity
-	p.config.AllowedMethods = []string{"get"}
-	assert.True(t, p.isMethodAllowed("GET"))
 }
 
 func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {

@@ -1,8 +1,11 @@
 package proxy
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,7 +184,7 @@ func TestValidateAPIConfig(t *testing.T) {
 			},
 		},
 	}
-	assert.Error(t, validateAPIConfig(missingEndpointsConfig), "Config with no allowed endpoints should return error")
+	assert.NoError(t, validateAPIConfig(missingEndpointsConfig), "Config with no allowed endpoints should load")
 
 	// Test missing allowed methods
 	missingMethodsConfig := &APIConfig{
@@ -194,7 +197,33 @@ func TestValidateAPIConfig(t *testing.T) {
 			},
 		},
 	}
-	assert.Error(t, validateAPIConfig(missingMethodsConfig), "Config with no allowed methods should return error")
+	assert.NoError(t, validateAPIConfig(missingMethodsConfig), "Config with no allowed methods should load")
+}
+
+func TestShippedConfig_AnthropicModels(t *testing.T) {
+	cfg, err := LoadAPIConfigFromFile("../../config/api_providers.yaml")
+	require.NoError(t, err)
+	proxyConfig, err := cfg.GetProxyConfigForAPI("anthropic")
+	require.NoError(t, err)
+
+	models := []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"}
+	assert.Equal(t, map[string][]string{"model": models}, proxyConfig.ParamWhitelist)
+
+	upstreamURL, bodies := newRecordingUpstream(t)
+	proxyConfig.TargetBaseURL = upstreamURL
+	h := newTestProxyWithConfig(*proxyConfig).Handler()
+	send := func(model string) int {
+		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+model+`"}`))
+		r.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, model := range models {
+		assert.Equal(t, http.StatusOK, send(model), model)
+	}
+	assert.Equal(t, http.StatusBadRequest, send("claude-fable-5-2"))
+	assert.Len(t, *bodies, len(models))
 }
 
 func TestLoadAPIConfigFromFile_Valid(t *testing.T) {

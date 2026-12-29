@@ -21,9 +21,10 @@ type APIConfig struct {
 type APIProviderConfig struct {
 	// BaseURL is the target API base URL
 	BaseURL string `yaml:"base_url"`
-	// AllowedEndpoints is a list of endpoint prefixes that are allowed to be accessed
+	// AllowedEndpoints is a list of exact paths that are allowed to be accessed.
+	// An entry that ends in "/*" admits the paths below it. An empty list denies every path.
 	AllowedEndpoints []string `yaml:"allowed_endpoints"`
-	// AllowedMethods is a list of HTTP methods that are allowed
+	// AllowedMethods is a list of HTTP methods that are allowed. An empty list denies every method.
 	AllowedMethods []string `yaml:"allowed_methods"`
 	// Timeouts for various operations
 	Timeouts TimeoutConfig `yaml:"timeouts"`
@@ -75,7 +76,8 @@ func LoadAPIConfigFromFile(filePath string) (*APIConfig, error) {
 	return &config, nil
 }
 
-// validateAPIConfig checks that the API configuration is valid
+// validateAPIConfig checks that the API configuration is valid. An empty allowlist is
+// no error: it denies requests, while an error here would activate the built-in config.
 func validateAPIConfig(config *APIConfig) error {
 	if len(config.APIs) == 0 {
 		return fmt.Errorf("no API providers configured")
@@ -90,14 +92,6 @@ func validateAPIConfig(config *APIConfig) error {
 	for name, api := range config.APIs {
 		if api.BaseURL == "" {
 			return fmt.Errorf("API '%s' has empty base_url", name)
-		}
-
-		if len(api.AllowedEndpoints) == 0 {
-			return fmt.Errorf("API '%s' has no allowed_endpoints", name)
-		}
-
-		if len(api.AllowedMethods) == 0 {
-			return fmt.Errorf("API '%s' has no allowed_methods", name)
 		}
 	}
 

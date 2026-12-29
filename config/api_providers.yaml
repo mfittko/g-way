@@ -9,37 +9,47 @@ apis:
   # OpenAI API configuration
   openai:
     base_url: https://api.openai.com
+    # A path matches an entry only when both are equal. An entry that ends in /* admits
+    # the paths below it, but not the bare path. An empty list denies every request.
+    # The built-in fallback config in internal/server/server.go has the same endpoints,
+    # methods and param_whitelist. Change both together.
     allowed_endpoints:
       # Chat completions
       - /v1/chat/completions
-      # Completions
-      - /v1/completions
       # Embeddings
       - /v1/embeddings
       # Models
       - /v1/models
-      # Edits
-      - /v1/edits
-      # Fine-tuning
-      # - /v1/fine-tunes
-      # - /v1/fine_tuning
-      # Files
-      - /v1/files
-      # Images
-      - /v1/images/generations
-      - /v1/images/edits
-      - /v1/images/variations
-      # Audio
-      - /v1/audio/speech
-      - /v1/audio/transcriptions
-      - /v1/audio/translations
       # Moderations
       - /v1/moderations
+      # The paths below are off by default. param_whitelist applies to the whole provider
+      # and denies every POST body that is not a JSON object. Multipart endpoints (audio
+      # transcription and translation, file upload, image edits and variations) therefore
+      # need a config without param_whitelist.
+      # Completions
+      # - /v1/completions
+      # Edits
+      # - /v1/edits
+      # Fine-tuning
+      # - /v1/fine-tunes
+      # - /v1/fine_tuning/*
+      # Files
+      # - /v1/files
+      # - /v1/files/*
+      # Images
+      # - /v1/images/generations
+      # - /v1/images/edits
+      # - /v1/images/variations
+      # Audio
+      # - /v1/audio/speech
+      # - /v1/audio/transcriptions
+      # - /v1/audio/translations
       # Assistants
-      - /v1/threads
-      - /v1/messages
-      - /v1/runs
-    
+      # - /v1/threads
+      # - /v1/threads/*
+      # - /v1/messages
+      # - /v1/runs
+
     allowed_methods:
       - GET
       - POST
@@ -95,6 +105,11 @@ apis:
     connection:
       max_idle_conns: 100
       max_idle_conns_per_host: 20
+    param_whitelist:
+      model:
+        - claude-opus-5-6
+        - claude-sonnet-5-6
+        - claude-haiku-5-5
 
   # Example for a custom API provider
   # custom_api:
