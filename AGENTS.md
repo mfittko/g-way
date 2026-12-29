@@ -117,14 +117,13 @@ ENCRYPTION_KEY=<base64-encoded-32-bytes>
 **Setup**:
 ```bash
 # Generate a secure key
-export ENCRYPTION_KEY=$(openssl rand -base64 32)
-
-# Encrypt existing plaintext data (idempotent)
-llm-proxy migrate encrypt
+openssl rand -base64 32
 
 # Verify encryption status
 llm-proxy migrate encrypt-status
 ```
+
+Save the key in a safe place before you set it as `ENCRYPTION_KEY`. Without the key, encrypted API keys cannot be recovered. To encrypt existing data, follow [Encrypting Existing Data](docs/security/encryption.md#encrypting-existing-data).
 
 **⚠️ Security Notes**:
 - **REQUIRED** for production deployments
