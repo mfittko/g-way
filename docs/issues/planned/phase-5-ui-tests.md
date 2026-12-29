@@ -43,7 +43,7 @@ The following captures the exact UI actions executed during manual Playwright-dr
   { "step": 9, "action": "click", "selector": "a[href='/audit']" },
   { "step": 10, "action": "screenshot", "name": "audit", "fullPage": true },
 
-  { "step": 11, "action": "navigate", "url": "http://localhost:8081/auth/logout" },
+  { "step": 11, "action": "click", "selector": "form[action='/auth/logout'] button" },
   { "step": 12, "action": "navigate", "url": "http://localhost:8081/auth/login" },
   { "step": 13, "action": "screenshot", "name": "login", "fullPage": true },
 

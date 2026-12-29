@@ -8,8 +8,6 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ## December 29, 2026
 
-## December 29, 2026
-
 ### Changed
 
 - **Admin sessions in server memory** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI cookie holds only a random session ID. Every administrator signs in once after the update, and again after each restart of the admin service. "Keep me logged in" ends with a restart. Set a new `MANAGEMENT_TOKEN` after the update, because old cookies contain the token in readable form.

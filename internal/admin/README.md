@@ -84,13 +84,13 @@ sequenceDiagram
     participant AdminUI
     participant ManagementAPI
     
-    Browser->>AdminUI: POST /admin/login (token)
+    Browser->>AdminUI: POST /auth/login (token)
     AdminUI->>ManagementAPI: Validate token
     ManagementAPI-->>AdminUI: Valid
     AdminUI->>AdminUI: Create session
     AdminUI-->>Browser: Set cookie
     
-    Browser->>AdminUI: GET /admin/projects (with cookie)
+    Browser->>AdminUI: GET /projects (with cookie)
     AdminUI->>AdminUI: Validate session
     AdminUI->>ManagementAPI: GET /manage/projects
     ManagementAPI-->>AdminUI: Project list
@@ -104,7 +104,7 @@ sequenceDiagram
 | Storage | The memory of the admin server holds the management token and the expiry. The cookie `llmproxy_session` holds only a random session ID. A restart ends all sessions. |
 | Expiration | The server ends a session after 24 hours, or after 30 days with "Keep me logged in". Only the second case sets `Max-Age` on the cookie. |
 | Security | The cookie has `HttpOnly` and `SameSite=Lax`. It has `Secure` when `X-Forwarded-Proto` starts with `https`. The server answers a cross-origin POST with 403 and reads at most 1 MiB of a request body. |
-| Logout | `POST /auth/logout` deletes the session on the server and expires the cookie. Other sessions stay signed in. |
+| Logout | `POST /auth/logout` deletes the session on the server and expires the cookie. Other sessions stay signed in. A new login in the same browser ends the earlier session. |
 
 ## API Client Usage
 
@@ -154,8 +154,8 @@ The API client forwards browser metadata to the Management API for audit logging
 
 | Route | Method | Description |
 |-------|--------|-------------|
-| `/admin/login` | GET, POST | Login page and authentication |
-| `/admin/logout` | POST | Logout and session termination |
+| `/auth/login` | GET, POST | Login page and authentication |
+| `/auth/logout` | POST | Logout and session termination |
 
 ### Dashboard & Projects
 
