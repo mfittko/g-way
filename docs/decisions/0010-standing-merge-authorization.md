@@ -4,6 +4,8 @@
 
 Accepted, 2026-12-29 ([issue 10](https://github.com/mfittko/g-way/issues/10), [PR 11](https://github.com/mfittko/g-way/pull/11))
 
+Amended by [0050](./0050-merge-after-base-refresh.md) for the draft_gate head condition
+
 ## Context
 
 The dev-loops default `autonomy.humanMergeOnly: true` refuses every agent merge, so each PR waits for a manual merge. The operator `mfittko` granted a standing authorization on 2026-12-29, on the condition that all gates are clean.
