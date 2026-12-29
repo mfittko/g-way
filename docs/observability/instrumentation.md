@@ -80,7 +80,7 @@ These settings primarily affect hot-path performance characteristics rather than
 
 - `LLM_PROXY_API_KEY_CACHE_TTL` (duration): TTL for per-project upstream API key cache (default: 30s).
 - `LLM_PROXY_API_KEY_CACHE_MAX` (int): Max entries for per-project upstream API key cache (default: 10000).
-- `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Cap bytes captured from response bodies for observability events (also bounds OpenAI metadata extraction). Default: 262144.
+- `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Cap bytes captured from response bodies for observability events (also bounds OpenAI metadata extraction). Default: 262144. A longer uncompressed event stream also keeps its last 16 KB.
 
 ## How It Works
 - The middleware wraps all proxy requests and responses.

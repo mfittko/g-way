@@ -797,7 +797,7 @@ func inspectRequestBody(r *http.Request) {
 }
 
 // withIncludeUsage returns the encoded request with stream_options.include_usage set to true.
-// It returns nil when the request is not streamed or already decides on include_usage.
+// It returns nil when the request is not streamed or already has an include_usage key, null included.
 func withIncludeUsage(fields map[string]json.RawMessage) []byte {
 	var stream bool
 	if json.Unmarshal(fields["stream"], &stream) != nil || !stream {
@@ -807,7 +807,7 @@ func withIncludeUsage(fields map[string]json.RawMessage) []byte {
 	if raw, ok := fields["stream_options"]; ok && json.Unmarshal(raw, &options) != nil {
 		return nil // not an object, so the upstream decides
 	}
-	if v, ok := options["include_usage"]; ok && string(v) != "null" {
+	if _, ok := options["include_usage"]; ok {
 		return nil
 	}
 	if options == nil {

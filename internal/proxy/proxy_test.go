@@ -2070,23 +2070,28 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 const observedToken = "sk-abcdefghijklmnopqrstuv"
 
 // newObservedProxy returns a proxy for the given upstream that publishes to the returned channel.
-func newObservedProxy(t *testing.T, upstreamURL string, enabled bool) (*TransparentProxy, <-chan eventbus.Event) {
+func newObservedProxy(t *testing.T, upstreamURL string, enabled bool, configure ...func(*ProxyConfig)) (*TransparentProxy, <-chan eventbus.Event) {
 	t.Helper()
 	validator := new(MockTokenValidator)
 	validator.On("ValidateTokenWithTracking", mock.Anything, observedToken).Return("p1", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", errors.New("unknown"))
+	validator.On("ValidateToken", mock.Anything, observedToken).Return("p1", nil) // cache hits
 	store := new(MockProjectStore)
 	store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)
 
 	bus := eventbus.NewInMemoryEventBus(1)
 	t.Cleanup(bus.Stop)
 	events := bus.Subscribe()
-	p, err := NewTransparentProxyWithLoggerAndObservability(ProxyConfig{
+	cfg := ProxyConfig{
 		TargetBaseURL:    upstreamURL,
 		AllowedEndpoints: []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/embeddings"},
 		AllowedMethods:   []string{http.MethodPost},
 		ParamWhitelist:   map[string][]string{"model": {"gpt-*", "claude-*"}},
-	}, validator, store, zap.NewNop(), middleware.ObservabilityConfig{Enabled: enabled, EventBus: bus})
+	}
+	for _, c := range configure {
+		c(&cfg)
+	}
+	p, err := NewTransparentProxyWithLoggerAndObservability(cfg, validator, store, zap.NewNop(), middleware.ObservabilityConfig{Enabled: enabled, EventBus: bus})
 	require.NoError(t, err)
 	return p, events
 }
@@ -2131,8 +2136,8 @@ func TestHandler_AddsIncludeUsageToStreamedChatCompletions(t *testing.T) {
 		{name: "other option", path: chat, body: streamed + `,"stream_options":{"n":9223372036854775807,"s":"<"}}`,
 			wantOptions: `{"include_usage":true,"n":9223372036854775807,"s":"<"}`},
 		{name: "null stream_options", path: chat, body: streamed + `,"stream_options":null}`, wantOptions: `{"include_usage":true}`},
-		{name: "null include_usage", path: chat, body: streamed + `,"stream_options":{"include_usage":null}}`, wantOptions: `{"include_usage":true}`},
 
+		{name: "null include_usage", path: chat, body: streamed + `,"stream_options":{"include_usage":null}}`},
 		{name: "include_usage false", path: chat, body: streamed + `,"stream_options":{"include_usage":false}}`},
 		{name: "include_usage true", path: chat, body: streamed + `,"stream_options":{"include_usage":true}}`},
 		{name: "stream_options not an object", path: chat, body: streamed + `,"stream_options":"<x>"}`},
@@ -2177,6 +2182,46 @@ func TestHandler_AddsIncludeUsageToStreamedChatCompletions(t *testing.T) {
 			assert.Equal(t, sent, forwarded)
 		})
 	}
+}
+
+func TestHandler_CachesStreamedChatCompletionWithAddedIncludeUsage(t *testing.T) {
+	var upstreamBodies [][]byte
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		upstreamBodies = append(upstreamBodies, body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprintf(w, "data: {\"call\":%d}\n\ndata: [DONE]\n\n", len(upstreamBodies))
+	}))
+	defer upstream.Close()
+
+	p, _ := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) {
+		cfg.HTTPCacheEnabled = true
+		cfg.HTTPCacheStreamResponses = true
+	})
+	// The handler publishes before it returns, so the counters of this bus need no waiting.
+	bus := eventbus.NewInMemoryEventBus(2)
+	defer bus.Stop()
+	p.obsMiddleware = middleware.NewObservabilityMiddleware(middleware.ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
+	handler := p.Handler()
+
+	send := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o","stream":true}`))
+		req.Header.Set("Authorization", "Bearer "+observedToken)
+		req.Header.Set("Cache-Control", "public, max-age=60")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+		return w
+	}
+	first, second := send(), send()
+
+	require.Len(t, upstreamBodies, 1)
+	assert.JSONEq(t, `{"model":"gpt-4o","stream":true,"stream_options":{"include_usage":true}}`, string(upstreamBodies[0]))
+	assert.Contains(t, first.Body.String(), `{"call":1}`)
+	assert.Equal(t, first.Body.String(), second.Body.String())
+	published, dropped := bus.Stats()
+	assert.Equal(t, 1, published)
+	assert.Zero(t, dropped)
 }
 
 // The step runs without a parameter allowlist too, where no earlier check rejects these bodies.
