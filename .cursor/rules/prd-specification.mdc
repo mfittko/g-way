@@ -38,7 +38,7 @@ Tailor questions to this project’s domains:
 4. **Functional Requirements**: Numbered list, explicit behavior for endpoints, CLI flags, token rules, events, logging.
 5. **Non‑Goals (Out of Scope)**: Keep scope tight.
 6. **Design Considerations (Optional)**: Reference `docs/architecture.md`, `docs/instrumentation.md`, `docs/api-configuration.md`, `PLAN.md` if applicable.
-7. **Technical Considerations (Optional)**: Go 1.23+, SQLite→PostgreSQL, reverse proxy behavior, concurrency model, config loading.
+7. **Technical Considerations (Optional)**: Go 1.27+, SQLite→PostgreSQL, reverse proxy behavior, concurrency model, config loading.
 8. **Success Metrics**: e.g., tests ≥ 90% coverage, `make test` green (with `-race`), `make lint` clean; performance or correctness metrics if relevant.
 9. **Open Questions**: Track items needing decisions.
 

@@ -68,7 +68,7 @@ docker logs llm-proxy
 
 **Go version mismatch**:
 ```bash
-# Error: requires go >= 1.23
+# Error: requires go >= 1.27.5
 
 # Check version
 go version

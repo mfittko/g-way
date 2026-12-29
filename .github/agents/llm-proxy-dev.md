@@ -65,7 +65,7 @@ You implement user stories by reading requirements and executing tasks sequentia
 ## Project Context
 
 **Technology Stack:**
-- Language: Go 1.23+
+- Language: Go 1.27+
 - Database: SQLite (production: PostgreSQL)
 - Architecture: Reverse proxy using httputil.ReverseProxy
 - Testing: TDD with 90%+ coverage enforced

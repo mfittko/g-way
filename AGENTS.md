@@ -24,7 +24,7 @@ This file provides essential context and rules for both human and AI contributor
 - **Admin Management** - CLI and web interface for project/token management
 
 **Technology Stack:**
-- **Language:** Go 1.23+
+- **Language:** Go 1.27+
 - **Database:** SQLite (production: PostgreSQL)
 - **Architecture:** Reverse proxy using `httputil.ReverseProxy`
 - **Deployment:** Docker, single binary, or container orchestration
@@ -32,7 +32,7 @@ This file provides essential context and rules for both human and AI contributor
 ---
 
 ## Development Environment
-- Use Go 1.23+ (see `.tool-versions` or Dockerfile for specifics).
+- Use Go 1.27+ (see `go.mod` for the exact version).
 - Install dependencies with `make deps` or `go mod tidy`.
 - Use `make lint` to run all linters (golangci-lint, gofmt, etc.).
 - Use `make test` to run all tests (unit, race, coverage).
@@ -228,7 +228,7 @@ make help
 ```
 
 **Requirements:**
-- Go 1.23+ (see `.tool-versions` or Dockerfile)
+- Go 1.27+ (see `go.mod`)
 - SQLite for local development
 - Docker for containerized deployment
 

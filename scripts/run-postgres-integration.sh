@@ -10,7 +10,7 @@
 #
 # Prerequisites:
 #   - Docker and Docker Compose installed
-#   - Go 1.23+ installed
+#   - Go 1.27+ installed
 #
 # Environment Variables:
 #   POSTGRES_PASSWORD - PostgreSQL password (default: secret)

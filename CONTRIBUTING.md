@@ -26,7 +26,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 ## Development Environment
 
 1. **Requirements**:
-   - Go 1.23 or higher
+   - Go 1.27 or higher
    - Docker and Docker Compose (for containerized development)
    - Git
 

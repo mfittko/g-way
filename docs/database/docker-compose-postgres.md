@@ -80,7 +80,7 @@ The llm-proxy supports SQLite (default), PostgreSQL, and MySQL as database backe
 ### Prerequisites
 
 - Docker and Docker Compose installed
-- Go 1.23+ (for running integration tests)
+- Go 1.27+ (for running integration tests)
 
 ### Start PostgreSQL Only
 

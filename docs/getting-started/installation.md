@@ -253,11 +253,11 @@ See [Docker Compose PostgreSQL Setup](docker-compose-postgres.md) for detailed P
 
 ### Build from Source
 
-Building from source requires Go 1.23 or later.
+Building from source requires Go 1.27.5 or later.
 
 #### Requirements
 
-- Go 1.23+
+- Go 1.27.5+
 - Make
 - Git
 
@@ -442,7 +442,7 @@ sudo chown -R $(id -u):$(id -g) ./data
 ```bash
 # Check Go version
 go version
-# Required: go1.23 or later
+# Required: go1.27.5 or later
 
 # Update Go from https://go.dev/dl/
 ```

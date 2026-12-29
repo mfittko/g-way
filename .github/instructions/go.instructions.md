@@ -5,7 +5,7 @@ applyTo: "**/*.go"
 # Go-specific instructions
 
 Coding standards:
-- Idiomatic Go 1.23+. Prefer standard library. Clear names; no 1–2 character identifiers.
+- Idiomatic Go 1.27+. Prefer standard library. Clear names; no 1–2 character identifiers.
 - Use guard clauses; handle errors explicitly; return wrapped errors with context.
 - Avoid deep nesting; keep functions small and composable.
 - Do not add TODOs—implement immediately.

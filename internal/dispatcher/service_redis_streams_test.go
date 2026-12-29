@@ -226,7 +226,10 @@ func TestServiceExponentialBackoff(t *testing.T) {
 
 	cancel()
 	select {
-	case <-runDone:
+	case err := <-runDone:
+		if err != nil {
+			t.Errorf("service.Run returned an error: %v", err)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("service.Run did not exit after cancel")
 	}
@@ -304,7 +307,10 @@ func TestServicePermanentError(t *testing.T) {
 
 	cancel()
 	select {
-	case <-runDone:
+	case err := <-runDone:
+		if err != nil {
+			t.Errorf("service.Run returned an error: %v", err)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("service.Run did not exit after cancel")
 	}
@@ -369,7 +375,10 @@ func TestServiceMetricsTracking(t *testing.T) {
 
 	cancel()
 	select {
-	case <-runDone:
+	case err := <-runDone:
+		if err != nil {
+			t.Errorf("service.Run returned an error: %v", err)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("service.Run did not exit after cancel")
 	}

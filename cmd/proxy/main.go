@@ -330,10 +330,10 @@ func writeConfig() {
 
 	// Write new config
 	var buf bytes.Buffer
-	buf.WriteString(fmt.Sprintf("OPENAI_API_KEY=%s\n", openAIAPIKey))
-	buf.WriteString(fmt.Sprintf("MANAGEMENT_TOKEN=%s\n", managementToken))
-	buf.WriteString(fmt.Sprintf("DATABASE_PATH=%s\n", databasePath))
-	buf.WriteString(fmt.Sprintf("LISTEN_ADDR=%s\n", listenAddr))
+	fmt.Fprintf(&buf, "OPENAI_API_KEY=%s\n", openAIAPIKey)
+	fmt.Fprintf(&buf, "MANAGEMENT_TOKEN=%s\n", managementToken)
+	fmt.Fprintf(&buf, "DATABASE_PATH=%s\n", databasePath)
+	fmt.Fprintf(&buf, "LISTEN_ADDR=%s\n", listenAddr)
 	if err := os.WriteFile(configPath, buf.Bytes(), 0644); err != nil {
 		fmt.Printf("Error writing config file: %v\n", err)
 		osExit(1)
