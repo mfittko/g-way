@@ -54,7 +54,7 @@ func (d *DB) RebindQuery(query string) string {
 	for i := 0; i < len(query); i++ {
 		if query[i] == '?' {
 			count++
-			builder.WriteString(fmt.Sprintf("$%d", count))
+			fmt.Fprintf(&builder, "$%d", count)
 		} else {
 			builder.WriteByte(query[i])
 		}

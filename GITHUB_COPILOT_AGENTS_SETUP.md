@@ -84,7 +84,7 @@ tools: ['read', 'search', 'edit', 'run', 'github', 'web']
 5-10 guiding principles that shape behavior
 
 ### 4. Project Context
-- Technology stack (Go 1.23+, SQLite/PostgreSQL)
+- Technology stack (Go 1.27+, SQLite/PostgreSQL)
 - Quality standards (90%+ coverage, TDD)
 - Key documentation references
 - Development workflow
@@ -113,7 +113,7 @@ Each agent has specific tools enabled:
 All agents are configured with LLM Proxy project context:
 
 ### Technology Stack
-- Go 1.23+
+- Go 1.27+
 - SQLite (dev) / PostgreSQL (prod)
 - Docker deployment
 - Event-driven architecture

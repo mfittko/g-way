@@ -238,9 +238,9 @@ func FormatTokenInfo(token TokenData) string {
 	sb.WriteString("Active: " + fmt.Sprintf("%t", info.IsActive) + "\n")
 
 	if info.MaxRequests != nil {
-		sb.WriteString(fmt.Sprintf("Requests: %d / %d\n", info.RequestCount, *info.MaxRequests))
+		fmt.Fprintf(&sb, "Requests: %d / %d\n", info.RequestCount, *info.MaxRequests)
 	} else {
-		sb.WriteString(fmt.Sprintf("Requests: %d / ∞\n", info.RequestCount))
+		fmt.Fprintf(&sb, "Requests: %d / ∞\n", info.RequestCount)
 	}
 
 	if info.LastUsedAt != nil {

@@ -129,7 +129,7 @@ swag:
 
 # Development setup
 tools:
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 	go install golang.org/x/tools/cmd/godoc@latest
 	go install github.com/golang/mock/mockgen@v1.6.0
 	go install github.com/swaggo/swag/cmd/swag@latest

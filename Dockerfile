@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Use target platform for CGO (ensures native GCC under QEMU for non-amd64)
-FROM --platform=$TARGETPLATFORM golang:1.23-alpine AS builder
+FROM --platform=$TARGETPLATFORM golang:1.27.5-alpine3.25 AS builder
 
 # Build argument for PostgreSQL support (default: enabled for backward compatibility)
 # Build without PostgreSQL: docker build --build-arg POSTGRES_SUPPORT=false .
@@ -54,7 +54,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     fi
 
 # Use a small alpine image for the final container
-FROM alpine:3.18
+FROM alpine:3.25
 
 # Security: Add only required runtime libraries
 RUN --mount=type=cache,target=/var/cache/apk apk add ca-certificates tzdata sqlite-libs wget

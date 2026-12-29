@@ -152,7 +152,7 @@ _Optional/experimental features (e.g., alerting, tracing, benchmarks) are tracke
 - See: `phase-7-https.md`, `phase-7-scaling.md`, `phase-7-performance-profiling.md`, `phase-7-memory-cpu.md`, `phase-7-db-optimization.md`, `phase-7-concurrency.md`, `phase-7-release-plan.md`, `phase-7-secops-automation.md`, `phase-7-operational.md`, `phase-7-aws-eventbridge-connector.md`, etc.
 
 ### 1. Project Setup
-- Initialize Go module with dependencies (Go 1.23)
+- Initialize Go module with dependencies (Go 1.27)
 - Create directory structure
 - Document project in README
 

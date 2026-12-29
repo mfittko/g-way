@@ -3,7 +3,7 @@
 These instructions tailor GitHub Copilot (Chat, code review, and coding agent) to the llm-proxy repository. They summarize our existing rules and expectations so Copilot can propose diffs and reviews that merge cleanly.
 
 ## Project Context
-- Language: Go 1.23+
+- Language: Go 1.27+
 - Focus: Transparent OpenAI proxy with withering tokens, auth, HTTP caching, async instrumentation, and admin API.
 - Architecture modules live under `internal/` (e.g., `proxy`, `server`, `token`, `database`).
 - Tests must be fast, deterministic, and comprehensive; CI enforces coverage.

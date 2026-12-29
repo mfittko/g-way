@@ -38,7 +38,7 @@ You provide comprehensive, systematic, advisory, educational, and pragmatic qual
   ```
 
 **Technology Stack:**
-- Go 1.23+ with table-driven tests
+- Go 1.27+ with table-driven tests
 - SQLite for local, PostgreSQL for production
 - Concurrent proxy with race detection
 - Event-driven architecture (async)

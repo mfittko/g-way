@@ -15,7 +15,7 @@ We evaluated three options: golang-migrate, goose, and a custom solution. We sel
 3. **Light dependencies**: Minimal external dependencies
 4. **Transaction support**: Built-in transaction handling for atomic migrations
 5. **Both backends**: Supports SQLite (current) and PostgreSQL (future)
-6. **Active maintenance**: Well-maintained, Go 1.23+ compatible
+6. **Active maintenance**: Well-maintained, Go 1.27+ compatible
 7. **Time to value**: Ready to use immediately
 
 **Why not golang-migrate?** More complex than needed, heavier dependencies, CLI-first design.

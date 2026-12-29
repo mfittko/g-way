@@ -68,7 +68,7 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 
 | Category | Technology | Version | Notes & Constraints |
 |----------|------------|---------|---------------------|
-| Language | Go | 1.23.9 | Must use 1.23+ for latest features |
+| Language | Go | 1.27.5 | `go.mod` requires this version or later |
 | Database (Dev) | SQLite | 3.x | Via `mattn/go-sqlite3`, default for local dev |
 | Database (Prod) | PostgreSQL | 13+ | ✅ **Implemented** - Use `DB_DRIVER=postgres` |
 | Cache Backend | Redis | 7.x | Required for distributed rate limiting |

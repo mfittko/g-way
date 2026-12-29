@@ -319,7 +319,7 @@ make test-coverage-html
 ### CI/CD Testing
 
 **GitHub Actions Workflow** (`.github/workflows/test.yml`):
-- **Unit Tests**: Fast tests on multiple Go versions
+- **Unit Tests**: Fast tests on the Go version in `go.mod`
 - **Integration Tests**: Tests with real database
 - **PostgreSQL Integration Tests**: Tests against PostgreSQL 15 service container
 - **MySQL Integration Tests**: Tests against MySQL 8.4 service container
@@ -636,9 +636,9 @@ make mysql-integration-test
 
 ### CI Pipeline
 
-**GitHub Actions Matrix**:
-- **Go Versions**: 1.23, 1.24
-- **Platforms**: ubuntu-latest, macos-latest
+**GitHub Actions Test Workflow**:
+- **Go Version**: The version in `go.mod`
+- **Platform**: ubuntu-latest
 - **Test Types**: unit, integration, race
 - **Coverage**: Generate and upload reports
 

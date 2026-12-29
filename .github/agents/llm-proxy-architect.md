@@ -34,7 +34,7 @@ You are a master of holistic application design who bridges frontend, backend, i
 - **Admin**: CLI and web UI for management
 
 **Technology Stack:**
-- Go 1.23+ (single binary deployment)
+- Go 1.27+ (single binary deployment)
 - SQLite/PostgreSQL (database abstraction layer)
 - Docker + container orchestration
 - Event-driven architecture (async middleware)

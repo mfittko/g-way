@@ -278,7 +278,7 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 
 	// Initialize the reverse proxy
 	reverseProxy := &httputil.ReverseProxy{
-		Director:       proxy.director,
+		Director:       proxy.director, //nolint:staticcheck // SA1019: Rewrite handles forwarded headers differently, so the move is a behavior change
 		ModifyResponse: proxy.modifyResponse,
 		ErrorHandler:   proxy.errorHandler,
 		Transport:      proxy.createTransport(),
