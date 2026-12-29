@@ -10,6 +10,11 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Admin sessions in server memory** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI cookie holds only a random session ID. Every administrator signs in once after the update, and again after each restart of the admin service. "Keep me logged in" ends with a restart. Set a new `MANAGEMENT_TOKEN` after the update, because old cookies contain the token in readable form.
+- **Session lifetime** ([#34](https://github.com/mfittko/g-way/issues/34)): Without "Keep me logged in", the session ends after 24 hours, also when the browser stays open.
+- **Logout** ([#34](https://github.com/mfittko/g-way/issues/34)): Logout works over plain HTTP and ends the session of this browser only. The address `/auth/logout` typed into the browser shows 404. The Logout button stays.
+- **Cross-site requests** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI refuses a POST from a foreign site with 403. A plain HTTP reverse proxy that changes the `Host` header or removes its port makes the login fail with 403. The [troubleshooting guide](docs/guides/troubleshooting.md#403-forbidden-on-login-behind-a-reverse-proxy) gives the proxy settings. Over HTTPS, current browsers send `Sec-Fetch-Site`, so the header does not matter.
+- **Request body limit** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI refuses a form above 1 MiB.
 - **`migrate encrypt` refuses unsafe runs** ([#54](https://github.com/mfittko/g-way/pull/54)): The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
 - **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
 
