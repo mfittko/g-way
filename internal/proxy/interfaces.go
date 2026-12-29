@@ -102,6 +102,9 @@ type ProxyConfig struct {
 	// RequiredHeaders is a list of required request headers (case-insensitive)
 	RequiredHeaders []string
 
+	// MaxRequestSize is the maximum size of a request body in bytes. 0 or less means no limit.
+	MaxRequestSize int64
+
 	// Project active guard configuration
 	EnforceProjectActive bool // Whether to enforce project active status
 
@@ -180,7 +183,7 @@ const (
 type Project struct {
 	ID            string     `json:"id"`
 	Name          string     `json:"name"`
-	APIKey        string     `json:"api_key"` // Provider-agnostic API key. Encrypted when ENCRYPTION_KEY is set.
+	APIKey        string     `json:"-"` // Provider-agnostic API key. Encrypted when ENCRYPTION_KEY is set. Never part of the JSON.
 	IsActive      bool       `json:"is_active"`
 	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`

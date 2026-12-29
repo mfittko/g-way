@@ -317,11 +317,11 @@ func TestHandleProjects(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, w.Code)
 		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 
-		var response proxy.Project
+		var response ProjectResponse
 		err := json.NewDecoder(w.Body).Decode(&response)
 		require.NoError(t, err)
 		assert.Equal(t, "New Project", response.Name)
-		assert.Equal(t, "key123", response.APIKey)
+		assert.Equal(t, "ke****", response.APIKey)
 		assert.NotEmpty(t, response.ID)
 	})
 
