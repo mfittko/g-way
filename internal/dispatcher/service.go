@@ -2,9 +2,11 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
@@ -258,12 +260,15 @@ func (s *Service) processEvents(ctx context.Context) {
 			}
 
 			// Transform the event
-			payload, err := s.config.EventTransformer.Transform(evt)
+			payload, err := s.transform(evt)
 			if err != nil {
 				s.mu.Lock()
 				s.eventsDropped++
 				s.mu.Unlock()
-				s.logger.Error("Failed to transform event", zap.Error(err))
+				s.logger.Error("Failed to transform event",
+					zap.Error(err),
+					zap.String("request_id", evt.RequestID),
+					zap.String("project_id", evt.ProjectID))
 				continue
 			}
 
@@ -299,6 +304,27 @@ func (s *Service) processEvents(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// transform converts one event. It returns an error when the transformer panics or when the
+// payload cannot be encoded, so that the event cannot stop the other events of its batch.
+func (s *Service) transform(evt eventbus.Event) (payload *EventPayload, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			// The panic value can contain body text, so the error holds only its type.
+			payload, err = nil, fmt.Errorf("transformer panicked with %T\n%s", r, debug.Stack())
+		}
+	}()
+
+	payload, err = s.config.EventTransformer.Transform(evt)
+	if err != nil || payload == nil {
+		return nil, err
+	}
+	// Plugins encode a slice, and its level counts toward the nesting limit of encoding/json.
+	if _, err := json.Marshal([]*EventPayload{payload}); err != nil {
+		return nil, fmt.Errorf("encode payload: %w", err)
+	}
+	return payload, nil
 }
 
 // sendBatch sends a batch of events to the configured backend with exponential backoff retry logic

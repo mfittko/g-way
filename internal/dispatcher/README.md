@@ -131,7 +131,7 @@ flowchart TD
 
 ## Event Transformation
 
-The transformer converts `eventbus.Event` to `EventPayload` for external services.
+The transformer converts `eventbus.Event` to `EventPayload` for external services. An event that cannot be transformed or encoded is dropped alone, counted in `events_dropped` and logged with its request ID and project ID, without its body.
 
 **EventPayload fields**: `Type`, `Event`, `RunID`, `Timestamp`, `Input`, `Output`, `TokensUsage`, `Metadata`, `Tags`, `LogID`
 
