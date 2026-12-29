@@ -218,4 +218,3 @@ The proxy exposes cache metrics via `Metrics()`:
 | `stream_capture.go` | Streaming response capture |
 | `config_schema.go` | API configuration loading |
 | `project_guard.go` | Project active status enforcement |
-| `circuitbreaker.go` | Circuit breaker for upstream failures |

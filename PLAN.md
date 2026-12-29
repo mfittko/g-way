@@ -453,7 +453,6 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 
 ### Architecture
 - Minimal retry logic for transient upstream failures (conservative, low retry limit)
-- Simple circuit breaker (opens on repeated failures, closes after cooldown)
 - Validation scope strictly limited to token, path, and method
 - All API-specific logic must be config-driven, not in core
 
