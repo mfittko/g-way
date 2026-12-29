@@ -803,6 +803,32 @@ func TestConfig_Enrollment(t *testing.T) {
 		})
 	}
 
+	t.Run("key equal to the management token stops startup", func(t *testing.T) {
+		setEnv(t, map[string]string{"MANAGEMENT_TOKEN": enrollmentKey})
+		_, err := New()
+		if err == nil {
+			t.Fatal("Expected an error for equal ENROLLMENT_KEY and MANAGEMENT_TOKEN")
+		}
+		for _, setting := range []string{"ENROLLMENT_KEY", "MANAGEMENT_TOKEN"} {
+			if !strings.Contains(err.Error(), setting) {
+				t.Errorf("Expected the error to name %s, got %v", setting, err)
+			}
+		}
+		if strings.Contains(err.Error(), enrollmentKey) {
+			t.Errorf("Error contains the shared value: %v", err)
+		}
+	})
+	t.Run("management token without enrollment settings loads", func(t *testing.T) {
+		setEnv(t, map[string]string{
+			"ENROLLMENT_KEY":                unset,
+			"ENROLLMENT_PROJECT_ID":         unset,
+			"ENROLLMENT_TOKEN_MAX_REQUESTS": unset,
+		})
+		if _, err := New(); err != nil {
+			t.Errorf("Expected no error, got %v", err)
+		}
+	})
+
 	valid := []struct {
 		name         string
 		duration     string

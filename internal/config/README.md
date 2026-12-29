@@ -411,6 +411,7 @@ The `New()` function performs validation:
 | Field | Validation |
 |-------|------------|
 | `ManagementToken` | Must be non-empty |
+| `EnrollmentKey` | Must differ from `ManagementToken` |
 | `EnrollmentProjectID` | Must be non-empty |
 | `EnrollmentTokenDurationMinutes` | Must be from 1 to 525600 |
 | `EnrollmentTokenMaxRequests` | Must be from 1 to 2147483647. A missing or invalid integer is an error. |

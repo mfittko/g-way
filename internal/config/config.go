@@ -267,6 +267,8 @@ func (c *Config) validateEnrollment() error {
 	switch {
 	case c.EnrollmentKey == "":
 		return nil
+	case c.EnrollmentKey == c.ManagementToken: // the key ships inside client apps
+		return fmt.Errorf("ENROLLMENT_KEY must differ from MANAGEMENT_TOKEN")
 	case c.EnrollmentProjectID == "":
 		return fmt.Errorf("ENROLLMENT_PROJECT_ID is required when ENROLLMENT_KEY is set")
 	case c.EnrollmentTokenDurationMinutes < 1 || c.EnrollmentTokenDurationMinutes > 525600: // 365 days, the maximum of /manage/tokens
