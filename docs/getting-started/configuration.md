@@ -86,7 +86,7 @@ DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true&tls=tru
 
 **Version Compatibility:**
 - MySQL 8.0 or higher
-- MariaDB 10.5 or higher
+- MariaDB 10.11 or higher
 
 #### Connection Pool (All Drivers)
 

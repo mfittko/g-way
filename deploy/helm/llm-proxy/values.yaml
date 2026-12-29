@@ -243,7 +243,7 @@ postgresql:
     # PostgreSQL database name
     database: llmproxy
     # PostgreSQL password (override with --set-string for security)
-    # Example: --set-string postgresql.auth.password="$(openssl rand -base64 32)"
+    # Example: --set-string postgresql.auth.password="$(openssl rand -hex 32)"
     password: ""
     # Use existing secret for PostgreSQL password (recommended)
     # When set, overrides postgresql.auth.password

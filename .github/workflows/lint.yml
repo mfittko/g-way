@@ -40,6 +40,12 @@ jobs:
           skip-cache: true
           only-new-issues: false
 
+      - name: govulncheck
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+          # The published image is built with these tags (docker.yml).
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags=postgres,mysql ./...
+
   helm:
     name: helm-chart-validation
     runs-on: ubuntu-latest

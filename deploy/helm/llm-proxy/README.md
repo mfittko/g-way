@@ -84,7 +84,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
   --set postgresql.enabled=true \
-  --set-string postgresql.auth.password="$(openssl rand -base64 32)"
+  --set-string postgresql.auth.password="$(openssl rand -hex 32)"
 ```
 
 **IMPORTANT:** Ensure your Docker image is built with PostgreSQL support:
@@ -198,7 +198,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
   --set postgresql.enabled=true \
-  --set-string postgresql.auth.password="$(openssl rand -base64 32)"
+  --set-string postgresql.auth.password="$(openssl rand -hex 32)"
 ```
 
 **IMPORTANT:**
@@ -622,8 +622,8 @@ env:
 | `postgresql.enabled` | Enable in-cluster PostgreSQL (development/testing only) | `false` |
 | `postgresql.auth.username` | PostgreSQL username | `llmproxy` |
 | `postgresql.auth.database` | PostgreSQL database name | `llmproxy` |
-| `postgresql.auth.password` | PostgreSQL password (use --set-string for security) | `""` |
-| `postgresql.auth.existingSecret` | Existing Secret containing PostgreSQL password | `""` |
+| `postgresql.auth.password` | PostgreSQL password (use --set-string for security). Must not contain `@`, `/` or `%`, because it is inserted into the connection URL without encoding. | `""` |
+| `postgresql.auth.existingSecret` | Existing Secret containing PostgreSQL password. The password must not contain `@`, `/` or `%`, because it is inserted into the connection URL without encoding. | `""` |
 | `postgresql.primary.persistence.enabled` | Enable persistence for PostgreSQL | `true` |
 | `postgresql.primary.persistence.size` | Size of PostgreSQL PersistentVolumeClaim | `8Gi` |
 | `postgresql.primary.resources.limits.memory` | PostgreSQL memory limit | `256Mi` |

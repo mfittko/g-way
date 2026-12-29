@@ -129,6 +129,8 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 		client := redis.NewClient(&redis.Options{
 			Addr: cfg.RedisAddr,
 			DB:   cfg.RedisDB,
+			// Publish runs on the request path; the go-redis default of 5 attempts multiplies the dial timeout.
+			DialerRetries: 1,
 		})
 		// Redis diagnostics
 		logger.Info("Connecting to Redis for Streams", zap.String("addr", cfg.RedisAddr), zap.Int("db", cfg.RedisDB))

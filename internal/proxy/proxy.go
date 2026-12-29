@@ -254,6 +254,10 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 				if opt.WriteTimeout == 0 {
 					opt.WriteTimeout = timeout
 				}
+				if opt.DialerRetries == 0 {
+					// The go-redis default of 5 attempts multiplies the dial timeout on the request path.
+					opt.DialerRetries = 1
+				}
 
 				client := redis.NewClient(opt)
 				proxy.cache = newRedisCache(client, config.RedisCacheKeyPrefix)

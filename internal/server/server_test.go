@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/sofatutor/llm-proxy/internal/audit"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/database"
@@ -1486,6 +1487,28 @@ func TestNew_UnknownEventBusBackend_ReturnsError(t *testing.T) {
 	if !strings.Contains(err.Error(), "unknown event bus backend") {
 		t.Fatalf("unexpected error: %v", err)
 	}
+}
+
+func TestNew_RedisStreamsClientUsesOneDialAttempt(t *testing.T) {
+	mr := miniredis.RunT(t)
+	cfg := &config.Config{
+		ListenAddr:         ":0",
+		RequestTimeout:     time.Second,
+		EventBusBackend:    "redis-streams",
+		RedisAddr:          mr.Addr(),
+		RedisStreamKey:     "test-events",
+		RedisConsumerGroup: "test-group",
+	}
+	srv, err := New(cfg, &mockTokenStore{}, &mockProjectStore{})
+	require.NoError(t, err)
+
+	bus, ok := srv.eventBus.(*eventbus.RedisStreamsEventBus)
+	require.True(t, ok, "expected redis streams event bus")
+	t.Cleanup(bus.Stop)
+	adapter, ok := bus.Client().(*eventbus.RedisStreamsClientAdapter)
+	require.True(t, ok, "expected redis client adapter")
+	t.Cleanup(func() { _ = adapter.Client.Close() })
+	require.Equal(t, 1, adapter.Client.Options().DialerRetries)
 }
 
 func TestServer_Shutdown_WithoutAggregator(t *testing.T) {

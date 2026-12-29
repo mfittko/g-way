@@ -105,8 +105,10 @@ DATABASE_URL=postgres://user:pass@mydb.xxx.rds.amazonaws.com:5432/llmproxy?sslmo
 DATABASE_URL=postgres://user:pass@/llmproxy?host=/cloudsql/project:region:instance
 
 # Azure PostgreSQL
-DATABASE_URL=postgres://user@server:pass@server.postgres.database.azure.com:5432/llmproxy?sslmode=require
+DATABASE_URL=postgres://user%40server:pass@server.postgres.database.azure.com:5432/llmproxy?sslmode=require
 ```
+
+Special characters in the user name and password need percent-encoding, for example `%40` for `@`.
 
 ### Performance Characteristics
 
@@ -193,7 +195,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 ### Compatibility
 
 - **Minimum Version**: MySQL 8.0+
-- **MariaDB Support**: MariaDB 10.5+ is compatible
+- **MariaDB Support**: MariaDB 10.11+ is compatible
 - **Build Requirement**: Binary must be built with `-tags mysql` flag
 
 ### Production Deployment
