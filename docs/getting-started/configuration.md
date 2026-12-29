@@ -269,8 +269,10 @@ For multi-instance deployments:
 
 Generate encryption key:
 ```bash
-export ENCRYPTION_KEY=$(openssl rand -base64 32)
+openssl rand -base64 32
 ```
+
+Save the key in a safe place before you set it as `ENCRYPTION_KEY`. Without the key, encrypted API keys cannot be recovered.
 
 ### Token Security
 

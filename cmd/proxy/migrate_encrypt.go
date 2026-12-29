@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
+	"strings"
 
+	"github.com/joho/godotenv"
 	"github.com/sofatutor/llm-proxy/internal/database"
 	"github.com/sofatutor/llm-proxy/internal/encryption"
 	"github.com/spf13/cobra"
@@ -16,18 +19,27 @@ var migrateEncryptCmd = &cobra.Command{
 	Short: "Encrypt existing plaintext sensitive data",
 	Long: `Encrypt existing plaintext API keys and hash existing tokens.
 
-This command reads all existing data from the database and:
+This command opens the database that DB_DRIVER, DATABASE_URL and DATABASE_PATH
+select, also when they are only in the .env file. It then:
 - Encrypts plaintext API keys using AES-256-GCM
 - Hashes plaintext tokens using SHA-256
+- Removes the former plaintext values from the SQLite files
 
-IMPORTANT: 
-- Set ENCRYPTION_KEY environment variable before running
-- This operation is idempotent - already encrypted/hashed data is skipped
-- Back up your database before running this command
+A new run with the same key skips converted data and completes an interrupted run.
 
-Example:
-  export ENCRYPTION_KEY=$(openssl rand -base64 32)
-  llm-proxy migrate encrypt --db ./data/llm-proxy.db`,
+Follow this order:
+1. Save the ENCRYPTION_KEY in a safe place. Data cannot be decrypted without it.
+2. Stop the server.
+3. Make a backup of the database.
+4. Run this command with the saved key.
+5. Start the server with this key only after the command reports success.
+6. Replace the provider keys that were stored in plaintext.
+7. Delete the backup, because it contains the secrets in plaintext.
+
+See docs/security/encryption.md for the backup commands and the recovery.
+
+Example, with ENCRYPTION_KEY in the environment or in the .env file:
+  llm-proxy migrate encrypt`,
 	RunE: runMigrateEncrypt,
 }
 
@@ -46,6 +58,8 @@ func init() {
 }
 
 func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
+	loadServerEnvFile()
+
 	// Check for encryption key
 	encryptionKey := os.Getenv("ENCRYPTION_KEY")
 	if encryptionKey == "" {
@@ -63,8 +77,11 @@ func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
 	// Create hasher for tokens
 	hasher := encryption.NewTokenHasher()
 
+	// Opening the database can already write, because it applies the schema.
+	fmt.Println("The server must be stopped while this command runs, and it must stay stopped until the command reports success.")
+
 	// Open database
-	db, err := openDatabaseForEncryption()
+	db, err := openDatabaseForEncryption(cmd)
 	if err != nil {
 		return err
 	}
@@ -75,6 +92,16 @@ func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
 	}()
 
 	ctx := context.Background()
+
+	encryptedKeys, failedIDs, err := findUndecryptableProjects(ctx, db, encryptor)
+	if err != nil {
+		return fmt.Errorf("failed to check the encrypted provider keys: %w", err)
+	}
+	if len(failedIDs) > 0 {
+		return fmt.Errorf("%d of %d encrypted provider keys do not decrypt with ENCRYPTION_KEY, no row was changed\n"+
+			"Projects: %s\n"+
+			"See \"Recovery\" in docs/security/encryption.md", len(failedIDs), encryptedKeys, strings.Join(failedIDs, ", "))
+	}
 
 	// Encrypt API keys
 	fmt.Println("Encrypting API keys...")
@@ -92,13 +119,25 @@ func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Printf("  Tokens: %d hashed, %d already hashed (skipped)\n", tokensHashed, tokensSkipped)
 
+	// Run this also when no value changed: an interrupted run or an older version can have left plaintext in the files.
+	if db.Driver() == database.DriverSQLite {
+		if err := purgeSQLitePlaintext(ctx, db); err != nil {
+			return err
+		}
+	}
+
 	fmt.Println("\nEncryption migration completed successfully!")
+	fmt.Println("Next steps:")
+	fmt.Println("1. Start the server with this ENCRYPTION_KEY.")
+	fmt.Println("2. Replace the provider keys that were stored in plaintext, because backups can still contain them.")
 	return nil
 }
 
 func runMigrateEncryptStats(cmd *cobra.Command, args []string) error {
+	loadServerEnvFile()
+
 	// Open database
-	db, err := openDatabaseForEncryption()
+	db, err := openDatabaseForEncryption(cmd)
 	if err != nil {
 		return err
 	}
@@ -145,22 +184,92 @@ func runMigrateEncryptStats(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func openDatabaseForEncryption() (*database.DB, error) {
-	dbPath := databasePath
-	if dbPath == "" {
-		dbPath = os.Getenv("DATABASE_PATH")
-		if dbPath == "" {
-			dbPath = "data/llm-proxy.db"
+// loadServerEnvFile loads the .env file that the server loads by default. Variables that are already set win.
+func loadServerEnvFile() {
+	if _, err := os.Stat(serverEnvFile); err != nil {
+		return
+	}
+	if err := godotenv.Load(serverEnvFile); err != nil {
+		// The parse error quotes the content of the file, so it can show secrets.
+		log.Printf("Warning: Error loading %s file: the file is not readable or has a syntax error", serverEnvFile)
+	}
+}
+
+// openDatabaseForEncryption opens the database that the server uses. It never creates a SQLite file.
+func openDatabaseForEncryption(cmd *cobra.Command) (*database.DB, error) {
+	dbConfig := database.ConfigFromEnv()
+	dbFlagSet := cmd.Flags().Changed("db")
+
+	if dbConfig.Driver == database.DriverSQLite {
+		if dbFlagSet {
+			dbConfig.Path = databasePath
 		}
+		fmt.Printf("Database: %s (%s)\n", dbConfig.Driver, dbConfig.Path)
+		if _, err := os.Stat(dbConfig.Path); err != nil {
+			return nil, fmt.Errorf("failed to find the SQLite database, check DATABASE_PATH or --db: %w", err)
+		}
+	} else {
+		if dbFlagSet {
+			return nil, fmt.Errorf("--db selects a SQLite file, but DB_DRIVER is %s; remove --db or change DB_DRIVER", dbConfig.Driver)
+		}
+		fmt.Printf("Database: %s\n", dbConfig.Driver)
 	}
 
-	dbConfig := database.Config{Path: dbPath}
-	db, err := database.New(dbConfig)
+	db, err := database.NewFromConfig(dbConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database at %s: %w", dbPath, err)
+		// Open and ping errors of the server drivers can quote parts of DATABASE_URL, also the password.
+		// Errors of the later migrations and of a driver that is not compiled in do not start with these texts.
+		if dbConfig.Driver != database.DriverSQLite &&
+			(strings.HasPrefix(err.Error(), "failed to open ") || strings.HasPrefix(err.Error(), "failed to ping ")) {
+			return nil, fmt.Errorf("failed to open %s database: DATABASE_URL is not valid, or the database server is not reachable", dbConfig.Driver)
+		}
+		return nil, fmt.Errorf("failed to open %s database: %w", dbConfig.Driver, err)
 	}
 
 	return db, nil
+}
+
+// findUndecryptableProjects returns the number of encrypted provider keys
+// and the IDs of the projects whose key does not decrypt with the encryptor.
+func findUndecryptableProjects(ctx context.Context, db *database.DB, encryptor *encryption.Encryptor) (encrypted int, failedIDs []string, err error) {
+	projects, err := db.ListProjects(ctx)
+	if err != nil {
+		return 0, nil, fmt.Errorf("failed to list projects: %w", err)
+	}
+
+	for _, project := range projects {
+		if !encryption.IsEncrypted(project.APIKey) {
+			continue
+		}
+		encrypted++
+		if _, err := encryptor.Decrypt(project.APIKey); err != nil {
+			failedIDs = append(failedIDs, project.ID)
+		}
+	}
+
+	return encrypted, failedIDs, nil
+}
+
+// purgeSQLitePlaintext removes former values from the free space of the database file and from the -wal file.
+func purgeSQLitePlaintext(ctx context.Context, db *database.DB) error {
+	const recovery = "Former plaintext values can still be in the database files. Stop the server and run the command again"
+
+	if _, err := db.DB().ExecContext(ctx, "VACUUM"); err != nil {
+		return fmt.Errorf("failed to vacuum the database: %w\n%s. "+
+			"VACUUM needs free disk space of up to twice the size of the database file", err, recovery)
+	}
+
+	// VACUUM writes the new pages to the -wal file. The old pages stay in the database file until this checkpoint.
+	// SQLite reports a checkpoint that another connection blocks only in the busy column.
+	var busy, walPages, checkpointedPages int
+	if err := db.DB().QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &walPages, &checkpointedPages); err != nil {
+		return fmt.Errorf("failed to checkpoint the database: %w\n%s", err, recovery)
+	}
+	if busy != 0 {
+		return fmt.Errorf("another process uses the database.\n%s", recovery)
+	}
+
+	return nil
 }
 
 func encryptProjectAPIKeys(ctx context.Context, db *database.DB, encryptor *encryption.Encryptor) (encrypted, skipped int, err error) {
@@ -244,7 +353,7 @@ func hashTokens(ctx context.Context, db *database.DB, hasher *encryption.TokenHa
 		hashedToken := hasher.CreateLookupKey(t.token)
 
 		// Update the token with hashed value
-		_, err := sqlDB.ExecContext(ctx,
+		_, err := db.ExecContextRebound(ctx,
 			"UPDATE tokens SET token = ? WHERE token = ?",
 			hashedToken, t.token)
 		if err != nil {
