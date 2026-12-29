@@ -385,7 +385,10 @@ The LLM Proxy supports encryption of sensitive data at rest. When enabled:
 
 ```bash
 # Generate a 32-byte encryption key
-export ENCRYPTION_KEY=$(openssl rand -base64 32)
+openssl rand -base64 32
+
+# Save the key in a safe place, then set it
+export ENCRYPTION_KEY=<your-base64-encoded-key>
 
 # Start the server - encryption is enabled automatically
 llm-proxy server
