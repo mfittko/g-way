@@ -104,11 +104,13 @@ The `Event` struct captures HTTP request/response data for observability:
 | `Path` | `string` | Request path |
 | `Status` | `int` | Response status code |
 | `Duration` | `time.Duration` | Request duration |
-| `RequestBody` | `[]byte` | Request body |
-| `ResponseBody` | `[]byte` | Response body |
+| `RequestBody` | `[]byte` | Request body as the client sent it, cut at the capture limit |
+| `ResponseBody` | `[]byte` | Response body, cut at the capture limit; a longer uncompressed event stream also keeps its last 16 KB |
 | `ResponseHeaders` | `http.Header` | Response headers |
 | `ProjectID` | `string` | Project of the caller; empty when the request was denied before token validation succeeded |
 | `TokenID` | `string` | Obfuscated token, never the raw token; empty when the request was denied before token validation succeeded |
+| `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only, empty for a denied request |
+| `ImageInputs` | `int` | Number of image inputs in the request; set under the same conditions as `Model` |
 
 ## Configuration Options
 
