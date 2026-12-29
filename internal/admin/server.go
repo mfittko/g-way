@@ -5,6 +5,7 @@ package admin
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -13,10 +14,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/gin-contrib/sessions"
-	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 	"github.com/sofatutor/llm-proxy/internal/audit"
 	"github.com/sofatutor/llm-proxy/internal/config"
@@ -25,19 +25,13 @@ import (
 	"go.uber.org/zap"
 )
 
-// Session represents a user session
-type Session struct {
-	ID         string
-	Token      string
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	RememberMe bool
-}
+// sessionCookie names the cookie that holds only the session ID.
+const sessionCookie = "llmproxy_session"
 
-// getSessionSecret derives a secret key from the management token and a salt
-func getSessionSecret(cfg *config.Config) []byte {
-	salt := "llmproxy-cookie-salt" // TODO: move to config/env
-	return []byte(cfg.AdminUI.ManagementToken + salt)
+// session is the server-side state of one login.
+type session struct {
+	token   string
+	expires time.Time
 }
 
 // APIClientInterface abstracts the API client for testability
@@ -73,6 +67,9 @@ type Server struct {
 
 	assetVersion string
 
+	// sessions maps a random session ID to its session. A restart ends all sessions.
+	sessions sync.Map
+
 	// For testability: allow injection of token validation logic
 	ValidateTokenWithAPI func(context.Context, string) bool
 
@@ -101,18 +98,6 @@ func NewServer(cfg *config.Config) (*Server, error) {
 	// Add middleware
 	engine.Use(gin.Logger())
 	engine.Use(gin.Recovery())
-
-	// Add method override middleware for HTML forms
-	engine.Use(func(c *gin.Context) {
-		if c.Request.Method == "POST" && c.Request.FormValue("_method") != "" {
-			c.Request.Method = c.Request.FormValue("_method")
-		}
-		c.Next()
-	})
-
-	// Add session middleware
-	store := cookie.NewStore(getSessionSecret(cfg))
-	engine.Use(sessions.Sessions("llmproxy_session", store))
 
 	// Create API client for communicating with Management API
 	// Note: API client will be updated when user logs in
@@ -146,7 +131,7 @@ func NewServer(cfg *config.Config) (*Server, error) {
 		auditLogger:  auditLogger,
 		server: &http.Server{
 			Addr:         cfg.AdminUI.ListenAddr,
-			Handler:      engine,
+			Handler:      http.NewCrossOriginProtection().Handler(http.MaxBytesHandler(engine, 1<<20)),
 			ReadTimeout:  30 * time.Second,
 			WriteTimeout: 30 * time.Second,
 			IdleTimeout:  60 * time.Second,
@@ -192,8 +177,7 @@ func (s *Server) setupRoutes() {
 	{
 		auth.GET("/login", s.handleLoginForm)
 		auth.POST("/login", s.handleLogin)
-		auth.GET("/logout", s.handleLogout)  // Allow GET for direct URL access
-		auth.POST("/logout", s.handleLogout) // Keep POST for form submission
+		auth.POST("/logout", s.handleLogout)
 	}
 
 	// Root route - redirect to dashboard
@@ -1075,27 +1059,27 @@ func (s *Server) handleLogin(c *gin.Context) {
 		return
 	}
 
-	// Set session cookie
-	session := sessions.Default(c)
-	session.Set("token", req.ManagementToken)
+	// The new cookie replaces this one in the browser, so no logout could end its session.
+	if id, err := c.Cookie(sessionCookie); err == nil {
+		s.sessions.Delete(id)
+	}
+
+	now := time.Now()
+	s.sessions.Range(func(id, entry any) bool {
+		if !now.Before(entry.(session).expires) {
+			s.sessions.Delete(id)
+		}
+		return true
+	})
+
+	ttl, maxAge := 24*time.Hour, 0
 	if req.RememberMe {
-		session.Options(sessions.Options{
-			MaxAge:   30 * 24 * 60 * 60, // 30 days
-			Path:     "/",
-			HttpOnly: true,
-			Secure:   false,
-		})
-	} else {
-		session.Options(sessions.Options{
-			MaxAge:   0,
-			Path:     "/",
-			HttpOnly: true,
-			Secure:   false,
-		})
+		ttl = 30 * 24 * time.Hour
+		maxAge = int(ttl.Seconds())
 	}
-	if err := session.Save(); err != nil {
-		logger.Error("session save error", zap.Error(err))
-	}
+	id := rand.Text()
+	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl)})
+	setSessionCookie(c, id, maxAge)
 
 	logger.Info("session saved", zap.String("token", obfuscateToken(req.ManagementToken)), zap.Bool("remember_me", req.RememberMe))
 
@@ -1104,27 +1088,41 @@ func (s *Server) handleLogin(c *gin.Context) {
 }
 
 func (s *Server) handleLogout(c *gin.Context) {
-	session := sessions.Default(c)
-	session.Clear()
-	if err := session.Save(); err != nil {
-		s.logger.Error("session save error", zap.Error(err))
+	if id, err := c.Cookie(sessionCookie); err == nil {
+		s.sessions.Delete(id)
 	}
+	setSessionCookie(c, "", -1)
 	c.Redirect(http.StatusSeeOther, "/auth/login")
+}
+
+// setSessionCookie sets the session cookie. Login and logout share it, because
+// a browser drops the cookie only when the attributes are acceptable to it.
+func setSessionCookie(c *gin.Context, id string, maxAge int) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    id,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   strings.HasPrefix(c.GetHeader("X-Forwarded-Proto"), "https"),
+	})
 }
 
 // authMiddleware checks for valid session
 func (s *Server) authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		session := sessions.Default(c)
-		token := session.Get("token")
-		if token == nil {
+		id, _ := c.Cookie(sessionCookie) // a missing cookie gives "", which is no session ID
+		entry, _ := s.sessions.Load(id)
+		sess, ok := entry.(session)
+		if !ok || !time.Now().Before(sess.expires) {
 			c.Redirect(http.StatusSeeOther, "/auth/login")
 			c.Abort()
 			return
 		}
 
 		// Optionally, validate token again or cache validation
-		apiClient := NewAPIClient(s.config.AdminUI.APIBaseURL, token.(string))
+		apiClient := NewAPIClient(s.config.AdminUI.APIBaseURL, sess.token)
 		c.Set("apiClient", apiClient)
 		c.Next()
 	}
