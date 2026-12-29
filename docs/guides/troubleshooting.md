@@ -380,6 +380,25 @@ MAX_REQUEST_SIZE=52428800
 
 3. **Check CORS** - If accessing from different domain, configure `CORS_ALLOWED_ORIGINS`
 
+### 403 Forbidden on Login Behind a Reverse Proxy
+
+**Symptom**: The login page of your own Admin UI answers with 403 and `cross-origin request detected`.
+
+**Cause**: The Admin UI refuses a POST from a foreign site. Over plain HTTP, it compares the `Origin` header of the browser with the `Host` header. The login fails when the reverse proxy changes the `Host` header or removes its port.
+
+**Solution**: Send the original `Host` header with its port. With HTTPS, also send `X-Forwarded-Proto`. For nginx:
+
+```nginx
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Without `X-Forwarded-Proto: https`, the session cookie has no `Secure` attribute, and nothing warns you. To check it, look for `Secure` in the `Set-Cookie` header of the login response.
+
+### Signed Out of the Admin UI
+
+A restart of the admin service signs out every administrator, also with "Keep me logged in". Without that option, a session ends after 24 hours. Sign in again.
+
 ### Stale Data in Admin UI
 
 **Symptom**: Changes not reflected immediately.
