@@ -27,10 +27,11 @@ export class AuthFixture {
   }
 
   /**
-   * Logout from the Admin UI
+   * Logout from the Admin UI with the Logout button of the dashboard
    */
   async logout(): Promise<void> {
-    await this.page.goto('/auth/logout');
+    await this.page.goto('/dashboard');
+    await this.page.click('form[action="/auth/logout"] button');
     await this.page.waitForURL('/auth/login', { timeout: 5000 });
   }
 

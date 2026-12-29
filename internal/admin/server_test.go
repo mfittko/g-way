@@ -6,31 +6,22 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/gin-contrib/sessions"
-	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestGetSessionSecret(t *testing.T) {
-	cfg := &config.Config{AdminUI: config.AdminUIConfig{ManagementToken: "secret-token"}}
-	secret := getSessionSecret(cfg)
-	want := []byte("secret-tokenllmproxy-cookie-salt")
-	if string(secret) != string(want) {
-		t.Errorf("getSessionSecret() = %q, want %q", secret, want)
-	}
-}
 
 func TestNewServer_Success(t *testing.T) {
 	// Create a temporary template directory for testing
@@ -1378,57 +1369,6 @@ func TestServer_HandleProjectsBulkRevoke_NotFound(t *testing.T) {
 	}
 }
 
-func TestServer_MethodOverrideMiddleware(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	// Create server with NewServer to include method override middleware
-	tmpDir := t.TempDir()
-	templateDir := filepath.Join(tmpDir, "templates")
-	err := os.MkdirAll(templateDir, 0755)
-	require.NoError(t, err)
-
-	// Create minimal templates
-	err = os.WriteFile(filepath.Join(templateDir, "base.html"), []byte(`<html><body>{{.}}</body></html>`), 0644)
-	require.NoError(t, err)
-	subDir := filepath.Join(templateDir, "tokens")
-	err = os.MkdirAll(subDir, 0755)
-	require.NoError(t, err)
-	err = os.WriteFile(filepath.Join(subDir, "test.html"), []byte(`<html><body>{{.}}</body></html>`), 0644)
-	require.NoError(t, err)
-
-	cfg := &config.Config{
-		LogLevel: "info",
-		AdminUI: config.AdminUIConfig{
-			ListenAddr:      ":0",
-			ManagementToken: "test-token",
-			APIBaseURL:      "http://localhost:8080",
-			TemplateDir:     templateDir,
-		},
-	}
-	server, err := NewServer(cfg)
-	require.NoError(t, err)
-
-	// Gin selects routes before middleware runs, so method override cannot change
-	// which handler is chosen. Instead, assert the middleware mutates the method
-	// seen by the handler.
-	server.engine.POST("/echo-method", func(c *gin.Context) {
-		c.String(http.StatusOK, c.Request.Method)
-	})
-
-	// Send POST with _method=PUT to exercise method override middleware
-	form := strings.NewReader("_method=PUT&data=test")
-	req, _ := http.NewRequest("POST", "/echo-method", form)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	server.engine.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("method override expected 200, got %d", w.Code)
-	}
-	if strings.TrimSpace(w.Body.String()) != "PUT" {
-		t.Fatalf("expected overridden method PUT, got %q", strings.TrimSpace(w.Body.String()))
-	}
-}
-
 func TestServer_HandleTokensUpdate_BadRequest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// Need an error.html template for 400 path
@@ -1923,41 +1863,11 @@ func TestServer_HandleLogout(t *testing.T) {
 	s := &Server{engine: gin.New()}
 	s.engine.SetFuncMap(template.FuncMap{})
 
-	// Add sessions middleware with a dummy cookie store
-	store := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", store))
-
-	s.engine.GET("/auth/logout", func(c *gin.Context) {
+	s.engine.POST("/auth/logout", func(c *gin.Context) {
 		s.handleLogout(c)
 	})
 
-	req, _ := http.NewRequest("GET", "/auth/logout", nil)
-	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, req)
-
-	if w.Code != http.StatusSeeOther {
-		t.Errorf("expected 303, got %d", w.Code)
-	}
-}
-
-func TestServer_HandleLogout_Error(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	s := &Server{engine: gin.New()}
-	s.engine.SetFuncMap(template.FuncMap{})
-
-	baseStore := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", baseStore))
-
-	// Patch the session's Save method by using a custom handler
-	s.engine.GET("/auth/logout", func(c *gin.Context) {
-		sess := sessions.Default(c)
-		sess.Clear()
-		// Simulate Save error by returning an error from Save
-		// This is not directly possible, so we just call handleLogout and ensure it still redirects
-		s.handleLogout(c)
-	})
-
-	req, _ := http.NewRequest("GET", "/auth/logout", nil)
+	req, _ := http.NewRequest("POST", "/auth/logout", nil)
 	w := httptest.NewRecorder()
 	s.engine.ServeHTTP(w, req)
 
@@ -1980,10 +1890,6 @@ func TestServer_HandleLogin(t *testing.T) {
 	s := &Server{engine: gin.New()}
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "login.html"))
-
-	// Add sessions middleware with a dummy cookie store
-	store := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", store))
 
 	// Inject ValidateTokenWithAPI for test
 	s.ValidateTokenWithAPI = func(_ context.Context, token string) bool {
@@ -2235,9 +2141,6 @@ func TestServer_Start_Coverage(t *testing.T) {
 func TestServer_authMiddleware_NoSession(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &Server{engine: gin.New(), config: &config.Config{AdminUI: config.AdminUIConfig{APIBaseURL: "http://localhost:1234", TemplateDir: "internal/admin/testdata"}}}
-	// Add sessions middleware with a dummy cookie store
-	store := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", store))
 	s.engine.Use(s.authMiddleware())
 	s.engine.GET("/protected", func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
@@ -2256,19 +2159,7 @@ func TestServer_authMiddleware_WithSession(t *testing.T) {
 	cfg := &config.Config{AdminUI: config.AdminUIConfig{APIBaseURL: "http://localhost:1234", TemplateDir: "internal/admin/testdata"}}
 	s := &Server{engine: gin.New(), config: cfg}
 
-	// Add sessions middleware with a dummy cookie store
-	store := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", store))
-
-	// Add a test route without auth middleware for setting session
-	s.engine.GET("/set-session", func(c *gin.Context) {
-		sess := sessions.Default(c)
-		sess.Set("token", "test-token")
-		if err := sess.Save(); err != nil {
-			t.Errorf("failed to save session: %v", err)
-		}
-		c.String(http.StatusOK, "session set")
-	})
+	s.sessions.Store("known-id", session{token: "test-token", expires: time.Now().Add(time.Hour)})
 
 	// Add protected route group with auth middleware
 	protected := s.engine.Group("/")
@@ -2282,26 +2173,309 @@ func TestServer_authMiddleware_WithSession(t *testing.T) {
 		c.String(http.StatusOK, "ok")
 	})
 
-	// First, create a session by hitting the login route
 	w := httptest.NewRecorder()
-	r, _ := http.NewRequest("GET", "/set-session", nil)
+	r, _ := http.NewRequest("GET", "/protected", nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "known-id"})
 	s.engine.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200 for valid session, got %d. Response: %s", w.Code, w.Body.String())
+	}
+}
 
-	// Extract session cookie
+const adminTestToken = "invented-management-token"
+
+// newAdminTestServer returns an admin server with the real templates and the
+// list of requests that reached its fake Management API.
+func newAdminTestServer(t *testing.T) (*Server, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var calls []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer "+adminTestToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `[]`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"p1","token":"sk-invented"}`)
+	}))
+	t.Cleanup(api.Close)
+
+	s, err := NewServer(&config.Config{
+		LogLevel: "info",
+		AdminUI: config.AdminUIConfig{
+			APIBaseURL:      api.URL,
+			ManagementToken: adminTestToken,
+			ListenAddr:      ":0",
+			TemplateDir:     filepath.Join("..", "..", "web", "templates"),
+		},
+	})
+	require.NoError(t, err)
+	return s, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
+}
+
+// adminRequest sends a request through the handler of the HTTP server.
+func adminRequest(s *Server, method, path, form string, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "http://admin.test:8081"+path, strings.NewReader(form))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	s.server.Handler.ServeHTTP(w, req)
+	return w
+}
+
+func adminLogin(t *testing.T, s *Server, extraForm string, headers map[string]string) *http.Cookie {
+	t.Helper()
+	w := adminRequest(s, "POST", "/auth/login", "management_token="+adminTestToken+extraForm, nil, headers)
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	require.Equal(t, "/dashboard", w.Header().Get("Location"))
 	cookies := w.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("no session cookie was set")
+	require.Len(t, cookies, 1)
+	return cookies[0]
+}
+
+func requireSignedIn(t *testing.T, s *Server, cookie *http.Cookie) {
+	t.Helper()
+	require.Equal(t, http.StatusOK, adminRequest(s, "GET", "/projects/new", "", cookie, nil).Code)
+}
+
+func requireSignedOut(t *testing.T, s *Server, cookie *http.Cookie) {
+	t.Helper()
+	w := adminRequest(s, "GET", "/projects/new", "", cookie, nil)
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	require.Equal(t, "/auth/login", w.Header().Get("Location"))
+}
+
+func TestSession_LogoutEndsOnlyItsOwnSession(t *testing.T) {
+	s, _ := newAdminTestServer(t)
+	first := adminLogin(t, s, "", nil)
+	second := adminLogin(t, s, "", nil)
+	require.NotEqual(t, first.Value, second.Value)
+	require.NotContains(t, first.Value, adminTestToken)
+
+	entry, ok := s.sessions.Load(first.Value)
+	require.True(t, ok, "the cookie value is the ID of the session entry")
+	require.Equal(t, adminTestToken, entry.(session).token)
+	requireSignedIn(t, s, first)
+
+	w := adminRequest(s, "GET", "/auth/logout", "", first, nil)
+	require.Equal(t, http.StatusNotFound, w.Code)
+	requireSignedIn(t, s, first)
+
+	w = adminRequest(s, "POST", "/auth/logout", "", first, nil)
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	require.Equal(t, "/auth/login", w.Header().Get("Location"))
+	requireSignedOut(t, s, first)
+	requireSignedIn(t, s, second)
+}
+
+func TestSession_CookieAttributes(t *testing.T) {
+	for _, tt := range []struct {
+		proto  string
+		secure bool
+	}{
+		{"", false},
+		{"http", false},
+		{"https", true},
+		{"https, http", true},
+	} {
+		t.Run("proto="+tt.proto, func(t *testing.T) {
+			s, _ := newAdminTestServer(t)
+			headers := map[string]string{}
+			if tt.proto != "" {
+				headers["X-Forwarded-Proto"] = tt.proto
+			}
+			login := adminLogin(t, s, "", headers)
+			cookies := adminRequest(s, "POST", "/auth/logout", "", login, headers).Result().Cookies()
+			require.Len(t, cookies, 1)
+			logout := cookies[0]
+			require.Empty(t, logout.Value)
+			require.Negative(t, logout.MaxAge, "logout expires the cookie")
+			for _, c := range []*http.Cookie{login, logout} {
+				assert.Equal(t, "llmproxy_session", c.Name)
+				assert.Equal(t, "/", c.Path)
+				assert.True(t, c.HttpOnly)
+				assert.Equal(t, http.SameSiteLaxMode, c.SameSite)
+				assert.Equal(t, tt.secure, c.Secure)
+			}
+		})
+	}
+}
+
+func TestSession_Expiry(t *testing.T) {
+	s, _ := newAdminTestServer(t)
+	s.sessions.Store("expired-id", session{token: adminTestToken, expires: time.Now().Add(-time.Second)})
+	requireSignedOut(t, s, &http.Cookie{Name: sessionCookie, Value: "expired-id"})
+
+	for _, tt := range []struct {
+		form   string
+		ttl    time.Duration
+		maxAge int
+	}{
+		{"", 24 * time.Hour, 0},
+		{"&remember_me=true", 30 * 24 * time.Hour, 2592000},
+	} {
+		cookie := adminLogin(t, s, tt.form, nil)
+		assert.Equal(t, tt.maxAge, cookie.MaxAge)
+		assert.True(t, cookie.Expires.IsZero())
+		entry, ok := s.sessions.Load(cookie.Value)
+		require.True(t, ok)
+		assert.WithinDuration(t, time.Now().Add(tt.ttl), entry.(session).expires, time.Minute)
 	}
 
-	// Now, make a request to the protected route with the session cookie
-	w2 := httptest.NewRecorder()
-	r2, _ := http.NewRequest("GET", "/protected", nil)
-	for _, cookie := range cookies {
-		r2.AddCookie(cookie)
+	_, ok := s.sessions.Load("expired-id")
+	require.False(t, ok, "a login removes expired sessions")
+	count := 0
+	s.sessions.Range(func(_, _ any) bool { count++; return true })
+	require.Equal(t, 2, count, "a login keeps valid sessions")
+}
+
+func TestSession_UnknownIDLeadsToLogin(t *testing.T) {
+	before, _ := newAdminTestServer(t)
+	beforeRestart := adminLogin(t, before, "&remember_me=true", nil)
+
+	for name, value := range map[string]string{
+		"previous process": beforeRestart.Value,
+		"older version":    "MTc2NzAwMDAwMHxpbnZlbnRlZC1vbGQtY29va2llfGludmVudGVk",
+		"empty":            "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newAdminTestServer(t)
+			requireSignedOut(t, s, &http.Cookie{Name: sessionCookie, Value: value})
+			requireSignedIn(t, s, adminLogin(t, s, "", nil))
+		})
 	}
-	s.engine.ServeHTTP(w2, r2)
-	if w2.Code != http.StatusOK {
-		t.Errorf("expected 200 for valid session, got %d. Response: %s", w2.Code, w2.Body.String())
+}
+
+func TestCrossOriginProtection(t *testing.T) {
+	const own = "http://admin.test:8081"
+	origins := []struct {
+		name    string
+		headers map[string]string
+		allowed bool
+	}{
+		{"cross-site", map[string]string{"Sec-Fetch-Site": "cross-site"}, false},
+		{"same-site", map[string]string{"Sec-Fetch-Site": "same-site"}, false},
+		{"foreign origin", map[string]string{"Origin": "http://evil.test"}, false},
+		{"other port", map[string]string{"Origin": "http://admin.test:9999"}, false},
+		{"null origin", map[string]string{"Origin": "null"}, false},
+		{"own origin", map[string]string{"Origin": own}, true},
+		{"own origin with same-origin", map[string]string{"Origin": own, "Sec-Fetch-Site": "same-origin"}, true},
+		{"neither header", nil, true},
+	}
+	actions := []struct {
+		path, form, apiCall string
+	}{
+		{"/auth/login", "management_token=" + adminTestToken, "GET /manage/projects"},
+		{"/auth/logout", "", ""},
+		{"/projects", "name=n&api_key=k", "POST /manage/projects"},
+		{"/projects/p1", "_method=PUT&name=n", "PATCH /manage/projects/p1"},
+		{"/projects/p1", "_method=DELETE", "DELETE /manage/projects/p1"},
+		{"/projects/p1/revoke-tokens", "", "POST /manage/projects/p1/tokens/revoke"},
+		{"/tokens", "project_id=p1&duration_minutes=5", "POST /manage/tokens"},
+		{"/tokens/t1", "_method=PUT&is_active=true", "PATCH /manage/tokens/t1"},
+		{"/tokens/t1", "_method=DELETE", "DELETE /manage/tokens/t1"},
+	}
+	for _, origin := range origins {
+		for _, action := range actions {
+			t.Run(origin.name+" "+action.path+" "+action.form, func(t *testing.T) {
+				s, calls := newAdminTestServer(t)
+				cookie := &http.Cookie{Name: sessionCookie, Value: "known-id"}
+				s.sessions.Store("known-id", session{token: adminTestToken, expires: time.Now().Add(time.Hour)})
+
+				w := adminRequest(s, "POST", action.path, action.form, cookie, origin.headers)
+
+				if !origin.allowed {
+					require.Equal(t, http.StatusForbidden, w.Code)
+					require.Empty(t, calls())
+					require.Empty(t, w.Result().Cookies())
+					requireSignedIn(t, s, cookie)
+					return
+				}
+				require.Less(t, w.Code, 400, w.Body.String())
+				if action.apiCall != "" {
+					require.Contains(t, calls(), action.apiCall)
+				} else {
+					requireSignedOut(t, s, cookie)
+				}
+			})
+		}
+	}
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
+}
+
+func TestRequestBodyLimit(t *testing.T) {
+	const limit = 1 << 20
+	tests := []struct {
+		name, path string
+		signedIn   bool
+		wantRead   int64
+		wantCode   int
+	}{
+		{"unknown path", "/none", false, 0, http.StatusNotFound},
+		{"missing session", "/projects", false, 0, http.StatusSeeOther},
+		{"signed in", "/projects", true, limit + 1, http.StatusBadRequest},
+		{"login", "/auth/login", false, limit + 1, http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, calls := newAdminTestServer(t)
+			uploads := t.TempDir()
+			t.Setenv("TMPDIR", uploads)
+
+			// 40 MiB is above the 32 MiB that a multipart parser keeps in memory.
+			body := &countingReader{r: io.MultiReader(
+				strings.NewReader("--b\r\nContent-Disposition: form-data; name=\"f\"; filename=\"f\"\r\n\r\n"),
+				io.LimitReader(zeroReader{}, 40<<20),
+				strings.NewReader("\r\n--b--\r\n"),
+			)}
+			req := httptest.NewRequest("POST", tt.path, body)
+			req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+			if tt.signedIn {
+				s.sessions.Store("known-id", session{token: adminTestToken, expires: time.Now().Add(time.Hour)})
+				req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "known-id"})
+			}
+			w := httptest.NewRecorder()
+			s.server.Handler.ServeHTTP(w, req)
+
+			assert.Equal(t, tt.wantCode, w.Code)
+			assert.Equal(t, tt.wantRead, body.n)
+			assert.Empty(t, calls())
+			files, err := os.ReadDir(uploads)
+			require.NoError(t, err)
+			assert.Empty(t, files)
+		})
 	}
 }
 
@@ -2491,8 +2665,6 @@ func TestServer_HandleLogin_RememberMe(t *testing.T) {
 	s := &Server{engine: gin.New()}
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "login.html"))
-	store := cookie.NewStore([]byte("secret"))
-	s.engine.Use(sessions.Sessions("mysession", store))
 	s.ValidateTokenWithAPI = func(_ context.Context, token string) bool { return token == "valid-token" }
 
 	s.engine.POST("/auth/login", func(c *gin.Context) { s.handleLogin(c) })

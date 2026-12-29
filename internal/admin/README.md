@@ -62,7 +62,6 @@ This separation provides:
 | `Server` | Main admin server struct with Gin engine and API client |
 | `APIClient` | HTTP client for Management API communication |
 | `APIClientInterface` | Interface for API client (enables mocking in tests) |
-| `Session` | User session with authentication state |
 | `Project` | Project data model (mirrors Management API) |
 | `Token` | Token data model with obfuscation for display |
 | `AuditEvent` | Audit log entry for display |
@@ -102,10 +101,10 @@ sequenceDiagram
 
 | Feature | Behavior |
 |---------|----------|
-| Storage | Cookie-based with encrypted session data |
-| Expiration | 24 hours (default session), 30 days (remember me) |
-| Security | HMAC-signed cookies using management token + salt |
-| Logout | Session invalidation + cookie deletion |
+| Storage | The memory of the admin server holds the management token and the expiry. The cookie `llmproxy_session` holds only a random session ID. A restart ends all sessions. |
+| Expiration | The server ends a session after 24 hours, or after 30 days with "Keep me logged in". Only the second case sets `Max-Age` on the cookie. |
+| Security | The cookie has `HttpOnly` and `SameSite=Lax`. It has `Secure` when `X-Forwarded-Proto` starts with `https`. The server answers a cross-origin POST with 403 and reads at most 1 MiB of a request body. |
+| Logout | `POST /auth/logout` deletes the session on the server and expires the cookie. Other sessions stay signed in. |
 
 ## API Client Usage
 
