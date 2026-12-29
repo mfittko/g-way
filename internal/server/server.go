@@ -752,6 +752,12 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	s.logger.Debug("handleProjects: END", zap.String("method", r.Method), zap.String("path", r.URL.Path))
 }
 
+// newProjectResponse returns the project with a masked provider key.
+func newProjectResponse(p proxy.Project) ProjectResponse {
+	p.APIKey = obfuscate.ObfuscateTokenGeneric(p.APIKey)
+	return ProjectResponse(p)
+}
+
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	s.logger.Debug("handleListProjects: START")
 	ctx := r.Context()
@@ -776,15 +782,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	// Create response with obfuscated API keys
 	sanitizedProjects := make([]ProjectResponse, len(projects))
 	for i, p := range projects {
-		sanitizedProjects[i] = ProjectResponse{
-			ID:            p.ID,
-			Name:          p.Name,
-			APIKey:        obfuscate.ObfuscateTokenGeneric(p.APIKey),
-			IsActive:      p.IsActive,
-			DeactivatedAt: p.DeactivatedAt,
-			CreatedAt:     p.CreatedAt,
-			UpdatedAt:     p.UpdatedAt,
-		}
+		sanitizedProjects[i] = newProjectResponse(p)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -875,7 +873,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(project); err != nil {
+	if err := json.NewEncoder(w).Encode(newProjectResponse(project)); err != nil {
 		s.logger.Error("failed to encode project response", zap.Error(err))
 	}
 }
@@ -896,19 +894,8 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create response with obfuscated API key
-	response := ProjectResponse{
-		ID:            project.ID,
-		Name:          project.Name,
-		APIKey:        obfuscate.ObfuscateTokenGeneric(project.APIKey),
-		IsActive:      project.IsActive,
-		DeactivatedAt: project.DeactivatedAt,
-		CreatedAt:     project.CreatedAt,
-		UpdatedAt:     project.UpdatedAt,
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := json.NewEncoder(w).Encode(newProjectResponse(project)); err != nil {
 		s.logger.Error("failed to encode project response", zap.Error(err))
 	}
 }
@@ -1074,7 +1061,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	_ = s.auditLogger.Log(auditEvent)
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(project); err != nil {
+	if err := json.NewEncoder(w).Encode(newProjectResponse(project)); err != nil {
 		s.logger.Error("failed to encode project response", zap.Error(err))
 	}
 }
