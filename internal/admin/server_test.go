@@ -2283,6 +2283,22 @@ func TestSession_LogoutEndsOnlyItsOwnSession(t *testing.T) {
 	requireSignedIn(t, s, second)
 }
 
+func TestSession_SecondLoginEndsEarlierSession(t *testing.T) {
+	s, _ := newAdminTestServer(t)
+	first := adminLogin(t, s, "", nil)
+
+	w := adminRequest(s, "POST", "/auth/login", "management_token=wrong-token", first, nil)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+	requireSignedIn(t, s, first)
+
+	w = adminRequest(s, "POST", "/auth/login", "management_token="+adminTestToken, first, nil)
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	cookies := w.Result().Cookies()
+	require.Len(t, cookies, 1)
+	requireSignedOut(t, s, first)
+	requireSignedIn(t, s, cookies[0])
+}
+
 func TestSession_CookieAttributes(t *testing.T) {
 	for _, tt := range []struct {
 		proto  string

@@ -1059,6 +1059,11 @@ func (s *Server) handleLogin(c *gin.Context) {
 		return
 	}
 
+	// The new cookie replaces this one in the browser, so no logout could end its session.
+	if id, err := c.Cookie(sessionCookie); err == nil {
+		s.sessions.Delete(id)
+	}
+
 	now := time.Now()
 	s.sessions.Range(func(id, entry any) bool {
 		if !now.Before(entry.(session).expires) {

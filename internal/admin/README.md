@@ -5,7 +5,7 @@
 The `admin` package provides a web-based administration interface for the LLM Proxy. It handles:
 
 - **Web UI Server**: Separate HTTP server with Gin framework for admin interface
-- **Session Management**: Cookie-based sessions with configurable expiration
+- **Session Management**: Sessions in server memory with a fixed lifetime
 - **Management API Client**: HTTP client for communicating with the Management API
 - **Dashboard**: Overview of projects, tokens, and system statistics
 - **Project Management**: CRUD operations for projects via web interface
@@ -338,7 +338,6 @@ Response headers for debugging:
 | Header | Description |
 |--------|-------------|
 | `X-Request-ID` | Unique request identifier |
-| `X-Admin-Session` | Session ID (if authenticated) |
 
 ## Related Packages
 
