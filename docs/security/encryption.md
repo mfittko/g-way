@@ -32,7 +32,17 @@ ENCRYPTION_KEY=<your-base64-encoded-key>
 
 ### Fail-Fast Enforcement
 
-By default, if `ENCRYPTION_KEY` is not set, the proxy still starts but stores sensitive data in plaintext (and logs a warning). For production deployments, you can force a hard failure instead:
+At each start, the server compares `ENCRYPTION_KEY` with the stored data. It exits before it listens in these cases:
+
+- `ENCRYPTION_KEY` is not set, and the database holds an encrypted provider key or a hashed token. The error gives both counts. See [All Provider Keys Fail](#all-provider-keys-fail).
+- `ENCRYPTION_KEY` is set, and none of the encrypted provider keys decrypts with it. The error gives the count and the project IDs. See [All Provider Keys Fail](#all-provider-keys-fail).
+- The server cannot read the stored data for this check.
+
+If only some encrypted provider keys do not decrypt, the server starts. It logs an error at each start with the failing count, the total and the project IDs. See [Some Provider Keys Fail](#some-provider-keys-fail).
+
+In daemon mode, the parent process still reports a start. The reason for a refusal is in the log file.
+
+If `ENCRYPTION_KEY` is not set and the database holds no encrypted or hashed value, the server starts, logs a warning and stores sensitive data in plaintext. For production deployments, you can force a hard failure instead:
 
 ```bash
 REQUIRE_ENCRYPTION_KEY=true
@@ -89,13 +99,13 @@ llm-proxy migrate encrypt-status
 
 ## Recovery When Provider Keys Do Not Decrypt
 
-`migrate encrypt` changes no row if one or more encrypted provider keys do not decrypt with `ENCRYPTION_KEY`. The error gives the failing count, the total and the project IDs.
+`migrate encrypt` changes no row if one or more encrypted provider keys do not decrypt with `ENCRYPTION_KEY`. The error gives the failing count, the total and the project IDs. The server makes a [similar check at each start](#fail-fast-enforcement).
 
 ### All Provider Keys Fail
 
-The configured key is probably wrong. Restore the correct `ENCRYPTION_KEY` and change no data.
+The configured key is probably wrong or missing. Restore the correct `ENCRYPTION_KEY` and change no data.
 
-If the correct key is lost and has no copy, make a backup and set a new `ENCRYPTION_KEY`. Then treat all projects in the error as in the next section. Existing tokens continue to work, because their hashes do not depend on the key.
+If the correct key is lost and has no copy, make a backup and set a new `ENCRYPTION_KEY`. Then treat all projects in the error as in the next section. The error without a key gives no project IDs. With the new key, `migrate encrypt` gives them. A new key is necessary also when no encrypted provider key is left, because the server refuses to start without a key when hashed tokens exist. Existing tokens continue to work, because their hashes do not depend on the key.
 
 ### Some Provider Keys Fail
 

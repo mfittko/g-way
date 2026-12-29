@@ -54,6 +54,46 @@ func validateEncryptionKeyRequired() error {
 	return nil
 }
 
+// checkStoredSecrets returns an error if the server must not start with the stored data.
+// The encryptor is nil if ENCRYPTION_KEY is not set. If only some provider keys do not decrypt, it logs an error.
+func checkStoredSecrets(ctx context.Context, db *database.DB, encryptor *encryption.Encryptor, logger *zap.Logger) error {
+	const recovery = "see the recovery in docs/security/encryption.md"
+
+	if encryptor == nil {
+		encryptedKeys, _, err := countProjectEncryptionStatus(ctx, db)
+		if err != nil {
+			return fmt.Errorf("failed to check the stored provider keys: %w", err)
+		}
+		hashedTokens, _, err := countTokenHashStatus(ctx, db)
+		if err != nil {
+			return fmt.Errorf("failed to check the stored tokens: %w", err)
+		}
+		if encryptedKeys > 0 || hashedTokens > 0 {
+			return fmt.Errorf("ENCRYPTION_KEY is not set, but the database holds %d encrypted provider keys and %d hashed tokens; %s",
+				encryptedKeys, hashedTokens, recovery)
+		}
+		return nil
+	}
+
+	encryptedKeys, failedIDs, err := findUndecryptableProjects(ctx, db, encryptor)
+	if err != nil {
+		return fmt.Errorf("failed to check the encrypted provider keys: %w", err)
+	}
+	if len(failedIDs) == 0 {
+		return nil
+	}
+	if len(failedIDs) == encryptedKeys {
+		return fmt.Errorf("none of the %d encrypted provider keys decrypts with ENCRYPTION_KEY, projects: %s; %s",
+			encryptedKeys, strings.Join(failedIDs, ", "), recovery)
+	}
+	logger.Error("Some encrypted provider keys do not decrypt with ENCRYPTION_KEY",
+		zap.Int("failed", len(failedIDs)),
+		zap.Int("total", encryptedKeys),
+		zap.Strings("project_ids", failedIDs),
+		zap.String("hint", recovery))
+	return nil
+}
+
 func buildDatabaseConfig(appConfig *config.Config) database.FullConfig {
 	dbConfig := database.ConfigFromEnv()
 	if dbConfig.Driver == database.DriverSQLite {
@@ -321,6 +361,20 @@ func runServerForeground() {
 		zapLogger.Info("Connected to MySQL database")
 	}
 
+	// The encryptor stays nil if ENCRYPTION_KEY is not set
+	var encryptor *encryption.Encryptor
+	if encryptionKey := os.Getenv("ENCRYPTION_KEY"); encryptionKey != "" {
+		encryptor, err = encryption.NewEncryptorFromBase64Key(encryptionKey)
+		if err != nil {
+			zapLogger.Fatal("Failed to initialize encryptor - check ENCRYPTION_KEY format",
+				zap.Error(err),
+				zap.String("hint", "Generate a valid key with: openssl rand -base64 32"))
+		}
+	}
+	if err := checkStoredSecrets(context.Background(), db, encryptor, zapLogger); err != nil {
+		zapLogger.Fatal("Server refuses to start", zap.Error(err))
+	}
+
 	// Create base stores
 	baseTokenStore := database.NewDBTokenStoreAdapter(db)
 	baseProjectStore := proxy.ProjectStore(db)
@@ -333,16 +387,7 @@ func runServerForeground() {
 	// Pass the hasher if encryption is enabled so usage stats can hash tokens
 	var serverOpts []server.ServerOption
 
-	encryptionKey := os.Getenv("ENCRYPTION_KEY")
-	if encryptionKey != "" {
-		// Create encryptor for API keys
-		encryptor, err := encryption.NewEncryptorFromBase64Key(encryptionKey)
-		if err != nil {
-			zapLogger.Fatal("Failed to initialize encryptor - check ENCRYPTION_KEY format",
-				zap.Error(err),
-				zap.String("hint", "Generate a valid key with: openssl rand -base64 32"))
-		}
-
+	if encryptor != nil {
 		// Create hasher for tokens
 		hasher := encryption.NewTokenHasher()
 
