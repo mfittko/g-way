@@ -161,7 +161,9 @@ The enrollment key ships inside the client app, and anyone can extract it from t
 - Create tokens up to the enrollment limit. Each token is bounded by its expiry and by `ENROLLMENT_TOKEN_MAX_REQUESTS`, which has no default and must be set.
 - Use up the enrollment limit. New installs then get 429 until the limit refills.
 
-The key gives no access to the management API or to the provider key. The proxy does not verify that a request comes from a genuine app or device.
+The key does not reveal the provider key. It gives no access to the management API, provided that `ENROLLMENT_KEY` differs from `MANAGEMENT_TOKEN`. If both have the same value, whoever holds the key has full admin rights. The proxy does not check for equal values.
+
+The proxy does not verify that a request comes from a genuine app or device.
 
 To revoke one install, revoke its token by the `id` from the enrollment response, as described in [Individual Token Revocation](#individual-token-revocation). Revocation does not block the install from enrolling again with the key.
 

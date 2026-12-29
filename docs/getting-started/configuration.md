@@ -289,10 +289,15 @@ These settings control `POST /enroll`, which gives each install of a client app 
 | `ENROLLMENT_KEY` | string | - | Key that client apps send as a bearer token. When it is empty, the endpoint does not exist. Use a value different from `MANAGEMENT_TOKEN`. |
 | `ENROLLMENT_PROJECT_ID` | string | - | Project of the enrolled tokens. Required when `ENROLLMENT_KEY` is set. |
 | `ENROLLMENT_TOKEN_DURATION_MINUTES` | int | `43200` | Token lifetime in minutes, from 1 to 525600 |
-| `ENROLLMENT_TOKEN_MAX_REQUESTS` | int | - | Request limit of each token, at least 1. Required when `ENROLLMENT_KEY` is set. |
+| `ENROLLMENT_TOKEN_MAX_REQUESTS` | int | - | Request limit of each token, at least 1. It must not exceed 2147483647. Required when `ENROLLMENT_KEY` is set. |
 | `ENROLLMENT_MAX_PER_HOUR` | int | `100` | Enrollment limit, at least 1: a burst of this size and the same number per hour on average. Each proxy process counts on its own, and a restart resets the count. |
 
 When `ENROLLMENT_KEY` is set and a value is missing or out of range, the proxy does not start and the error names the setting. Correct the setting or unset `ENROLLMENT_KEY`. If `ENROLLMENT_TOKEN_DURATION_MINUTES` or `ENROLLMENT_MAX_PER_HOUR` is not an integer, the proxy uses the default of that setting without an error.
+
+Startup does not check the maximum of `ENROLLMENT_TOKEN_MAX_REQUESTS`. The database layer reads the request limit as a 32-bit integer. Above 2147483647, the result depends on the database:
+
+- PostgreSQL rejects the insert, so enrollment answers 500.
+- SQLite stores the token and enrollment answers 201, but the proxy cannot read the token again. The token is unusable, and token lists that include it fail.
 
 See [Client App Enrollment](../guides/token-management.md#client-app-enrollment) for the endpoint and the threat model.
 
