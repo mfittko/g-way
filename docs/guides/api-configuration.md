@@ -210,13 +210,14 @@ HTTP methods (GET, POST, DELETE, etc.) are validated against the `allowed_method
 
 ## Breaking Change: Narrower Defaults
 
-Earlier versions matched endpoints by prefix, treated an empty list as "allow all" and had wider defaults. Check these points before you upgrade:
+Earlier versions matched endpoints by prefix, rejected a configuration file with an empty `allowed_endpoints` or `allowed_methods` list and used the built-in configuration instead, and had wider defaults. Check these points before you upgrade:
 
 - The shipped `openai` entry and the built-in configuration admit only `/v1/chat/completions`, `/v1/embeddings`, `/v1/models` and `/v1/moderations`. To use another endpoint, add it to `allowed_endpoints` in your own configuration file.
 - The built-in configuration no longer admits `DELETE`.
 - A deployment without a configuration file now also gets the model list of the `openai` entry. A request for a model outside the list gets a 400 error.
 - The shipped `anthropic` entry admits only the models `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5`.
 - An entry no longer admits the paths below it. Add a `/*` entry for each endpoint with subpaths, for example `/v1/files/*`.
+- A configuration file with an empty `allowed_endpoints` or `allowed_methods` list now loads. Only the provider with the empty list denies its requests.
 - With a `param_whitelist`, a POST body that is not a JSON object is rejected, whatever its `Content-Type` is.
 
 ## Testing Your Configuration

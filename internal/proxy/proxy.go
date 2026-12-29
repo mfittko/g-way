@@ -755,7 +755,7 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 func (p *TransparentProxy) Handler() http.Handler {
 	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Short-circuit OPTIONS requests: no auth required, respond with 204 and CORS headers
-		if r.Method == http.MethodOptions {
+		if strings.EqualFold(r.Method, http.MethodOptions) {
 			// Set CORS headers for preflight requests
 			if origin := r.Header.Get("Origin"); origin != "" {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -1163,7 +1163,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			}
 
 			// Let the dedicated preflight handler answer before request validation.
-			if r.Method == http.MethodOptions {
+			if strings.EqualFold(r.Method, http.MethodOptions) {
 				next.ServeHTTP(w, r)
 				return
 			}

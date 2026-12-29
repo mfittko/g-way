@@ -892,6 +892,35 @@ func TestHandler_EmptyAllowlistDeniesEverything(t *testing.T) {
 	}
 }
 
+func TestHandler_LowerCaseOptionsIsAnsweredLocally(t *testing.T) {
+	cases := []struct {
+		name    string
+		methods []string
+	}{
+		{"OPTIONS listed", []string{"POST", "OPTIONS"}},
+		{"OPTIONS not listed", []string{"POST"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamURL, bodies := newRecordingUpstream(t)
+			h := newTestProxyWithConfig(ProxyConfig{
+				TargetBaseURL:    upstreamURL,
+				AllowedEndpoints: []string{"/v1/chat/completions"},
+				AllowedMethods:   tc.methods,
+				ParamWhitelist:   map[string][]string{"model": {"gpt-4o"}},
+			}).Handler()
+
+			r := httptest.NewRequest("options", "/v1/chat/completions", strings.NewReader(`{"model":"gpt-3.5-turbo"}`))
+			r.Header.Set("Authorization", "Bearer valid-token")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+
+			assert.Equal(t, http.StatusNoContent, w.Code)
+			assert.Empty(t, *bodies, "no request may reach the upstream")
+		})
+	}
+}
+
 func TestHandler_EndpointMatching(t *testing.T) {
 	exact := []string{"/v1/messages", "/v1/models", "/v1/chat/completions"}
 	wildcard := []string{"/v1/images/*"}
