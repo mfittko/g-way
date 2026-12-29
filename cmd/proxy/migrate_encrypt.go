@@ -217,9 +217,11 @@ func openDatabaseForEncryption(cmd *cobra.Command) (*database.DB, error) {
 
 	db, err := database.NewFromConfig(dbConfig)
 	if err != nil {
-		// The parse error of pgx quotes DATABASE_URL and masks the password only if it recognizes it.
-		if strings.Contains(err.Error(), "cannot parse `") {
-			return nil, fmt.Errorf("failed to open %s database: DATABASE_URL is not valid", dbConfig.Driver)
+		// Open and ping errors of the server drivers can quote parts of DATABASE_URL, also the password.
+		// Errors of the later migrations and of a driver that is not compiled in do not start with these texts.
+		if dbConfig.Driver != database.DriverSQLite &&
+			(strings.HasPrefix(err.Error(), "failed to open ") || strings.HasPrefix(err.Error(), "failed to ping ")) {
+			return nil, fmt.Errorf("failed to open %s database: DATABASE_URL is not valid, or the database server is not reachable", dbConfig.Driver)
 		}
 		return nil, fmt.Errorf("failed to open %s database: %w", dbConfig.Driver, err)
 	}

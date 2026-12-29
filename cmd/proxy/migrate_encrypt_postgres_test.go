@@ -91,12 +91,16 @@ func TestMigrateEncryptPostgres(t *testing.T) {
 }
 
 func TestMigrateEncryptPostgres_InvalidURLIsNotShown(t *testing.T) {
-	const invalidURL = "postgres://user:invented-url-secret@127.0.0.1:notaport/llmproxy" // secret-scan:allow invented value of a test
-	setMigrateEncryptPostgresEnv(t, invalidURL)
+	for name, invalidURL := range map[string]string{
+		"invalid port":                "postgres://user:invented-url-secret@127.0.0.1:notaport/llmproxy",   // secret-scan:allow invented value of a test
+		"unencoded @ in the password": "postgres://user:invented@invented-url-secret@127.0.0.1:1/llmproxy", // secret-scan:allow invented value of a test
+	} {
+		t.Run(name, func(t *testing.T) {
+			setMigrateEncryptPostgresEnv(t, invalidURL)
 
-	err := runMigrateEncrypt(migrateEncryptCmd, nil)
+			err := runMigrateEncrypt(migrateEncryptCmd, nil)
 
-	require.ErrorContains(t, err, "DATABASE_URL is not valid")
-	assert.NotContains(t, err.Error(), "invented-url-secret")
-	assert.NotContains(t, err.Error(), "127.0.0.1")
+			require.EqualError(t, err, "failed to open postgres database: DATABASE_URL is not valid, or the database server is not reachable")
+		})
+	}
 }

@@ -348,11 +348,12 @@ func TestMigrateEncrypt_RemovesPlaintextFromSQLiteFiles(t *testing.T) {
 
 func TestMigrateEncrypt_FailsWhileOtherConnectionHoldsTransaction(t *testing.T) {
 	tests := map[string]struct {
-		apiKey string
-		begin  []string
+		apiKey  string
+		begin   []string
+		wantErr string
 	}{
-		"read transaction":  {"sk-invented", []string{"BEGIN", "SELECT COUNT(*) FROM projects"}},
-		"write transaction": {"", []string{"BEGIN IMMEDIATE"}},
+		"read transaction":  {"sk-invented", []string{"BEGIN", "SELECT COUNT(*) FROM projects"}, "another process uses the database"},
+		"write transaction": {"", []string{"BEGIN IMMEDIATE"}, "failed to vacuum the database"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -369,6 +370,7 @@ func TestMigrateEncrypt_FailsWhileOtherConnectionHoldsTransaction(t *testing.T) 
 			}
 
 			out, err := runMigrateCLI(t, "encrypt", "--db", path)
+			require.ErrorContains(t, err, tt.wantErr)
 			require.ErrorContains(t, err, stopAndRunAgain)
 			assert.NotContains(t, out, startServerNotice)
 
