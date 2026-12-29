@@ -102,6 +102,9 @@ type ProxyConfig struct {
 	// RequiredHeaders is a list of required request headers (case-insensitive)
 	RequiredHeaders []string
 
+	// MaxRequestSize is the maximum size of a request body in bytes. 0 or less means no limit.
+	MaxRequestSize int64
+
 	// Project active guard configuration
 	EnforceProjectActive bool // Whether to enforce project active status
 

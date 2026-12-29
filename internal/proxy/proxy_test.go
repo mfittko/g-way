@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -2016,12 +2017,10 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 		validateErr   error
 		projectActive bool
 		wantStatus    int
-		wantProjectID string
-		wantTokenID   string
 	}{
-		{"valid token", nil, true, http.StatusOK, "p1", "sk-abcde...stuv"},
-		{"inactive project", nil, false, http.StatusForbidden, "p1", "sk-abcde...stuv"},
-		{"invalid token", errors.New("unknown"), true, http.StatusUnauthorized, "", ""},
+		{"valid token", nil, true, http.StatusOK},
+		{"inactive project", nil, false, http.StatusForbidden},
+		{"invalid token", errors.New("unknown"), true, http.StatusUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2048,14 +2047,17 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 			p.Handler().ServeHTTP(w, req)
 			require.Equal(t, tt.wantStatus, w.Code)
 
-			var evt eventbus.Event
-			select {
-			case evt = <-events:
-			case <-time.After(5 * time.Second):
-				t.Fatal("no event published")
+			if tt.validateErr != nil {
+				// The handler publishes before it returns, so the counters need no waiting.
+				published, dropped := bus.Stats()
+				assert.Zero(t, published+dropped)
+				return
 			}
-			assert.Equal(t, tt.wantProjectID, evt.ProjectID)
-			assert.Equal(t, tt.wantTokenID, evt.TokenID)
+			evt := nextEvent(t, events)
+			assert.Equal(t, tt.wantStatus, evt.Status)
+			assert.Equal(t, `{"model":"gpt-4o"}`, string(evt.RequestBody))
+			assert.Equal(t, "p1", evt.ProjectID)
+			assert.Equal(t, "sk-abcde...stuv", evt.TokenID)
 
 			serialized, err := json.Marshal(evt)
 			require.NoError(t, err)
@@ -2068,13 +2070,40 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 	}
 }
 
-const observedToken = "sk-abcdefghijklmnopqrstuv"
+const (
+	observedToken = "sk-abcdefghijklmnopqrstuv"
+	limitedToken  = "sk-limited"
+)
+
+func nextEvent(t *testing.T, events <-chan eventbus.Event) eventbus.Event {
+	t.Helper()
+	select {
+	case evt := <-events:
+		return evt
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event published")
+		return eventbus.Event{}
+	}
+}
+
+// requireNoEarlierEvent sends a valid request and requires that its event is the first one on the bus.
+func requireNoEarlierEvent(t *testing.T, handler http.Handler, events <-chan eventbus.Event) {
+	t.Helper()
+	const body = `{"model":"gpt-4o","input":"valid"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+observedToken)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	evt := nextEvent(t, events)
+	require.Equal(t, body, string(evt.RequestBody))
+	require.Equal(t, "p1", evt.ProjectID)
+}
 
 // newObservedProxy returns a proxy for the given upstream that publishes to the returned channel.
 func newObservedProxy(t *testing.T, upstreamURL string, enabled bool, configure ...func(*ProxyConfig)) (*TransparentProxy, <-chan eventbus.Event) {
 	t.Helper()
 	validator := new(MockTokenValidator)
 	validator.On("ValidateTokenWithTracking", mock.Anything, observedToken).Return("p1", nil)
+	validator.On("ValidateTokenWithTracking", mock.Anything, limitedToken).Return("", token.ErrTokenRateLimit)
 	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", errors.New("unknown"))
 	validator.On("ValidateToken", mock.Anything, observedToken).Return("p1", nil) // cache hits
 	store := new(MockProjectStore)
@@ -2316,20 +2345,18 @@ func TestHandler_EventCarriesModelAndImageInputs(t *testing.T) {
 				}
 				req.Header.Set("Authorization", "Bearer "+token)
 				w := httptest.NewRecorder()
-				p.Handler().ServeHTTP(w, req)
-				wantStatus := status
+				handler := p.Handler()
+				handler.ServeHTTP(w, req)
 				if tt.wantDenied != 0 {
-					wantStatus = tt.wantDenied
+					require.Equal(t, tt.wantDenied, w.Code)
+					requireNoEarlierEvent(t, handler, events)
+					return
 				}
-				require.Equal(t, wantStatus, w.Code)
+				require.Equal(t, status, w.Code)
 
-				var evt eventbus.Event
-				select {
-				case evt = <-events:
-				case <-time.After(5 * time.Second):
-					t.Fatal("no event published")
-				}
-				assert.Equal(t, wantStatus, evt.Status)
+				evt := nextEvent(t, events)
+				assert.Equal(t, status, evt.Status)
+				assert.Equal(t, "p1", evt.ProjectID)
 				assert.Equal(t, tt.wantModel, evt.Model)
 				assert.Equal(t, tt.wantImages, evt.ImageInputs)
 
@@ -2338,6 +2365,168 @@ func TestHandler_EventCarriesModelAndImageInputs(t *testing.T) {
 				assert.Equal(t, tt.wantModel, payload.Metadata["model"])
 				assert.Equal(t, tt.wantImages, payload.Metadata["image_inputs"])
 			})
+		}
+	}
+}
+
+func TestHandler_NoEventBeforeTokenValidationSucceeds(t *testing.T) {
+	upstream := createMockAPIServer(t)
+	defer upstream.Close()
+
+	const chat = "/v1/chat/completions"
+	const valid = `{"model":"gpt-4o"}`
+	oversized := `{"model":"gpt-4o","input":"` + strings.Repeat("a", 200) + `"}`
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		token      string
+		origin     string
+		body       string
+		chunked    bool
+		wantStatus int
+	}{
+		{name: "model outside the list", token: observedToken, body: `{"model":"other"}`, wantStatus: http.StatusBadRequest},
+		{name: "body is not JSON", token: observedToken, body: `prompt`, wantStatus: http.StatusBadRequest},
+		{name: "missing token", body: valid, wantStatus: http.StatusUnauthorized},
+		{name: "unknown token", token: "sk-unknown", body: valid, wantStatus: http.StatusUnauthorized},
+		{name: "origin not allowed", token: observedToken, origin: "https://other.test", body: valid, wantStatus: http.StatusForbidden},
+		{name: "path not allowed", token: observedToken, path: "/v1/files", body: valid, wantStatus: http.StatusNotFound},
+		{name: "method not allowed", token: observedToken, method: http.MethodPut, body: valid, wantStatus: http.StatusMethodNotAllowed},
+		{name: "declared length above the limit", token: observedToken, body: oversized, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "chunked body above the limit", token: observedToken, body: oversized, chunked: true, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "rate limit of the token", token: limitedToken, body: valid, wantStatus: http.StatusTooManyRequests},
+		{name: "preflight", method: http.MethodOptions, origin: "https://app.test", wantStatus: http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, events := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) {
+				cfg.MaxRequestSize = 100
+				cfg.AllowedOrigins = []string{"https://app.test"}
+			})
+			handler := p.Handler()
+
+			var body io.Reader = strings.NewReader(tt.body)
+			if tt.chunked {
+				body = io.MultiReader(body) // hides the length
+			}
+			req := httptest.NewRequest(cmp.Or(tt.method, http.MethodPost), cmp.Or(tt.path, chat), body)
+			if tt.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tt.token)
+			}
+			if tt.origin != "" {
+				req.Header.Set("Origin", tt.origin)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			require.Equal(t, tt.wantStatus, w.Code)
+			requireNoEarlierEvent(t, handler, events)
+		})
+	}
+}
+
+// unreadableBody fails the test when the proxy reads it.
+type unreadableBody struct{ t *testing.T }
+
+func (b unreadableBody) Read([]byte) (int, error) {
+	b.t.Error("the body was read")
+	return 0, io.EOF
+}
+
+func TestHandler_DeclaredLengthAgainstMaxRequestSize(t *testing.T) {
+	const body = `{"model":"gpt-4o"}`
+	size := int64(len(body))
+	tests := []struct {
+		name       string
+		limit      int64
+		whitelist  map[string][]string
+		wantDenied bool
+	}{
+		{name: "above the limit", limit: size - 1, wantDenied: true},
+		{name: "above the limit with a param_whitelist", limit: size - 1, whitelist: map[string][]string{"model": {"gpt-*"}}, wantDenied: true},
+		{name: "exactly the limit", limit: size},
+		{name: "exactly the limit with a param_whitelist", limit: size, whitelist: map[string][]string{"model": {"gpt-*"}}},
+		{name: "zero means no limit", limit: 0},
+		{name: "negative means no limit", limit: -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var received []string
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				received = append(received, string(b))
+			}))
+			defer upstream.Close()
+			p, _ := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) {
+				cfg.MaxRequestSize = tt.limit
+				cfg.ParamWhitelist = tt.whitelist
+			})
+
+			var reader io.Reader = strings.NewReader(body)
+			if tt.wantDenied {
+				reader = unreadableBody{t}
+			}
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", reader)
+			req.ContentLength = size
+			req.Header.Set("Authorization", "Bearer "+observedToken)
+			req.Header.Set("Origin", "https://app.test")
+			w := httptest.NewRecorder()
+			p.Handler().ServeHTTP(w, req)
+
+			if !tt.wantDenied {
+				require.Equal(t, http.StatusOK, w.Code)
+				assert.Equal(t, []string{body}, received)
+				return
+			}
+			require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+			assert.Contains(t, w.Body.String(), `"code":"request_too_large"`)
+			assert.Equal(t, "https://app.test", w.Header().Get("Access-Control-Allow-Origin"))
+			assert.Empty(t, p.tokenValidator.(*MockTokenValidator).Calls)
+			assert.Empty(t, received)
+		})
+	}
+}
+
+func TestHandler_ChunkedBodyAgainstMaxRequestSize(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+	}))
+	defer upstream.Close()
+
+	// The middleware captures the first 64 KB, so the limits are below and above that size.
+	for _, limit := range []int{1000, 100 * 1024} {
+		for _, whitelist := range []map[string][]string{nil, {"model": {"gpt-*"}}} {
+			for _, observed := range []bool{true, false} {
+				for size, wantStatus := range map[int]int{
+					limit:     http.StatusOK,
+					limit + 1: http.StatusRequestEntityTooLarge,
+				} {
+					t.Run(fmt.Sprintf("limit %d, size %d, whitelist %t, observed %t", limit, size, whitelist != nil, observed), func(t *testing.T) {
+						p, _ := newObservedProxy(t, upstream.URL, observed, func(cfg *ProxyConfig) {
+							cfg.MaxRequestSize = int64(limit)
+							cfg.ParamWhitelist = whitelist
+						})
+						front := httptest.NewServer(p.Handler())
+						defer front.Close()
+
+						body := `{"model":"gpt-4o","input":"`
+						body += strings.Repeat("a", size-len(body)-2) + `"}`
+						// MultiReader hides the length, so the client sends the body in chunks.
+						req, err := http.NewRequest(http.MethodPost, front.URL+"/v1/chat/completions", io.MultiReader(strings.NewReader(body)))
+						require.NoError(t, err)
+						req.Header.Set("Authorization", "Bearer "+observedToken)
+						res, err := front.Client().Do(req)
+						require.NoError(t, err)
+						defer func() { _ = res.Body.Close() }()
+						answer, err := io.ReadAll(res.Body)
+						require.NoError(t, err)
+						require.Equal(t, wantStatus, res.StatusCode)
+						if wantStatus != http.StatusOK {
+							assert.Contains(t, string(answer), `"code":"request_too_large"`)
+						}
+					})
+				}
+			}
 		}
 	}
 }

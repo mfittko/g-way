@@ -147,9 +147,9 @@ make fmt
 
 ### 403 Forbidden - Project Inactive
 
-**Symptom**: `{"error": "project is inactive"}`
+**Symptom**: `{"error": "Project is inactive", "code": "project_inactive"}`
 
-**Solution**: Activate the project:
+**Solution**: Activate the project. Its requests succeed when `LLM_PROXY_ACTIVE_CACHE_TTL` (default 5 seconds) has passed, without a restart:
 ```bash
 curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
   -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
@@ -339,11 +339,14 @@ llm-proxy manage cache purge \
 
 ### 413 Request Too Large
 
-**Symptom**: Request body exceeds limit.
+**Symptom**: `{"error": "Request body too large", "code": "request_too_large"}`
 
-**Solution**: Increase max request size:
+The request body is larger than `MAX_REQUEST_SIZE` (default 10485760 bytes). Images and files inside a request count with their base64 size, which is about one third larger than the file.
+
+**Solution**: Send a smaller body, or raise the limit and restart the proxy. The value is a number of bytes without a unit. The proxy ignores a value such as `50MB` and uses the default. `0` means no limit.
 ```bash
-MAX_REQUEST_SIZE=50MB
+# 50 MB
+MAX_REQUEST_SIZE=52428800
 ```
 
 ## Admin UI Issues

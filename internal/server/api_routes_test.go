@@ -1,14 +1,20 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/config"
+	"github.com/sofatutor/llm-proxy/internal/database"
 	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,6 +67,140 @@ apis:
 	}
 	assert.Equal(t, http.StatusUnauthorized, status("/v1/test"), "the selected provider serves its own path")
 	assert.Equal(t, http.StatusNotFound, status("/v1/models"), "the built-in config is not used")
+}
+
+// configuredProxy is a server from config.New with one project, one token and a counting upstream.
+type configuredProxy struct {
+	t        *testing.T
+	handler  http.Handler
+	project  string
+	token    string
+	upstream atomic.Int32
+}
+
+func newConfiguredProxy(t *testing.T, env map[string]string) *configuredProxy {
+	t.Helper()
+	p := &configuredProxy{t: t}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		p.upstream.Add(1)
+	}))
+	t.Cleanup(upstream.Close)
+	configPath := filepath.Join(t.TempDir(), "api_providers.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+default_api: local
+apis:
+  local:
+    base_url: `+upstream.URL+`
+    allowed_endpoints: [/v1/test]
+    allowed_methods: [POST]
+`), 0o600))
+
+	for key, value := range map[string]string{
+		"MANAGEMENT_TOKEN":     "management",
+		"API_CONFIG_PATH":      configPath,
+		"DEFAULT_API_PROVIDER": "local",
+		"LLM_PROXY_EVENT_BUS":  "in-memory",
+		"AUDIT_ENABLED":        "false",
+		"HTTP_CACHE_ENABLED":   "false",
+		"ENROLLMENT_KEY":       "",
+		"LOG_FILE":             "",
+		// config.New uses the default for a value that it cannot parse.
+		"LLM_PROXY_ENFORCE_PROJECT_ACTIVE": "",
+		"LLM_PROXY_ACTIVE_CACHE_TTL":       "",
+		"MAX_REQUEST_SIZE":                 "",
+	} {
+		t.Setenv(key, value)
+	}
+	for key, value := range env {
+		t.Setenv(key, value)
+	}
+	cfg, err := config.New()
+	require.NoError(t, err)
+	db, err := database.New(database.Config{Path: ":memory:"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	srv, err := New(cfg, database.NewDBTokenStoreAdapter(db), db)
+	require.NoError(t, err)
+	require.NoError(t, srv.initializeAPIRoutes())
+	p.handler = srv.server.Handler
+
+	var created struct{ ID, Token string }
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/projects", `{"name":"p","api_key":"key"}`), &created))
+	p.project = created.ID
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/tokens", `{"project_id":"`+p.project+`","duration_minutes":60}`), &created))
+	p.token = created.Token
+	return p
+}
+
+func (p *configuredProxy) send(method, path, token, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	p.handler.ServeHTTP(rr, req)
+	return rr
+}
+
+func (p *configuredProxy) manage(method, path, body string) []byte {
+	p.t.Helper()
+	rr := p.send(method, path, "management", body)
+	require.Less(p.t, rr.Code, 300, rr.Body.String())
+	return rr.Body.Bytes()
+}
+
+func (p *configuredProxy) setActive(active bool) {
+	p.t.Helper()
+	p.manage(http.MethodPatch, "/manage/projects/"+p.project, fmt.Sprintf(`{"is_active":%t}`, active))
+}
+
+func (p *configuredProxy) call(body string) *httptest.ResponseRecorder {
+	return p.send(http.MethodPost, "/v1/test", p.token, body)
+}
+
+func TestProxyRoute_InactiveProject(t *testing.T) {
+	t.Run("denied by default", func(t *testing.T) {
+		p := newConfiguredProxy(t, nil)
+		p.setActive(false)
+		rr := p.call(`{}`)
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), `"code":"project_inactive"`)
+		assert.Zero(t, p.upstream.Load())
+	})
+	t.Run("forwarded when the check is off", func(t *testing.T) {
+		p := newConfiguredProxy(t, map[string]string{"LLM_PROXY_ENFORCE_PROJECT_ACTIVE": "false"})
+		p.setActive(false)
+		assert.Equal(t, http.StatusOK, p.call(`{}`).Code)
+		assert.Equal(t, int32(1), p.upstream.Load())
+	})
+	t.Run("forwarded after a new activation", func(t *testing.T) {
+		p := newConfiguredProxy(t, map[string]string{"LLM_PROXY_ACTIVE_CACHE_TTL": "50ms"})
+		p.setActive(false)
+		require.Equal(t, http.StatusForbidden, p.call(`{}`).Code) // caches the inactive status
+		p.setActive(true)
+		time.Sleep(60 * time.Millisecond) // the TTL has passed
+		assert.Equal(t, http.StatusOK, p.call(`{}`).Code)
+	})
+}
+
+func TestProxyRoute_MaxRequestSize(t *testing.T) {
+	const defaultLimit = 10485760
+	for _, tt := range []struct {
+		name, setting string
+		size          int
+		wantStatus    int
+	}{
+		{"configured limit", "16", 16, http.StatusOK},
+		{"above the configured limit", "16", 17, http.StatusRequestEntityTooLarge},
+		{"default limit", "", defaultLimit, http.StatusOK},
+		{"above the default limit", "", defaultLimit + 1, http.StatusRequestEntityTooLarge},
+		{"no limit", "0", defaultLimit + 1, http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newConfiguredProxy(t, map[string]string{"MAX_REQUEST_SIZE": tt.setting})
+			assert.Equal(t, tt.wantStatus, p.call(strings.Repeat("a", tt.size)).Code)
+		})
+	}
 }
 
 func TestShippedOpenAIConfigMatchesFallback(t *testing.T) {
