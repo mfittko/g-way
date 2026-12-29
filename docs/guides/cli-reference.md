@@ -651,7 +651,7 @@ llm-proxy openai chat [flags]
 **Flags:**
 - `--token string`: Withering token for proxy authentication
 - `--base-url string`: Base URL of the proxy (default: "http://localhost:8080")
-- `--model string`: OpenAI model to use (default: "gpt-4")
+- `--model string`: OpenAI model to use (default: "gpt-4.1-mini")
 
 **Examples:**
 ```bash

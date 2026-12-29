@@ -376,10 +376,10 @@ docker run --rm llm-proxy benchmark \
 
 ## Whitelist Approach for URIs and Methods
 
-To maximize security and minimize attack surface, the proxy implements a whitelist (allowlist) for valid API URIs and HTTP methods. For the MVP, this list is hardcoded for OpenAI endpoints (e.g., `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`) and methods (`POST`, `GET`).
+To maximize security and minimize attack surface, the proxy implements a whitelist (allowlist) for valid API URIs and HTTP methods. The list comes from `config/api_providers.yaml`. The default admits the OpenAI endpoints `/v1/chat/completions`, `/v1/embeddings`, `/v1/models` and `/v1/moderations`.
 
 - **Purpose:** Prevents abuse and accidental exposure by restricting access to only known, safe endpoints and methods.
-- **Design:** The whitelist logic is implemented so it can be easily extended or made configurable for other APIs in the future.
+- **Design:** A path matches an entry exactly, or below an entry that ends in `/*`. An empty list denies every request.
 - **Transparency:** All other request/response data is passed through unchanged, except for necessary header replacements (e.g., Authorization).
 - **Extensibility:** Future versions may support dynamic or config-driven whitelists, and on-the-fly request/response transformations via middleware.
 

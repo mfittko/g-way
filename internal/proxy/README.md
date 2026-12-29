@@ -158,8 +158,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | Field | Description | Default |
 |-------|-------------|---------|
 | `TargetBaseURL` | Upstream API base URL | Required |
-| `AllowedEndpoints` | Whitelisted endpoint paths | Required |
-| `AllowedMethods` | Whitelisted HTTP methods | Required |
+| `AllowedEndpoints` | Whitelisted endpoint paths (exact, or with a `/*` suffix) | Empty: every path is denied |
+| `AllowedMethods` | Whitelisted HTTP methods | Empty: every method is denied |
 | `RequestTimeout` | Max request duration | `120s` |
 | `FlushInterval` | Streaming flush interval | `100ms` |
 | `HTTPCacheEnabled` | Enable response caching | `false` |
@@ -179,7 +179,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | Symptom | Cause | Solution |
 |---------|-------|----------|
 | 401 Unauthorized | Invalid or expired token | Check token format and validity |
-| 403 Forbidden | Project inactive or endpoint not allowed | Verify project status and AllowedEndpoints |
+| 403 Forbidden | Project inactive or origin not allowed | Verify project status and AllowedOrigins |
+| 404 `endpoint_not_found` | Path not in the allowlist | Verify AllowedEndpoints |
 | 502 Bad Gateway | Upstream API unreachable | Check network and TargetBaseURL |
 | 504 Gateway Timeout | Request exceeded timeout | Increase RequestTimeout |
 | Cache not working | Cache disabled or misconfigured | Verify HTTPCacheEnabled and backend config |

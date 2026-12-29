@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -255,6 +257,49 @@ func (s *Server) initializeComponents() error {
 	return nil
 }
 
+// fallbackAPIConfig returns the built-in configuration for a missing or invalid config file.
+// Its allowlists equal those of the openai entry in config/api_providers.yaml.
+func (s *Server) fallbackAPIConfig() *proxy.APIConfig {
+	return &proxy.APIConfig{
+		DefaultAPI: "openai",
+		APIs: map[string]*proxy.APIProviderConfig{
+			"openai": {
+				BaseURL: s.config.OpenAIAPIURL,
+				AllowedEndpoints: []string{
+					"/v1/chat/completions",
+					"/v1/embeddings",
+					"/v1/models",
+					"/v1/moderations",
+				},
+				AllowedMethods: []string{"GET", "POST", "OPTIONS"},
+				ParamWhitelist: map[string][]string{
+					"model": {
+						"gpt-4o",
+						"gpt-4o-*",
+						"gpt-4.1",
+						"gpt-4.1-*",
+						"gpt-5",
+						"gpt-5-*",
+						"o4-mini",
+						"omni-moderation-*",
+						"text-embedding-3-small",
+					},
+				},
+				Timeouts: proxy.TimeoutConfig{
+					Request:        s.config.RequestTimeout,
+					ResponseHeader: 30 * time.Second,
+					IdleConnection: 90 * time.Second,
+					FlushInterval:  100 * time.Millisecond,
+				},
+				Connection: proxy.ConnectionConfig{
+					MaxIdleConns:        100,
+					MaxIdleConnsPerHost: 20,
+				},
+			},
+		},
+	}
+}
+
 // initializeAPIRoutes sets up the API proxy routes based on configuration
 func (s *Server) initializeAPIRoutes() error {
 	// Load API providers configuration
@@ -265,37 +310,21 @@ func (s *Server) initializeAPIRoutes() error {
 			zap.String("config_path", s.config.APIConfigPath),
 			zap.Error(err))
 
-		// Create a default API configuration
-		apiConfig = &proxy.APIConfig{
-			DefaultAPI: "openai",
-			APIs: map[string]*proxy.APIProviderConfig{
-				"openai": {
-					BaseURL: s.config.OpenAIAPIURL,
-					AllowedEndpoints: []string{
-						"/v1/chat/completions",
-						"/v1/completions",
-						"/v1/embeddings",
-						"/v1/models",
-						"/v1/edits",
-						"/v1/fine-tunes",
-						"/v1/files",
-						"/v1/images/generations",
-						"/v1/audio/transcriptions",
-						"/v1/moderations",
-					},
-					AllowedMethods: []string{"GET", "POST", "DELETE"},
-					Timeouts: proxy.TimeoutConfig{
-						Request:        s.config.RequestTimeout,
-						ResponseHeader: 30 * time.Second,
-						IdleConnection: 90 * time.Second,
-						FlushInterval:  100 * time.Millisecond,
-					},
-					Connection: proxy.ConnectionConfig{
-						MaxIdleConns:        100,
-						MaxIdleConnsPerHost: 20,
-					},
-				},
-			},
+		apiConfig = s.fallbackAPIConfig()
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(apiConfig.APIs)) {
+		var emptyLists []string
+		if len(apiConfig.APIs[name].AllowedEndpoints) == 0 {
+			emptyLists = append(emptyLists, "allowed_endpoints")
+		}
+		if len(apiConfig.APIs[name].AllowedMethods) == 0 {
+			emptyLists = append(emptyLists, "allowed_methods")
+		}
+		if len(emptyLists) > 0 {
+			s.logger.Warn("API provider has an empty allowlist and denies every request; complete the list and restart",
+				zap.String("provider", name),
+				zap.Strings("empty_lists", emptyLists))
 		}
 	}
 

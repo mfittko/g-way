@@ -9,29 +9,34 @@ apis:
   # OpenAI API configuration
   openai:
     base_url: https://api.openai.com
+    # A path matches an entry only when both are equal. An entry that ends in /* admits
+    # the paths below it, but not the bare path. An empty list denies every request.
     allowed_endpoints:
       # Chat completions
       - /v1/chat/completions
-      
+
       # Completions
       - /v1/completions
-      
+
       # Embeddings
       - /v1/embeddings
-      
-      # Models
+
+      # Models (list, and one model by ID)
       - /v1/models
-      
+      - /v1/models/*
+
       # Edits
       - /v1/edits
-      
+
       # Fine-tuning
       - /v1/fine-tunes
-      - /v1/fine_tuning
-      
-      # Files
+      - /v1/fine-tunes/*
+      - /v1/fine_tuning/*
+
+      # Files (list and upload, and one file by ID)
       - /v1/files
-      
+      - /v1/files/*
+
       # Images
       - /v1/images/generations
       - /v1/images/edits

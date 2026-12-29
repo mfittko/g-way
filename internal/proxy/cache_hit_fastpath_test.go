@@ -28,7 +28,7 @@ func TestProxy_CacheHitAvoidsTrackingAndAPIKeyLookup(t *testing.T) {
 
 	cfg := ProxyConfig{
 		TargetBaseURL:         "http://example.invalid",
-		AllowedEndpoints:      []string{"/v1/"},
+		AllowedEndpoints:      []string{"/v1/test"},
 		AllowedMethods:        []string{http.MethodGet},
 		HTTPCacheEnabled:      true,
 		HTTPCacheDefaultTTL:   60,
@@ -80,7 +80,7 @@ func TestProxy_POSTCacheHitAvoidsTracking(t *testing.T) {
 
 	cfg := ProxyConfig{
 		TargetBaseURL:           "http://example.invalid",
-		AllowedEndpoints:        []string{"/v1/"},
+		AllowedEndpoints:        []string{"/v1/chat/completions"},
 		AllowedMethods:          []string{http.MethodPost},
 		HTTPCacheEnabled:        true,
 		HTTPCacheDefaultTTL:     60,

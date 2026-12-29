@@ -418,12 +418,12 @@ The proxy implementation is based on Go's `httputil.ReverseProxy` with customiza
 
 ### Proxy API (`/v1/*`)
 
-Provides a transparent proxy to OpenAI endpoints:
+Provides a transparent proxy to OpenAI endpoints. The default configuration admits:
 
 - `/v1/chat/completions`: Chat completion requests
-- `/v1/completions`: Text completion requests
 - `/v1/embeddings`: Embedding generation
 - `/v1/models`: Model listing
+- `/v1/moderations`: Moderation requests
 
 ### Management API (`/manage/*`)
 
@@ -685,10 +685,10 @@ graph TD
 
 ## Whitelist (Allowlist) for URIs and Methods
 
-To ensure security and maintain transparency, the proxy uses a whitelist (allowlist) for valid API URIs and HTTP methods. For the MVP, this list is hardcoded for OpenAI endpoints (such as `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`) and methods (`POST`, `GET`).
+To ensure security and maintain transparency, the proxy uses a whitelist (allowlist) for valid API URIs and HTTP methods. The list comes from `config/api_providers.yaml`. The default admits the OpenAI endpoints `/v1/chat/completions`, `/v1/embeddings`, `/v1/models` and `/v1/moderations`.
 
 - **Purpose:** Restricts access to only approved endpoints and methods, reducing risk of abuse or accidental misuse.
-- **Implementation:** Hardcoded for MVP, but designed to be easily extended or made configurable for other APIs in the future.
+- **Implementation:** Exact path match, or a `/*` suffix for the paths below an entry. An empty list denies every request. See the [API Configuration Guide](../guides/api-configuration.md#endpoint-matching).
 - **Transparency:** The proxy only intervenes where necessary (e.g., replacing Authorization header); all other request and response data is passed through unchanged.
 - **Extensibility:** The architecture supports future enhancements such as dynamic/config-driven whitelists and custom request/response transformations via middleware.
 
