@@ -159,30 +159,47 @@ document.addEventListener('DOMContentLoaded', function() {
     const serverTimeSpan = document.getElementById('server-time');
     const backendStatus = document.getElementById('backend-status');
     let serverTime = null;
-    function updateBackendStatus() {
+    const healthButton = document.getElementById('health-button');
+    let lastHealthRequest = 0;
+    let shownHealthRequest = 0;
+    function checkHealth() {
+        const request = ++lastHealthRequest;
         fetch('/health', {cache: 'no-store'})
-            .then(r => r.json())
+            .then(r => r.ok ? r.json() : null)
+            .catch(() => null)
             .then(data => {
-                const backend = data.backend || {};
-                if (backend.status && backend.status.toLowerCase() === 'ok') {
-                    backendStatus.classList.remove('text-danger');
-                    backendStatus.classList.add('text-success');
-                    backendStatus.innerHTML = '<i class="bi bi-check-circle"></i> Backend: Online';
-                } else {
-                    backendStatus.classList.remove('text-success');
-                    backendStatus.classList.add('text-danger');
-                    backendStatus.innerHTML = '<i class="bi bi-x-circle"></i> Backend: Offline';
-                }
-                if (backend.timestamp && serverTimeSpan) {
-                    serverTime = new Date(backend.timestamp);
-                    updateServerTimeDisplay(true);
-                }
-            })
-            .catch(() => {
-                backendStatus.classList.remove('text-success');
-                backendStatus.classList.add('text-danger');
-                backendStatus.innerHTML = '<i class="bi bi-x-circle"></i> Backend: Offline';
+                // A slow older response must not replace a newer result.
+                if (request < shownHealthRequest) return;
+                shownHealthRequest = request;
+                showHealth(data);
             });
+    }
+    // Any response without an admin status, such as a login page, counts as a failed request.
+    function showHealth(data) {
+        const adminOnline = data?.admin?.status === 'ok';
+        const backend = (adminOnline && data.backend) || {};
+        const apiOnline = backend.status === 'ok';
+        const api = apiOnline ? 'Online' : adminOnline ? 'Offline' : 'Unknown';
+        const color = apiOnline ? 'text-success' : 'text-danger';
+
+        const label = adminOnline ? `Health: API ${api.toLowerCase()}` : 'Health: admin UI unreachable';
+        healthButton.setAttribute('aria-label', label);
+        healthButton.title = label;
+        healthButton.querySelector('i').className = `bi bi-heart-pulse ${color}`;
+        document.getElementById('health-admin').textContent = adminOnline ? 'Online' : 'Offline';
+        document.getElementById('health-api').textContent =
+            apiOnline && backend.version ? `${api} (version ${backend.version})` : api;
+        document.getElementById('health-checked').textContent = `Checked: ${formatDateTime(new Date(), true)}`;
+
+        if (backendStatus) {
+            backendStatus.className = `${color} mb-1`;
+            backendStatus.querySelector('i').className = apiOnline ? 'bi bi-check-circle' : 'bi bi-x-circle';
+            backendStatus.querySelector('span').textContent = api;
+        }
+        if (backend.timestamp && serverTimeSpan) {
+            serverTime = new Date(backend.timestamp);
+            updateServerTimeDisplay(true);
+        }
     }
     function updateServerTimeDisplay(updateAttributes) {
         if (!serverTimeSpan || !serverTime) return;
@@ -201,9 +218,10 @@ document.addEventListener('DOMContentLoaded', function() {
             localizeTimestamps();
         }
     }
+    checkHealth();
+    healthButton.addEventListener('show.bs.dropdown', checkHealth);
     if (backendStatus) {
-        updateBackendStatus();
-        setInterval(updateBackendStatus, 10000);
+        setInterval(checkHealth, 10000);
     }
     if (serverTimeSpan) {
         setInterval(() => {
@@ -232,7 +250,8 @@ function refreshDashboard() {
         
         // Update card contents if they exist
         newCards.forEach((newCard, index) => {
-            if (currentCards[index]) {
+            // The health check owns the status card. New markup would discard its result.
+            if (currentCards[index] && !currentCards[index].querySelector('#backend-status')) {
                 const cardBody = newCard.querySelector('.card-body');
                 const currentCardBody = currentCards[index].querySelector('.card-body');
                 if (cardBody && currentCardBody) {

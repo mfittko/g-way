@@ -39,9 +39,16 @@
             
             <!-- Health Status -->
             <div class="navbar-nav me-3">
-                <a class="nav-link" href="/health" target="_blank" title="API Health">
-                    <i class="bi bi-heart-pulse text-success"></i>
-                </a>
+                <div class="nav-item dropdown">
+                    <button type="button" class="nav-link" id="health-button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Health: checking" title="Health: checking">
+                        <i class="bi bi-heart-pulse"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end" id="health-panel" style="min-width: 16rem">
+                        <span class="dropdown-item-text">Admin UI: <span id="health-admin">Checking</span></span>
+                        <span class="dropdown-item-text text-break">API: <span id="health-api">Checking</span></span>
+                        <span class="dropdown-item-text text-muted small" id="health-checked"></span>
+                    </div>
+                </div>
             </div>
             
             <!-- User menu -->
