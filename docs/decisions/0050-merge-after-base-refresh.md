@@ -23,7 +23,7 @@ A clean `draft_gate` verdict at an earlier head also counts for the standing aut
 3. A `pre_approval_gate` round that ran at the current head is clean. A carried verdict does not count here.
 4. CI is green at the current head.
 
-The orchestrator checks these conditions before the merge, because the merge wrapper does not check conditions 2 and 3.
+The orchestrator checks these conditions before the merge, because the merge wrapper does not check conditions 1, 2 and 3 for this case.
 
 All other conditions of record 0010 stay in force.
 
