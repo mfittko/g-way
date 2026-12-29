@@ -164,6 +164,19 @@ func min(a, b int) int {
 	return b
 }
 
+// providerTokensUsage converts the transformer's token_usage. It returns nil for an estimate
+// and when the provider did not report both counts as numbers.
+func providerTokensUsage(v any) *TokensUsage {
+	usage, _ := v.(map[string]any)
+	prompt, hasPrompt := usage["prompt_tokens"].(float64)
+	completion, hasCompletion := usage["completion_tokens"].(float64)
+	if usage["estimated"] == true || !hasPrompt || !hasCompletion {
+		return nil
+	}
+	cached, _ := usage["cached_tokens"].(float64)
+	return &TokensUsage{Prompt: int(prompt), Completion: int(completion), Cached: int(cached)}
+}
+
 // Transform converts an eventbus.Event to an EventPayload
 func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, error) {
 	// Skip non-POST requests (like OPTIONS, GET)
@@ -187,6 +200,8 @@ func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, 
 			"status":      evt.Status,
 			"duration_ms": evt.Duration.Milliseconds(),
 			"request_id":  evt.RequestID,
+			"project_id":  evt.ProjectID,
+			"token_id":    evt.TokenID,
 		},
 	}
 
@@ -205,27 +220,26 @@ func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, 
 		strings.HasPrefix(evt.Path, "/v1/threads/")
 
 	if isOpenAI && len(evt.ResponseBody) > 0 {
-		// Only use OpenAI transformer if response is valid JSON
-		if js := json.Valid(evt.ResponseBody); js {
-			openaiTransformer := &eventtransformer.OpenAITransformer{}
-			parsed, err := openaiTransformer.TransformEvent(map[string]any{
-				"response_body": string(evt.ResponseBody),
-				"path":          evt.Path,
-			})
-			if err == nil && parsed != nil {
+		openaiTransformer := &eventtransformer.OpenAITransformer{}
+		parsed, err := openaiTransformer.TransformEvent(map[string]any{
+			"ResponseBody": string(evt.ResponseBody),
+			// The transformer reads only these two headers.
+			"ResponseHeaders": map[string]any{
+				"Content-Type":     evt.ResponseHeaders.Get("Content-Type"),
+				"Content-Encoding": evt.ResponseHeaders.Get("Content-Encoding"),
+			},
+			"path": evt.Path,
+		})
+		if err == nil && parsed != nil {
+			payload.TokensUsage = providerTokensUsage(parsed["token_usage"])
+			// Streamed and compressed bodies get their output from the generic logic below.
+			if json.Valid(evt.ResponseBody) {
+				delete(parsed, "response_headers")
 				if js, err := json.Marshal(parsed); err == nil {
 					payload.Output = js
-					// Optionally extract token usage if present
-					if usage, ok := parsed["usage"].(map[string]any); ok {
-						payload.TokensUsage = &TokensUsage{
-							Prompt:     int(usage["prompt_tokens"].(float64)),
-							Completion: int(usage["completion_tokens"].(float64)),
-						}
-					}
 					return payload, nil
 				}
 			}
-			// If parsing fails, fall through to generic logic
 		}
 	}
 

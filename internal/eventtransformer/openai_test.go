@@ -1,10 +1,82 @@
 package eventtransformer
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"testing"
+
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// eventMap converts an event the way the file event log does.
+func eventMap(t *testing.T, evt eventbus.Event) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(evt)
+	require.NoError(t, err)
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(b, &m))
+	return m
+}
+
+func TestTransformEvent_TokenUsage(t *testing.T) {
+	const usage = `{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13,"prompt_tokens_details":{"cached_tokens":8}}`
+	const completion = `{"choices":[{"message":{"content":"hi"}}],"usage":` + usage + `}`
+	const stream = `data: {"choices":[{"delta":{"content":"hi"}}]}` + "\n\n" +
+		`data: {"choices":[null],"usage":` + usage + "}\n\ndata: [DONE]\n\n"
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, err := zw.Write([]byte(completion))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+
+	provider := map[string]any{
+		"prompt_tokens": 11.0, "completion_tokens": 2.0, "total_tokens": 13.0, "cached_tokens": 8.0,
+		"prompt_tokens_details": map[string]any{"cached_tokens": 8.0},
+	}
+	tests := []struct {
+		name    string
+		headers http.Header
+		body    []byte
+		want    map[string]any // nil means a tiktoken estimate
+	}{
+		{"non-streamed", nil, []byte(completion), provider},
+		{"streamed", nil, []byte(stream), provider},
+		{"gzip", http.Header{"Content-Encoding": {"gzip"}}, gz.Bytes(), provider},
+		{"without cached tokens", nil, []byte(`{"usage":{"prompt_tokens":1,"completion_tokens":2}}`),
+			map[string]any{"prompt_tokens": 1.0, "completion_tokens": 2.0}},
+		{"estimate", nil, []byte(`{"choices":[{"message":{"content":"hi"}}]}`), nil},
+		{"estimate for a stream", nil, []byte("data: {\"choices\":[]}\n\ndata: {\"choices\":[]}\n\n"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := (&OpenAITransformer{}).TransformEvent(eventMap(t, eventbus.Event{
+				Method: "POST", ResponseHeaders: tt.headers, ResponseBody: tt.body,
+			}))
+			require.NoError(t, err)
+			got, ok := out["token_usage"].(map[string]any)
+			require.True(t, ok, "token_usage: %v", out["token_usage"])
+			if tt.want == nil {
+				assert.Equal(t, true, got["estimated"])
+				return
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTransformEvent_Identity(t *testing.T) {
+	out, err := (&OpenAITransformer{}).TransformEvent(eventMap(t, eventbus.Event{
+		Method: "POST", ProjectID: "p1", TokenID: "sk-abcde...wxyz",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "p1", out["project_id"])
+	assert.Equal(t, "sk-abcde...wxyz", out["token_id"])
+}
 
 func TestIsOpenAIStreaming(t *testing.T) {
 	cases := []struct {
@@ -463,7 +535,7 @@ func TestMergeThreadStreamingChunks_MoreBranches(t *testing.T) {
 			input: "event: thread.run.step.completed\ndata: {\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":2,\"total_tokens\":3}}",
 			check: func(t *testing.T, merged map[string]any, err error) {
 				usage, ok := merged["usage"].(map[string]any)
-				if !ok || usage["prompt_tokens"] != 1 {
+				if !ok || usage["prompt_tokens"] != 1.0 {
 					t.Errorf("expected usage to be set with prompt_tokens=1, got %v", usage["prompt_tokens"])
 				}
 			},

@@ -31,10 +31,11 @@ type EventPayload struct {
 	LogID       int64          `json:"log_id"` // Unique, monotonic event log ID
 }
 
-// TokensUsage represents token usage statistics
+// TokensUsage represents the token counts that the provider reported. Estimates are never included.
 type TokensUsage struct {
 	Completion int `json:"completion"`
 	Prompt     int `json:"prompt"`
+	Cached     int `json:"cached,omitempty"` // Prompt tokens read from the provider's prompt cache
 }
 
 // BackendPlugin defines the interface for dispatcher backends
