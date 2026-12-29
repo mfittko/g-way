@@ -126,12 +126,6 @@ func (c *ProxyConfig) Validate() error {
 	if c.TargetBaseURL == "" {
 		return errors.New("TargetBaseURL must not be empty")
 	}
-	if len(c.AllowedMethods) == 0 {
-		return errors.New("AllowedMethods must not be empty")
-	}
-	if len(c.AllowedEndpoints) == 0 {
-		return errors.New("AllowedEndpoints must not be empty")
-	}
 	return nil
 }
 

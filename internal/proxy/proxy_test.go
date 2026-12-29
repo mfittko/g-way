@@ -831,6 +831,10 @@ func TestIsMethodAllowed(t *testing.T) {
 	assert.True(t, p.isMethodAllowed("GET"))
 	assert.True(t, p.isMethodAllowed("POST"))
 	assert.False(t, p.isMethodAllowed("DELETE"))
+
+	// Case insensitivity
+	p.config.AllowedMethods = []string{"get"}
+	assert.True(t, p.isMethodAllowed("GET"))
 }
 
 // newRecordingUpstream returns an upstream that records the body of every request it receives.
@@ -1694,17 +1698,6 @@ func TestResponseRecorder_Flush(t *testing.T) {
 	rec := &responseRecorder{ResponseWriter: &testFlusher{httptest.NewRecorder()}}
 	rec.Flush()
 	assert.True(t, testFlushed, "Flush should call underlying Flusher")
-}
-
-func TestIsMethodAllowed_EdgeCases(t *testing.T) {
-	p := &TransparentProxy{config: ProxyConfig{}}
-	p.config.AllowedMethods = []string{"GET", "POST"}
-	assert.True(t, p.isMethodAllowed("GET"))
-	assert.True(t, p.isMethodAllowed("POST"))
-	assert.False(t, p.isMethodAllowed("DELETE"))
-	// Case insensitivity
-	p.config.AllowedMethods = []string{"get"}
-	assert.True(t, p.isMethodAllowed("GET"))
 }
 
 func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
