@@ -5,6 +5,8 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"testing"
+
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
 )
 
 func TestMin(t *testing.T) {
@@ -101,6 +103,53 @@ func TestSafeRawMessageOrBase64_OpenAIStreamingMerge(t *testing.T) {
 	js, b64 := safeRawMessageOrBase64([]byte(stream), nil)
 	if b64 != "" || js == nil {
 		t.Fatalf("expected merged JSON, got b64=%q js=%v", b64, js)
+	}
+}
+
+func TestSafeRawMessageOrBase64_StreamChunkWithNumberContent(t *testing.T) {
+	stream := "data: {\"choices\":[{\"delta\":{\"content\":\"he\"}}]}\n\n" +
+		"data: {\"choices\":[{\"delta\":{\"content\":1}}]}\n\n" +
+		"data: {\"choices\":[{\"delta\":{\"content\":\"llo\"}}]}\n\n" +
+		"data: [DONE]\n\n"
+	js, _ := safeRawMessageOrBase64([]byte(stream), nil)
+	var merged struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(js, &merged); err != nil {
+		t.Fatalf("expected merged JSON, got %s err=%v", js, err)
+	}
+	if len(merged.Choices) != 1 || merged.Choices[0].Message.Content != "hello" {
+		t.Fatalf("expected the text of the other chunks, got %s", js)
+	}
+}
+
+func TestTransform_PlainTextWithSpecialCharacters(t *testing.T) {
+	for name, char := range map[string]string{
+		"0x01":     "\x01",
+		"0x07":     "\x07",
+		"U+10FFFF": "\U0010FFFF",
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := "before" + char + "after"
+			payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{Method: "POST", RequestBody: []byte(body)})
+			if err != nil {
+				t.Fatalf("Transform failed: %v", err)
+			}
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatalf("payload cannot be encoded: %v", err)
+			}
+			var decoded struct {
+				Input string `json:"input"`
+			}
+			if err := json.Unmarshal(encoded, &decoded); err != nil || decoded.Input != body {
+				t.Fatalf("expected input %q, got %q err=%v", body, decoded.Input, err)
+			}
+		})
 	}
 }
 
