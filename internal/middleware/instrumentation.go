@@ -141,6 +141,12 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 			details := &callDetails{}
 			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
 
+			// The handler records the project only after token validation succeeds. Without this check,
+			// a caller without a valid token could write to the event stream.
+			if details.projectID == "" {
+				return
+			}
+
 			// Resolve request ID from header, then context, then response headers
 			reqID := r.Header.Get("X-Request-ID")
 			if reqID == "" {

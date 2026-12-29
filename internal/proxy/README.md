@@ -164,6 +164,7 @@ The proxy exposes cache metrics via `Metrics()`:
 | `FlushInterval` | Streaming flush interval | `100ms` |
 | `HTTPCacheEnabled` | Enable response caching | `false` |
 | `EnforceProjectActive` | Require active project | `false` |
+| `MaxRequestSize` | Maximum request body size in bytes. `0` or less means no limit | `0` |
 
 ## Testing Guidance
 
@@ -181,6 +182,7 @@ The proxy exposes cache metrics via `Metrics()`:
 | 401 Unauthorized | Invalid or expired token | Check token format and validity |
 | 403 Forbidden | Project inactive or origin not allowed | Verify project status and AllowedOrigins |
 | 404 `endpoint_not_found` | Path not in the allowlist | Verify AllowedEndpoints |
+| 413 `request_too_large` | Body larger than MaxRequestSize | Send a smaller body or raise `MAX_REQUEST_SIZE` |
 | 502 Bad Gateway | Upstream API unreachable | Check network and TargetBaseURL |
 | 504 Gateway Timeout | Request exceeded timeout | Increase RequestTimeout |
 | Cache not working | Cache disabled or misconfigured | Verify HTTPCacheEnabled and backend config |
