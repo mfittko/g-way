@@ -66,7 +66,7 @@ Stop the server first. Then use the command for your database:
 
 ```bash
 # SQLite
-sqlite3 llm-proxy.db ".backup backup.db"
+sqlite3 "file:<path-to-database>?mode=rw" ".backup backup.db"
 
 # PostgreSQL
 pg_dump -h <host> -U <user> -d <database> -f backup.sql
@@ -74,6 +74,8 @@ pg_dump -h <host> -U <user> -d <database> -f backup.sql
 # MySQL
 mysqldump -h <host> -u <user> -p --result-file=backup.sql <database>
 ```
+
+For SQLite, the path is the `DATABASE_PATH` of the server, by default `data/llm-proxy.db`. Continue only if the command reports no error. A wrong path gives an error and can leave an empty `backup.db`.
 
 The Docker image has no `sqlite3` program. Without it, copy the `.db`, `-wal` and `-shm` files together. A copy of the `.db` file alone can be empty.
 
