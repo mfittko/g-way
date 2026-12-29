@@ -3,12 +3,17 @@ package admin
 import (
 	"bytes"
 	"html/template"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,4 +50,47 @@ func TestTokensListTemplate_TotalResponsesServedIsSum(t *testing.T) {
 
 	expectedTotal := strconv.Itoa(upstream + cacheHits)
 	require.Contains(t, buf.String(), expectedTotal)
+}
+
+func TestTemplates_ExternalFilesHaveIntegrity(t *testing.T) {
+	templateDir := filepath.Join(repoRootDirForTests(t), "web", "templates")
+	tagRe := regexp.MustCompile(`(?i)<(script|link)\b[^>]*>`)
+	addressRe := regexp.MustCompile(`(?i)\s(?:src|href)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)`)
+	integrityRe := regexp.MustCompile(`\sintegrity="(sha384-[A-Za-z0-9+/]{64})"`)
+
+	hashes := map[string]string{}
+	require.NoError(t, filepath.WalkDir(templateDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(templateDir, path)
+		if err != nil {
+			return err
+		}
+		for _, match := range tagRe.FindAllStringSubmatch(string(content), -1) {
+			tag := match[0]
+			address := addressRe.FindStringSubmatch(tag)
+			if address == nil {
+				continue
+			}
+			if name == "login.html" {
+				assert.NotEqual(t, "script", strings.ToLower(match[1]), "login.html loads an external script: %s", tag)
+			}
+			assert.Contains(t, tag, ` crossorigin="anonymous"`, name)
+			integrity := integrityRe.FindStringSubmatch(tag)
+			if !assert.NotNil(t, integrity, "%s: no SHA-384 integrity: %s", name, tag) {
+				continue
+			}
+			if known, ok := hashes[address[1]]; ok {
+				assert.Equal(t, known, integrity[1], "%s: another hash for %s", name, address[1])
+			}
+			hashes[address[1]] = integrity[1]
+		}
+		return nil
+	}))
+	require.NotEmpty(t, hashes, "no external file found")
 }
