@@ -541,6 +541,8 @@ func TestHandler_ForcedLifetimeRespectsUpstream(t *testing.T) {
 		{"Vary * in the second line", upstreamHeader("Vary", "Accept", "Vary", "*"), false},
 		{"no-store", upstreamHeader("Cache-Control", "no-store"), false},
 		{"private", upstreamHeader("Cache-Control", "private"), false},
+		{"no-store in the second line", upstreamHeader("Cache-Control", "no-cache", "Cache-Control", "no-store"), false},
+		{"private in the second line after a lifetime", upstreamHeader("Cache-Control", optIn, "Cache-Control", "private"), false},
 		{"no-cache", upstreamHeader("Cache-Control", "no-cache"), true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

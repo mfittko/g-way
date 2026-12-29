@@ -31,6 +31,19 @@ func TestRedisCache_PurgePrefix(t *testing.T) {
 	}
 }
 
+func TestRedisCache_PurgePrefixWithGlobCharactersInKeyPrefix(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	entry := cachedResponse{statusCode: 200, expiresAt: time.Now().Add(time.Minute)}
+	cache := newRedisCache(client, `app[1]*?\:`)
+	cache.Set("a:one", entry)
+	other := newRedisCache(client, `app1xx\:`)
+	other.Set("a:one", entry)
+
+	require.Equal(t, 1, cache.PurgePrefix("[a]:"), "the prefix of the caller stays a pattern")
+	_, ok := other.Get("a:one")
+	require.True(t, ok, "the entry of another key prefix stays")
+}
+
 func TestRedisCache_PurgeDeletesAllVariantsOfTheURL(t *testing.T) {
 	mr := miniredis.RunT(t)
 	f := newCacheFixture(t, upstreamHeader("Cache-Control", optIn), func(cfg *ProxyConfig) { cfg.RedisCacheURL = "redis://" + mr.Addr() })

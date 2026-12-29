@@ -114,7 +114,7 @@ func isResponseCacheable(res *http.Response, allowStreaming bool) bool {
 	if res == nil {
 		return false
 	}
-	cc := parseCacheControl(res.Header.Get("Cache-Control"))
+	cc := responseCacheControl(res)
 	if cc.noStore || cc.privateCache {
 		return false
 	}
@@ -178,8 +178,13 @@ func parseCacheControl(v string) cacheControl {
 	return cc
 }
 
+// responseCacheControl parses all Cache-Control lines of the response.
+func responseCacheControl(res *http.Response) cacheControl {
+	return parseCacheControl(strings.Join(res.Header.Values("Cache-Control"), ","))
+}
+
 func cacheTTLFromHeaders(res *http.Response, defaultTTL time.Duration) time.Duration {
-	cc := parseCacheControl(res.Header.Get("Cache-Control"))
+	cc := responseCacheControl(res)
 	if cc.noStore {
 		return 0
 	}

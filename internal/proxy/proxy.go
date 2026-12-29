@@ -428,7 +428,7 @@ func calculateCacheTTL(res *http.Response, req *http.Request, defaultTTL time.Du
 	}
 	forcedTTL := requestForcedCacheTTL(req)
 	if forcedTTL > 0 {
-		cc := parseCacheControl(res.Header.Get("Cache-Control"))
+		cc := responseCacheControl(res)
 		if cc.noStore || cc.privateCache || res.StatusCode != http.StatusOK ||
 			strings.Contains(strings.Join(res.Header.Values("Vary"), ","), "*") {
 			return 0, false

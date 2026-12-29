@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -79,11 +80,14 @@ func (r *redisCache) Set(key string, value cachedResponse) {
 	_ = r.client.Set(ctx, r.prefix+key, payload, ttl).Err()
 }
 
+// globEscaper escapes the special characters of a Redis MATCH pattern.
+var globEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`)
+
 // PurgePrefix removes all cache entries whose keys start with the given prefix.
 // Returns number of deleted keys. Uses SCAN to avoid blocking Redis.
 func (r *redisCache) PurgePrefix(prefix string) int {
 	ctx := context.Background()
-	fullPrefix := r.prefix + prefix
+	fullPrefix := globEscaper.Replace(r.prefix) + prefix
 	var cursor uint64
 	total := 0
 	for {

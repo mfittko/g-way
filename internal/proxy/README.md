@@ -115,15 +115,19 @@ graph TB
         M[Method]
         P[Path]
         Q[Query Params]
-        B[Body Hash]
+        ID[Project ID]
         V[Vary Headers]
+        B[Body Hash]
+        L[Lifetime requested by the client]
     end
     
     M --> CK
     P --> CK
     Q --> CK
-    B --> CK
+    ID --> CK
     V --> CK
+    B --> CK
+    L --> CK
 ```
 
 ### Cache Backends
