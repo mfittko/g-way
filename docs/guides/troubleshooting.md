@@ -345,7 +345,8 @@ The request body is larger than `MAX_REQUEST_SIZE` (default 10485760 bytes). Ima
 
 **Solution**: Send a smaller body, or raise the limit and restart the proxy. The value is a number of bytes without a unit. The proxy ignores a value such as `50MB` and uses the default. `0` means no limit.
 ```bash
-MAX_REQUEST_SIZE=52428800   # 50 MB
+# 50 MB
+MAX_REQUEST_SIZE=52428800
 ```
 
 ## Admin UI Issues
