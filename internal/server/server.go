@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -361,6 +362,16 @@ func (s *Server) initializeAPIRoutes() error {
 	}
 	if v := os.Getenv("HTTP_CACHE_STREAM_RESPONSES"); v != "" {
 		proxyConfig.HTTPCacheStreamResponses = strings.EqualFold(v, "true") || strings.EqualFold(v, "1") || strings.EqualFold(v, "yes")
+	}
+	proxyConfig.HTTPCacheMaxObjectBytes = 1048576
+	if v := os.Getenv("HTTP_CACHE_MAX_OBJECT_BYTES"); v != "" {
+		// 63 bits, because the proxy reads up to one byte above the limit.
+		if n, err := strconv.ParseInt(v, 10, 63); err == nil && n > 0 {
+			proxyConfig.HTTPCacheMaxObjectBytes = n
+		} else {
+			s.logger.Warn("HTTP_CACHE_MAX_OBJECT_BYTES is not a positive integer; using the default",
+				zap.String("value", v), zap.Int64("default", proxyConfig.HTTPCacheMaxObjectBytes))
+		}
 	}
 	backend := strings.ToLower(os.Getenv("HTTP_CACHE_BACKEND"))
 	if backend == "redis" {
@@ -2156,9 +2167,8 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 		s.logger.Info("cache prefix purge completed",
 			zap.String("prefix", req.Prefix), zap.Int("deleted", deleted), zap.String("request_id", requestID))
 	} else {
-		// Exact key purge - need to compute cache key from method and URL
-		// Create a mock request to generate the cache key
-		mockURL, err := url.Parse(req.URL)
+		// Exact purge of all variants of the method and URL, for all projects
+		purgeURL, err := url.Parse(req.URL)
 		if err != nil {
 			s.logger.Warn("invalid URL in cache purge request", zap.Error(err), zap.String("url", req.URL), zap.String("request_id", requestID))
 			http.Error(w, `{"error":"invalid URL"}`, http.StatusBadRequest)
@@ -2167,15 +2177,8 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		mockReq := &http.Request{
-			Method: req.Method,
-			URL:    mockURL,
-			Header: make(http.Header),
-		}
-
-		// Generate cache key using existing helper
-		cacheKey := proxy.CacheKeyFromRequest(mockReq)
-		deleted := cache.Purge(cacheKey)
+		cacheKey := proxy.CacheKeyPrefix(req.Method, purgeURL)
+		deleted := cache.PurgePrefix(cacheKey) > 0
 		response.Deleted = deleted
 		auditDetails = map[string]interface{}{
 			"purge_type": "exact",

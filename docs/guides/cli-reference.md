@@ -460,7 +460,9 @@ curl -X POST -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
 
 ##### `llm-proxy manage cache purge`
 
-Purge cache entries by exact key (method + URL) or by prefix.
+Purge cache entries by method and URL, or by key prefix.
+
+A purge by method and URL deletes all variants of the URL: every project, header value, request body and lifetime. The query string is part of the URL. With Redis, the purge scans the whole Redis database.
 
 **Usage:**
 ```bash
@@ -477,7 +479,7 @@ llm-proxy manage cache purge [flags]
 
 **Examples:**
 ```bash
-# Purge exact cache entry
+# Purge all variants of a URL
 llm-proxy manage cache purge \
   --method GET \
   --url "/v1/models" \

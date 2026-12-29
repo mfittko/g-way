@@ -136,7 +136,6 @@ See [Database Selection Guide](docs/database/database-selection.md) for choosing
 - `REDIS_CACHE_URL`: Optional override for Redis cache URL (constructed from `REDIS_ADDR` and `REDIS_DB` if not set)
 - `REDIS_CACHE_KEY_PREFIX`: Cache key prefix (default `llmproxy:cache:`)
 - `HTTP_CACHE_MAX_OBJECT_BYTES`: Maximum cached object size in bytes (default 1048576)
-- `HTTP_CACHE_DEFAULT_TTL`: Default TTL in seconds when upstream doesn't specify (default 300)
 
 See `docs/guides/api-configuration.md` and [docs/observability/instrumentation.md](docs/observability/instrumentation.md) for all options and advanced usage.
 

@@ -79,14 +79,6 @@ func (r *redisCache) Set(key string, value cachedResponse) {
 	_ = r.client.Set(ctx, r.prefix+key, payload, ttl).Err()
 }
 
-// Purge removes a single cache entry by exact key. Returns true if deleted.
-func (r *redisCache) Purge(key string) bool {
-	ctx := context.Background()
-	res := r.client.Del(ctx, r.prefix+key)
-	n, _ := res.Result()
-	return n > 0
-}
-
 // PurgePrefix removes all cache entries whose keys start with the given prefix.
 // Returns number of deleted keys. Uses SCAN to avoid blocking Redis.
 func (r *redisCache) PurgePrefix(prefix string) int {

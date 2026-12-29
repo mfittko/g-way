@@ -5,43 +5,27 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// generateCacheKey builds a cache key from method, path, query and an optional
-// ordered list of header names to include. When headersToInclude is nil or empty,
-// no header values are incorporated. For methods carrying a body (POST/PUT/PATCH)
-// this function also incorporates X-Body-Hash and an optional TTL derived from
-// Cache-Control (public, max-age/s-maxage) to avoid collisions across different TTLs.
-func generateCacheKey(r *http.Request, headersToInclude []string) string {
-	// Key base: METHOD|PATH|sorted(query)
+// CacheKeyPrefix returns the first part of the key of every cache entry for the method and URL,
+// for all projects and header values.
+func CacheKeyPrefix(method string, u *url.URL) string {
 	// Host/scheme are intentionally excluded to keep keys stable across proxy ↔ upstream phases.
-	b := strings.Builder{}
-	b.WriteString(r.Method)
-	b.WriteString("|")
-	b.WriteString(r.URL.Path)
-	b.WriteString("|")
-	// Sorted query to normalize key
-	q := r.URL.Query()
-	keys := make([]string, 0, len(q))
-	for k := range q {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		vals := q[k]
-		sort.Strings(vals)
-		b.WriteString(k)
-		b.WriteString("=")
-		b.WriteString(strings.Join(vals, ","))
-		b.WriteString("&")
-	}
-	raw := b.String()
-	sum := sha256.Sum256([]byte(raw))
-	baseKey := hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte(method + "|" + u.Path + "|" + u.Query().Encode()))
+	return hex.EncodeToString(sum[:]) + "|"
+}
+
+// generateCacheKey builds the key "<hash of method, path and query>|<project ID>|<hash of the header values>",
+// followed by X-Body-Hash and the TTL that the client asks for (public, max-age/s-maxage), if present.
+// The TTL part keeps an entry with a client-chosen lifetime away from requests that did not ask for it.
+// The caller must make sure that X-Body-Hash was computed by the proxy.
+func generateCacheKey(r *http.Request, projectID string, headersToInclude []string) string {
+	baseKey := CacheKeyPrefix(r.Method, r.URL) + projectID + "|"
 
 	// Include selected request header values (normalized) deterministically
 	vb := strings.Builder{}
@@ -55,43 +39,36 @@ func generateCacheKey(r *http.Request, headersToInclude []string) string {
 			}
 		}
 	}
-	vraw := baseKey + vb.String()
-	vsum := sha256.Sum256([]byte(vraw))
-	varyKey := hex.EncodeToString(vsum[:])
+	vsum := sha256.Sum256([]byte(vb.String()))
 
 	final := strings.Builder{}
-	final.WriteString(varyKey)
+	final.WriteString(baseKey)
+	final.WriteString(hex.EncodeToString(vsum[:]))
 
-	// For methods with body, include X-Body-Hash when present (computed in proxy)
 	if r.Header.Get("X-Body-Hash") != "" {
 		final.WriteString("|body=")
 		final.WriteString(r.Header.Get("X-Body-Hash"))
 	}
 
-	// If client explicitly opts into shared caching with a TTL (public + max-age/s-maxage),
-	// include the requested TTL in the key so different TTLs do not collide with older entries.
-	// Only apply this for methods that can carry a body (POST/PUT/PATCH) to avoid splitting
-	// GET/HEAD cache keys unnecessarily when origin already provides TTLs.
-	if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-		cc := parseCacheControl(r.Header.Get("Cache-Control"))
-		if cc.publicCache && (cc.sMaxAge > 0 || cc.maxAge > 0) {
-			final.WriteString("|ttl=")
-			if cc.sMaxAge > 0 {
-				final.WriteString("smax=")
-				final.WriteString(strconv.Itoa(cc.sMaxAge))
-			} else {
-				final.WriteString("max=")
-				final.WriteString(strconv.Itoa(cc.maxAge))
-			}
+	cc := parseCacheControl(r.Header.Get("Cache-Control"))
+	if cc.publicCache && (cc.sMaxAge > 0 || cc.maxAge > 0) {
+		final.WriteString("|ttl=")
+		if cc.sMaxAge > 0 {
+			final.WriteString("smax=")
+			final.WriteString(strconv.Itoa(cc.sMaxAge))
+		} else {
+			final.WriteString("max=")
+			final.WriteString(strconv.Itoa(cc.maxAge))
 		}
 	}
 
 	return final.String()
 }
 
-func CacheKeyFromRequest(r *http.Request) string {
+// CacheKeyFromRequest returns the key that a request of the project looks up.
+func CacheKeyFromRequest(r *http.Request, projectID string) string {
 	// Conservative subset until per-response Vary handling is applied by caller
-	return generateCacheKey(r, []string{"Accept", "Accept-Encoding", "Accept-Language"})
+	return generateCacheKey(r, projectID, []string{"Accept", "Accept-Encoding", "Accept-Language"})
 }
 
 // CacheKeyFromRequestWithVary generates a cache key using the specified Vary header
@@ -101,13 +78,13 @@ func CacheKeyFromRequest(r *http.Request) string {
 //   - When vary is empty or "*", this function returns a key that ignores header values
 //     (treated as "no vary" for key generation purposes).
 //   - Header names parsed from vary are normalized to canonical MIME header names.
-func CacheKeyFromRequestWithVary(r *http.Request, vary string) string {
+func CacheKeyFromRequestWithVary(r *http.Request, projectID, vary string) string {
 	var headers []string
 	if vary != "" && vary != "*" {
 		headers = parseVaryHeader(vary)
 		sort.Strings(headers) // ensure consistent ordering
 	}
-	return generateCacheKey(r, headers)
+	return generateCacheKey(r, projectID, headers)
 }
 
 // parseVaryHeader parses a Vary header value and returns the list of header names.

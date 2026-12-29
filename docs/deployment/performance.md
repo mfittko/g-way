@@ -41,17 +41,11 @@ HTTP_CACHE_BACKEND=in-memory  # Development
 
 ### TTL Tuning
 
-Configure Time-To-Live based on your data freshness requirements:
+The Time-To-Live comes from the `Cache-Control` header of the upstream response. If the upstream sends no lifetime, a client can ask for one on its request:
 
 ```bash
-# Default TTL when upstream doesn't specify (seconds)
-HTTP_CACHE_DEFAULT_TTL=300  # 5 minutes default
-
 # For mostly static content (e.g., model lists)
-HTTP_CACHE_DEFAULT_TTL=3600  # 1 hour
-
-# For dynamic content requiring freshness
-HTTP_CACHE_DEFAULT_TTL=60  # 1 minute
+Cache-Control: public, max-age=3600  # 1 hour
 ```
 
 ### Cache Size Limits
@@ -63,6 +57,8 @@ HTTP_CACHE_MAX_OBJECT_BYTES=1048576  # 1MB default
 # Increase for large responses
 HTTP_CACHE_MAX_OBJECT_BYTES=5242880  # 5MB
 ```
+
+The in-memory cache holds at most 64 MiB in total and evicts the least recently used entries first. Use Redis for a larger cache.
 
 ### Redis Cache Configuration
 

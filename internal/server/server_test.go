@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +26,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestHealthEndpoint(t *testing.T) {
@@ -1769,6 +1772,75 @@ func TestInitializeAPIRoutes_StreamCacheEnvOverride(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, srv.proxy)
 			assert.Equal(t, tc.expected, srv.proxy.HTTPCacheStreamResponsesEnabled())
+		})
+	}
+}
+
+// validTokenStore accepts every well-formed token.
+type validTokenStore struct{ mockTokenStore }
+
+func (s *validTokenStore) GetTokenByToken(ctx context.Context, tokenString string) (token.TokenData, error) {
+	return token.TokenData{Token: tokenString, ProjectID: "p", IsActive: true}, nil
+}
+func (s *validTokenStore) IncrementTokenUsage(ctx context.Context, tokenString string) error {
+	return nil
+}
+
+func TestInitializeAPIRoutes_CacheMaxObjectBytes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		_, _ = w.Write(make([]byte, size))
+	}))
+	defer upstream.Close()
+	configPath := filepath.Join(t.TempDir(), "api_providers.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+default_api: local
+apis:
+  local:
+    base_url: `+upstream.URL+`
+    allowed_endpoints: [/v1/test]
+    allowed_methods: [GET]
+`), 0o600))
+	tokenString, err := token.GenerateToken()
+	require.NoError(t, err)
+	t.Setenv("HTTP_CACHE_ENABLED", "true")
+	t.Setenv("HTTP_CACHE_BACKEND", "in-memory")
+
+	const defaultLimit = 1048576
+	for _, tc := range []struct {
+		value    string
+		limit    int
+		warnings int
+	}{
+		{"", defaultLimit, 0},
+		{"100", 100, 0},
+		{"0", defaultLimit, 1},
+		{"-1", defaultLimit, 1},
+		{"1MB", defaultLimit, 1},
+		{"9223372036854775807", defaultLimit, 1},
+	} {
+		t.Run("value "+tc.value, func(t *testing.T) {
+			t.Setenv("HTTP_CACHE_MAX_OBJECT_BYTES", tc.value)
+			srv, err := New(&config.Config{APIConfigPath: configPath, DefaultAPIProvider: "local", EventBusBackend: "in-memory"},
+				&validTokenStore{}, &mockProjectStore{})
+			require.NoError(t, err)
+			core, logs := observer.New(zap.WarnLevel)
+			srv.logger = zap.New(core)
+			require.NoError(t, srv.initializeAPIRoutes())
+			assert.Equal(t, tc.warnings, logs.FilterMessageSnippet("HTTP_CACHE_MAX_OBJECT_BYTES").Len())
+
+			cacheHeader := func(size int) string {
+				req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/v1/test?size=%d", size), nil)
+				req.Header.Set("Authorization", "Bearer "+tokenString)
+				rr := httptest.NewRecorder()
+				srv.server.Handler.ServeHTTP(rr, req)
+				require.Equal(t, http.StatusOK, rr.Code)
+				require.Equal(t, size, rr.Body.Len())
+				return rr.Header().Get("X-PROXY-CACHE")
+			}
+			assert.Equal(t, "stored", cacheHeader(tc.limit))
+			assert.Empty(t, cacheHeader(tc.limit+1))
 		})
 	}
 }

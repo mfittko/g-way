@@ -33,17 +33,19 @@ Redis will be used as the primary cache store for the following reasons:
 
 ### Cache Keys
 
-Cache keys will be constructed using a deterministic algorithm based on:
+A cache key has these parts:
 
-1. **Request Path**: The API endpoint being called
-2. **Request Method**: GET, POST, etc.
-3. **Request Parameters**: Query parameters and/or request body (normalized)
-4. **Project ID**: To isolate caches between different projects
+```
+{hash of method, path and query}|{project ID}|{hash of header values}|body={hash}|ttl={lifetime}
+```
 
-Example key format:
-```
-cache:v1:{project_id}:{endpoint}:{method}:{hash_of_parameters}
-```
+1. **Method, path and query**: The query names are sorted
+2. **Project ID**: It comes from the validated token, so a project receives only its own entries
+3. **Header values**: The headers that the upstream names in `Vary`, or `Accept`, `Accept-Encoding` and `Accept-Language`
+4. **Body hash**: Only for POST. The proxy computes it and ignores an `X-Body-Hash` header of the client. A chunked body, or a body above `HTTP_CACHE_MAX_OBJECT_BYTES`, has no hash, and the request does not use the cache
+5. **Lifetime**: Only when the client asks for one with `Cache-Control: public, max-age=N` or `s-maxage=N`. Requests without this header never receive such an entry
+
+Redis keys start with `REDIS_CACHE_KEY_PREFIX`.
 
 ### Cache Values
 
@@ -80,23 +82,19 @@ TTL (Time-To-Live) is determined through a precedence hierarchy:
    - `s-maxage` directive (shared cache specific)
    - `max-age` directive (general cache TTL)
 
-2. **Default TTL** (fallback):
-   - `HTTP_CACHE_DEFAULT_TTL` environment variable
-   - Used when upstream permits caching but doesn't specify TTL
-   - Default: 300 seconds (5 minutes)
-
-3. **Client-Forced Caching**:
+2. **Client-Forced Caching**:
    - When client sends `Cache-Control: public, max-age=N` on request
    - Used for POST requests or when upstream lacks cache directives
-   - Enables cache testing and benchmarking scenarios
+   - Applies only to status 200, and never when the upstream sends `no-store`, `private` or `Vary: *`
+   - Applies also when the upstream sends `no-cache`, because only requests of the same project with the same lifetime receive the entry
 
 ### Cache Invalidation
 
 Current invalidation mechanisms:
 
 1. **Time-Based Expiration**: Automatic expiration via Redis TTL
-2. **Manual Purge**: Planned for future management API
-3. **Size Limits**: Objects exceeding `HTTP_CACHE_MAX_OBJECT_BYTES` are not cached
+2. **Manual Purge**: `POST /manage/cache/purge` with a method and URL deletes all variants of the URL for all projects. With Redis, it scans the whole Redis database
+3. **Size Limits**: `HTTP_CACHE_MAX_OBJECT_BYTES` limits a cached response, streams included (default: 1 MB). The in-memory cache holds at most 64 MiB in total and evicts the least recently used entries first
 4. **Cache Control Directives**: `no-store` and `private` bypass caching entirely
 
 ## Implementation Approach
@@ -238,7 +236,6 @@ The core caching system has been implemented and is available in the proxy:
    - Upstream conditional revalidation (If-None-Match/If-Modified-Since)
 
 2. **Management Features**
-   - Cache purge endpoints and CLI commands
    - Metrics for hits/misses/bypass/store rates
    - Cache warming strategies
 
@@ -258,7 +255,6 @@ REDIS_ADDR=localhost:6379
 REDIS_DB=0
 REDIS_CACHE_KEY_PREFIX=llmproxy:cache:
 HTTP_CACHE_MAX_OBJECT_BYTES=1048576
-HTTP_CACHE_DEFAULT_TTL=300
 ```
 
 See [API Configuration Guide](api-configuration.md) for complete configuration details.

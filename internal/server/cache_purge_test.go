@@ -13,6 +13,7 @@ import (
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
 
@@ -85,6 +86,44 @@ func TestHandleCachePurge_Success(t *testing.T) {
 			tt.checkResult(t, response)
 		})
 	}
+}
+
+func TestHandleCachePurge_ExactDeletesAllVariants(t *testing.T) {
+	p := newConfiguredProxy(t, map[string]string{"HTTP_CACHE_ENABLED": "true", "HTTP_CACHE_BACKEND": "in-memory"})
+	tokens := []string{p.token}
+	var created struct{ ID, Token string }
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/projects", `{"name":"q","api_key":"key2"}`), &created))
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/tokens", `{"project_id":"`+created.ID+`","duration_minutes":60}`), &created))
+	tokens = append(tokens, created.Token)
+
+	// sendAll requests both URLs for each project with two Accept values and returns the hits per URL.
+	sendAll := func() map[string]int {
+		hits := map[string]int{}
+		for _, tokenString := range tokens {
+			for _, accept := range []string{"application/json", "text/plain"} {
+				for _, target := range []string{"/v1/test?a=1", "/v1/test?a=2"} {
+					req := httptest.NewRequest(http.MethodPost, target, strings.NewReader("{}"))
+					req.Header.Set("Authorization", "Bearer "+tokenString)
+					req.Header.Set("Accept", accept)
+					req.Header.Set("Cache-Control", "public, max-age=60")
+					rr := httptest.NewRecorder()
+					p.handler.ServeHTTP(rr, req)
+					require.Equal(t, http.StatusOK, rr.Code)
+					if rr.Header().Get("X-PROXY-CACHE") == "hit" {
+						hits[target]++
+					}
+				}
+			}
+		}
+		return hits
+	}
+	require.Empty(t, sendAll())
+	require.Equal(t, map[string]int{"/v1/test?a=1": 4, "/v1/test?a=2": 4}, sendAll())
+
+	const purge = `{"method":"POST","url":"/v1/test?a=1"}`
+	require.JSONEq(t, `{"deleted":true}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
+	require.JSONEq(t, `{"deleted":false}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
+	require.Equal(t, map[string]int{"/v1/test?a=2": 4}, sendAll())
 }
 
 func TestHandleCachePurge_Errors(t *testing.T) {

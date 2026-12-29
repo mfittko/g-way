@@ -120,8 +120,7 @@ HTTP response caching improves performance by storing and reusing responses.
 | `REDIS_DB` | int | `0` | Redis database number |
 | `REDIS_CACHE_URL` | string | (auto) | Optional override; constructed from `REDIS_ADDR` + `REDIS_DB` if not set |
 | `REDIS_CACHE_KEY_PREFIX` | string | `llmproxy:cache:` | Prefix for Redis cache keys |
-| `HTTP_CACHE_MAX_OBJECT_BYTES` | int | `1048576` | Maximum cached object size (1MB) |
-| `HTTP_CACHE_DEFAULT_TTL` | int | `300` | Default TTL in seconds (5 minutes) |
+| `HTTP_CACHE_MAX_OBJECT_BYTES` | int | `1048576` | Maximum size of a cached response, streams included (1 MB). It also limits the body of a POST request that can use the cache. The value must be a positive integer |
 | `CACHE_STATS_BUFFER_SIZE` | int | `1000` | Buffer size for cache hit tracking |
 | `USAGE_STATS_BUFFER_SIZE` | int | `1000` | Buffer size for async unlimited-token usage tracking (falls back to `CACHE_STATS_BUFFER_SIZE`) |
 
@@ -130,6 +129,9 @@ HTTP response caching improves performance by storing and reusing responses.
 - **GET/HEAD requests**: Cached by default when upstream permits
 - **POST requests**: Only cached when client explicitly opts in via `Cache-Control` header
 - **Authentication**: Cached responses for authenticated requests are only served if marked as publicly cacheable
+- **Projects**: The cache key contains the project ID, so a project receives only its own entries
+- **Memory**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first
+- **Purge**: An exact purge deletes all variants of the URL for all projects
 
 See [Caching Strategy](caching-strategy.md) for detailed caching behavior.
 

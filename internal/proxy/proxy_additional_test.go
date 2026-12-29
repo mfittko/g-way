@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -26,6 +27,12 @@ func TestModifyResponse_NoCache_TTLZero_SetsDebug(t *testing.T) {
 	}
 }
 
+// withLookup returns the request with the cache lookup that the handler adds for project p.
+func withLookup(req *http.Request) *http.Request {
+	lookup := cacheLookup{key: CacheKeyFromRequest(req, "p"), projectID: "p"}
+	return req.WithContext(context.WithValue(req.Context(), ctxKeyCacheLookup, lookup))
+}
+
 func TestModifyResponse_StoreForcedTTL_SetsHeaders(t *testing.T) {
 	// force TTL via request header, make body small, expect stored
 	p := &TransparentProxy{config: ProxyConfig{HTTPCacheEnabled: true, HTTPCacheDefaultTTL: 0, HTTPCacheMaxObjectBytes: 1024}, logger: zap.NewNop(), metrics: &ProxyMetrics{}}
@@ -33,7 +40,7 @@ func TestModifyResponse_StoreForcedTTL_SetsHeaders(t *testing.T) {
 	p.cache = newMemoryCache()
 	req, _ := http.NewRequest(http.MethodPost, "http://x", nil)
 	req.Header.Set("Cache-Control", "public, max-age=1")
-	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewBufferString("{\"ok\":true}")), Request: req}
+	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewBufferString("{\"ok\":true}")), Request: withLookup(req)}
 	if err := p.modifyResponse(res); err != nil {
 		t.Fatalf("modifyResponse err: %v", err)
 	}
@@ -51,13 +58,6 @@ type memoryCache struct{ m map[string]cachedResponse }
 func newMemoryCache() *memoryCache                           { return &memoryCache{m: map[string]cachedResponse{}} }
 func (m *memoryCache) Get(key string) (cachedResponse, bool) { v, ok := m.m[key]; return v, ok }
 func (m *memoryCache) Set(key string, value cachedResponse)  { m.m[key] = value }
-func (m *memoryCache) Purge(key string) bool {
-	if _, ok := m.m[key]; ok {
-		delete(m.m, key)
-		return true
-	}
-	return false
-}
 func (m *memoryCache) PurgePrefix(prefix string) int {
 	count := 0
 	for k := range m.m {
@@ -106,7 +106,7 @@ func TestModifyResponse_StreamingStoresWhenEnabled(t *testing.T) {
 		StatusCode: 200,
 		Header:     http.Header{"Content-Type": {"text/event-stream"}},
 		Body:       io.NopCloser(bytes.NewBufferString(body)),
-		Request:    req,
+		Request:    withLookup(req),
 	}
 	if err := p.modifyResponse(res); err != nil {
 		t.Fatalf("modifyResponse err: %v", err)
@@ -127,7 +127,7 @@ func TestModifyResponse_StreamingStoresWhenEnabled(t *testing.T) {
 	if p.metrics.CacheStores != 1 {
 		t.Fatalf("expected streaming response to be stored once, got %d", p.metrics.CacheStores)
 	}
-	key := CacheKeyFromRequest(req)
+	key := CacheKeyFromRequest(req, "p")
 	stored, ok := p.cache.Get(key)
 	if !ok {
 		t.Fatalf("expected cached streaming response")
@@ -160,7 +160,7 @@ func TestModifyResponse_ReadBodyError_Debug(t *testing.T) {
 	p := &TransparentProxy{config: ProxyConfig{HTTPCacheEnabled: true, HTTPCacheDefaultTTL: 60}, logger: zap.NewNop(), metrics: &ProxyMetrics{}}
 	p.cache = newMemoryCache()
 	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
-	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}, "Cache-Control": {"public, max-age=60"}}, Body: errReadCloser{}, Request: req}
+	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}, "Cache-Control": {"public, max-age=60"}}, Body: errReadCloser{}, Request: withLookup(req)}
 	if err := p.modifyResponse(res); err != nil {
 		t.Fatalf("modifyResponse err: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestModifyResponse_TooLarge_NotStored(t *testing.T) {
 	p.cache = newMemoryCache()
 	req, _ := http.NewRequest(http.MethodPost, "http://x", nil)
 	req.Header.Set("Cache-Control", "public, max-age=5")
-	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewBufferString("0123456789")), Request: req}
+	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewBufferString("0123456789")), Request: withLookup(req)}
 	if err := p.modifyResponse(res); err != nil {
 		t.Fatalf("modifyResponse err: %v", err)
 	}
