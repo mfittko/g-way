@@ -362,6 +362,83 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /enroll:
+    post:
+      summary: Enroll a client app install
+      description: |
+        Creates a token for the project in ENROLLMENT_PROJECT_ID with the configured lifetime and
+        request limit. The endpoint exists only when ENROLLMENT_KEY is set. The server does not read
+        a request body. The limit is a burst of ENROLLMENT_MAX_PER_HOUR requests with the correct key
+        and the same number per hour on average. Each proxy process counts on its own, and a restart
+        resets the count. Error bodies are sent as text/plain.
+      operationId: enroll
+      tags:
+        - Tokens
+      security:
+        - EnrollmentKey: []
+      responses:
+        '201':
+          description: Token created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Token ID, used to revoke this install through /manage/tokens/{tokenId}
+                  token:
+                    type: string
+                    description: The token value for proxy requests, returned only once
+                  expires_at:
+                    type: string
+                    format: date-time
+                    description: When the token expires
+                  max_requests:
+                    type: integer
+                    description: Maximum number of requests allowed for this token
+                required:
+                  - id
+                  - token
+                  - expires_at
+                  - max_requests
+        '401':
+          description: Missing or invalid enrollment key. The request does not count against the limit.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '{"error":"missing or invalid enrollment key"}'
+        '403':
+          description: The enrollment project is inactive
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '{"error":"cannot create tokens for inactive projects","code":"project_inactive"}'
+        '404':
+          description: The enrollment project does not exist, or ENROLLMENT_KEY is not set
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '{"error":"project not found"}'
+        '429':
+          description: The enrollment limit is used up
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '{"error":"enrollment limit exceeded"}'
+        '500':
+          description: The token could not be generated or stored
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '{"error":"failed to store token"}'
+
   /v1/{path}:
     parameters:
       - name: path
@@ -720,6 +797,10 @@ components:
       type: http
       scheme: bearer
       description: Management token for admin operations
+    EnrollmentKey:
+      type: http
+      scheme: bearer
+      description: Enrollment key (ENROLLMENT_KEY) that ships inside the client app
     TokenAuth:
       type: http
       scheme: bearer

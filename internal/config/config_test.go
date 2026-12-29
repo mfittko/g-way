@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -733,6 +734,136 @@ func TestConfig_RedisStreamsDefaults(t *testing.T) {
 	}
 	if config.RedisStreamBatchSize != 100 {
 		t.Errorf("Expected RedisStreamBatchSize to be 100, got %d", config.RedisStreamBatchSize)
+	}
+}
+
+func TestConfig_Enrollment(t *testing.T) {
+	const enrollmentKey = "enrollment-key-value"
+	const unset = "<unset>"
+
+	setEnv := func(t *testing.T, overrides map[string]string) {
+		t.Helper()
+		env := map[string]string{
+			"MANAGEMENT_TOKEN":                  "test-token",
+			"ENROLLMENT_KEY":                    enrollmentKey,
+			"ENROLLMENT_PROJECT_ID":             "project-1",
+			"ENROLLMENT_TOKEN_MAX_REQUESTS":     "500",
+			"ENROLLMENT_TOKEN_DURATION_MINUTES": unset,
+			"ENROLLMENT_MAX_PER_HOUR":           unset,
+		}
+		for key, value := range overrides {
+			env[key] = value
+		}
+		for key, value := range env {
+			t.Setenv(key, value) // also restores the original value after the test
+			if value == unset {
+				if err := os.Unsetenv(key); err != nil {
+					t.Fatalf("Failed to unset %s: %v", key, err)
+				}
+			}
+		}
+	}
+
+	invalid := []struct {
+		name    string
+		setting string
+		value   string
+	}{
+		{"missing project ID", "ENROLLMENT_PROJECT_ID", unset},
+		{"empty project ID", "ENROLLMENT_PROJECT_ID", ""},
+		{"duration below range", "ENROLLMENT_TOKEN_DURATION_MINUTES", "0"},
+		{"duration above range", "ENROLLMENT_TOKEN_DURATION_MINUTES", "525601"},
+		{"hourly limit zero", "ENROLLMENT_MAX_PER_HOUR", "0"},
+		{"request limit missing", "ENROLLMENT_TOKEN_MAX_REQUESTS", unset},
+		{"request limit zero", "ENROLLMENT_TOKEN_MAX_REQUESTS", "0"},
+		{"request limit negative", "ENROLLMENT_TOKEN_MAX_REQUESTS", "-1"},
+		{"request limit unparseable", "ENROLLMENT_TOKEN_MAX_REQUESTS", "abc"},
+		{"request limit empty", "ENROLLMENT_TOKEN_MAX_REQUESTS", ""},
+		{"request limit above range", "ENROLLMENT_TOKEN_MAX_REQUESTS", "2147483648"},
+	}
+	for _, tt := range invalid {
+		t.Run(tt.name+" stops startup", func(t *testing.T) {
+			setEnv(t, map[string]string{tt.setting: tt.value})
+			_, err := New()
+			if err == nil {
+				t.Fatalf("Expected an error for %s=%q", tt.setting, tt.value)
+			}
+			if !strings.Contains(err.Error(), tt.setting) {
+				t.Errorf("Expected the error to name %s, got %v", tt.setting, err)
+			}
+			if strings.Contains(err.Error(), enrollmentKey) {
+				t.Errorf("Error contains the enrollment key: %v", err)
+			}
+		})
+		t.Run(tt.name+" is ignored without a key", func(t *testing.T) {
+			setEnv(t, map[string]string{tt.setting: tt.value, "ENROLLMENT_KEY": ""})
+			if _, err := New(); err != nil {
+				t.Errorf("Expected no error with ENROLLMENT_KEY empty, got %v", err)
+			}
+		})
+	}
+
+	t.Run("key equal to the management token stops startup", func(t *testing.T) {
+		setEnv(t, map[string]string{"MANAGEMENT_TOKEN": enrollmentKey})
+		_, err := New()
+		if err == nil {
+			t.Fatal("Expected an error for equal ENROLLMENT_KEY and MANAGEMENT_TOKEN")
+		}
+		for _, setting := range []string{"ENROLLMENT_KEY", "MANAGEMENT_TOKEN"} {
+			if !strings.Contains(err.Error(), setting) {
+				t.Errorf("Expected the error to name %s, got %v", setting, err)
+			}
+		}
+		if strings.Contains(err.Error(), enrollmentKey) {
+			t.Errorf("Error contains the shared value: %v", err)
+		}
+	})
+	t.Run("management token without enrollment settings loads", func(t *testing.T) {
+		setEnv(t, map[string]string{
+			"ENROLLMENT_KEY":                unset,
+			"ENROLLMENT_PROJECT_ID":         unset,
+			"ENROLLMENT_TOKEN_MAX_REQUESTS": unset,
+		})
+		if _, err := New(); err != nil {
+			t.Errorf("Expected no error, got %v", err)
+		}
+	})
+
+	valid := []struct {
+		name         string
+		duration     string
+		maxRequests  string
+		maxPerHour   string
+		wantDuration int
+		wantRequests int
+		wantPerHour  int
+	}{
+		{"defaults", unset, "500", unset, 43200, 500, 100},
+		{"unparseable values fall back to defaults", "abc", "500", "abc", 43200, 500, 100},
+		{"lower bounds", "1", "1", "1", 1, 1, 1},
+		{"upper duration and request limit bounds", "525600", "2147483647", "250", 525600, 2147483647, 250},
+	}
+	for _, tt := range valid {
+		t.Run(tt.name, func(t *testing.T) {
+			setEnv(t, map[string]string{
+				"ENROLLMENT_TOKEN_DURATION_MINUTES": tt.duration,
+				"ENROLLMENT_TOKEN_MAX_REQUESTS":     tt.maxRequests,
+				"ENROLLMENT_MAX_PER_HOUR":           tt.maxPerHour,
+			})
+			cfg, err := New()
+			if err != nil {
+				t.Fatalf("Expected no error, got %v", err)
+			}
+			if cfg.EnrollmentKey != enrollmentKey || cfg.EnrollmentProjectID != "project-1" || cfg.EnrollmentTokenMaxRequests != tt.wantRequests {
+				t.Error("Enrollment key, project ID or request limit was not loaded")
+			}
+			if cfg.EnrollmentTokenDurationMinutes != tt.wantDuration {
+				t.Errorf("Expected duration %d, got %d", tt.wantDuration, cfg.EnrollmentTokenDurationMinutes)
+			}
+			if cfg.EnrollmentMaxPerHour != tt.wantPerHour {
+				t.Errorf("Expected hourly limit %d, got %d", tt.wantPerHour, cfg.EnrollmentMaxPerHour)
+			}
+		})
 	}
 }
 
