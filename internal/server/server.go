@@ -48,6 +48,7 @@ type Server struct {
 	cacheStatsAgg *proxy.CacheStatsAggregator
 	usageStatsAgg *token.UsageStatsAggregator
 	tokenHasher   encryption.TokenHasherInterface // Optional hasher for encryption support
+	enrollLimiter *token.MemoryRateLimiter        // Global /enroll limit, nil when enrollment is disabled
 }
 
 // ServerOption is a functional option for configuring the server.
@@ -212,6 +213,14 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 	mux.HandleFunc("/manage/audit", s.logRequestMiddleware(s.managementAuthMiddleware(s.handleAuditEvents)))
 	mux.HandleFunc("/manage/audit/", s.logRequestMiddleware(s.managementAuthMiddleware(s.handleAuditEventByID)))
 	mux.HandleFunc("/manage/cache/purge", s.logRequestMiddleware(s.managementAuthMiddleware(s.handleCachePurge)))
+
+	if cfg.EnrollmentKey != "" {
+		rate := float64(cfg.EnrollmentMaxPerHour) / 3600
+		s.enrollLimiter = token.NewMemoryRateLimiter(rate, cfg.EnrollmentMaxPerHour)
+		// Allow does not count the call that creates a bucket, so the bucket must exist before the first request.
+		s.enrollLimiter.SetLimit(enrollLimitKey, rate, cfg.EnrollmentMaxPerHour)
+		mux.HandleFunc("POST /enroll", s.logRequestMiddleware(s.handleEnroll))
+	}
 
 	// Add catch-all handler for unmatched routes to ensure logging
 	mux.HandleFunc("/", s.logRequestMiddleware(s.handleNotFound))
@@ -1264,7 +1273,6 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		var duration time.Duration
 		if req.DurationMinutes > 0 {
 			if req.DurationMinutes > maxDurationMinutes {
 				s.logger.Error("duration_minutes exceeds maximum allowed", zap.Int("duration_minutes", req.DurationMinutes), zap.String("request_id", requestID))
@@ -1279,7 +1287,6 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `{"error":"duration_minutes exceeds maximum allowed"}`, http.StatusBadRequest)
 				return
 			}
-			duration = time.Duration(req.DurationMinutes) * time.Minute
 		} else {
 			s.logger.Error("missing required fields for token create", zap.String("project_id", req.ProjectID), zap.Int("duration_minutes", req.DurationMinutes), zap.String("request_id", requestID))
 
@@ -1320,105 +1327,7 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// Check project exists and is active
-		project, err := s.projectStore.GetProjectByID(ctx, req.ProjectID)
-		if err != nil {
-			s.logger.Error("project not found for token create", zap.String("project_id", req.ProjectID), zap.Error(err), zap.String("request_id", requestID))
-
-			// Audit: token creation failure - project not found
-			_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, audit.ActorManagement, audit.ResultFailure, r, requestID).
-				WithProjectID(req.ProjectID).
-				WithError(err).
-				WithDetail("error_type", "project not found"))
-
-			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-			return
-		}
-
-		// Check if project is active
-		if !project.IsActive {
-			s.logger.Warn("token creation denied for inactive project", zap.String("project_id", req.ProjectID), zap.String("request_id", requestID))
-
-			// Audit: token creation failure - project inactive
-			_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, audit.ActorManagement, audit.ResultFailure, r, requestID).
-				WithProjectID(req.ProjectID).
-				WithDetail("error_type", "project_inactive").
-				WithDetail("reason", "cannot create tokens for inactive projects"))
-
-			http.Error(w, `{"error":"cannot create tokens for inactive projects","code":"project_inactive"}`, http.StatusForbidden)
-			return
-		}
-		// Generate token ID (UUID) and token string
-		tokenID := uuid.New().String()
-		tokenStr, expiresAt, _, err := token.NewTokenGenerator().GenerateWithOptions(duration, req.MaxRequests)
-		if err != nil {
-			s.logger.Error("failed to generate token", zap.Error(err), zap.String("request_id", requestID))
-
-			// Audit: token creation failure - generation error
-			_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, audit.ActorManagement, audit.ResultFailure, r, requestID).
-				WithProjectID(req.ProjectID).
-				WithError(err).
-				WithDetail("error_type", "token generation failed"))
-
-			http.Error(w, `{"error":"failed to generate token"}`, http.StatusInternalServerError)
-			return
-		}
-		now := time.Now().UTC()
-		dbToken := token.TokenData{
-			ID:           tokenID,
-			Token:        tokenStr,
-			ProjectID:    req.ProjectID,
-			ExpiresAt:    expiresAt,
-			IsActive:     true,
-			RequestCount: 0,
-			MaxRequests:  req.MaxRequests,
-			CreatedAt:    now,
-		}
-		if err := s.tokenStore.CreateToken(ctx, dbToken); err != nil {
-			s.logger.Error("failed to store token", zap.Error(err), zap.String("request_id", requestID))
-
-			// Audit: token creation failure - storage error
-			_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, audit.ActorManagement, audit.ResultFailure, r, requestID).
-				WithProjectID(req.ProjectID).
-				WithTokenID(tokenID).
-				WithError(err).
-				WithDetail("error_type", "storage failed"))
-
-			http.Error(w, `{"error":"failed to store token"}`, http.StatusInternalServerError)
-			return
-		}
-		s.logger.Info("token created",
-			zap.String("token", token.ObfuscateToken(tokenStr)),
-			zap.String("project_id", req.ProjectID),
-			zap.String("request_id", requestID),
-		)
-
-		// Audit: token creation success
-		auditEvent := s.auditEvent(audit.ActionTokenCreate, audit.ActorManagement, audit.ResultSuccess, r, requestID).
-			WithProjectID(req.ProjectID).
-			WithRequestID(requestID).
-			WithHTTPMethod(r.Method).
-			WithEndpoint(r.URL.Path).
-			WithTokenID(tokenID).
-			WithDetail("duration_minutes", req.DurationMinutes).
-			WithDetail("expires_at", expiresAt.Format(time.RFC3339))
-		if req.MaxRequests != nil {
-			auditEvent.WithDetail("max_requests", *req.MaxRequests)
-		}
-		_ = s.auditLogger.Log(auditEvent)
-
-		w.Header().Set("Content-Type", "application/json")
-		response := map[string]interface{}{
-			"id":         tokenID,
-			"token":      tokenStr,
-			"expires_at": expiresAt,
-		}
-		if req.MaxRequests != nil {
-			response["max_requests"] = *req.MaxRequests
-		}
-		if err := json.NewEncoder(w).Encode(response); err != nil {
-			s.logger.Error("failed to encode token response", zap.Error(err))
-		}
+		s.createToken(w, r, audit.ActorManagement, http.StatusOK, req.ProjectID, req.DurationMinutes, req.MaxRequests)
 	case http.MethodGet:
 		projectID := r.URL.Query().Get("projectId")
 		var tokens []token.TokenData
@@ -1482,6 +1391,114 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// createToken creates a token for an active project, writes one audit event for the actor and answers the request.
+// Callers validate durationMinutes and maxRequests; a nil maxRequests means unlimited.
+func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor string, successStatus int, projectID string, durationMinutes int, maxRequests *int) {
+	ctx := r.Context()
+	requestID := getRequestID(ctx)
+
+	// Check project exists and is active
+	project, err := s.projectStore.GetProjectByID(ctx, projectID)
+	if err != nil {
+		s.logger.Error("project not found for token create", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
+
+		// Audit: token creation failure - project not found
+		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultFailure, r, requestID).
+			WithProjectID(projectID).
+			WithError(err).
+			WithDetail("error_type", "project not found"))
+
+		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		return
+	}
+
+	// Check if project is active
+	if !project.IsActive {
+		s.logger.Warn("token creation denied for inactive project", zap.String("project_id", projectID), zap.String("request_id", requestID))
+
+		// Audit: token creation failure - project inactive
+		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultFailure, r, requestID).
+			WithProjectID(projectID).
+			WithDetail("error_type", "project_inactive").
+			WithDetail("reason", "cannot create tokens for inactive projects"))
+
+		http.Error(w, `{"error":"cannot create tokens for inactive projects","code":"project_inactive"}`, http.StatusForbidden)
+		return
+	}
+	// Generate token ID (UUID) and token string
+	tokenID := uuid.New().String()
+	tokenStr, expiresAt, _, err := token.NewTokenGenerator().GenerateWithOptions(time.Duration(durationMinutes)*time.Minute, maxRequests)
+	if err != nil {
+		s.logger.Error("failed to generate token", zap.Error(err), zap.String("request_id", requestID))
+
+		// Audit: token creation failure - generation error
+		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultFailure, r, requestID).
+			WithProjectID(projectID).
+			WithError(err).
+			WithDetail("error_type", "token generation failed"))
+
+		http.Error(w, `{"error":"failed to generate token"}`, http.StatusInternalServerError)
+		return
+	}
+	now := time.Now().UTC()
+	dbToken := token.TokenData{
+		ID:           tokenID,
+		Token:        tokenStr,
+		ProjectID:    projectID,
+		ExpiresAt:    expiresAt,
+		IsActive:     true,
+		RequestCount: 0,
+		MaxRequests:  maxRequests,
+		CreatedAt:    now,
+	}
+	if err := s.tokenStore.CreateToken(ctx, dbToken); err != nil {
+		s.logger.Error("failed to store token", zap.Error(err), zap.String("request_id", requestID))
+
+		// Audit: token creation failure - storage error
+		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultFailure, r, requestID).
+			WithProjectID(projectID).
+			WithTokenID(tokenID).
+			WithError(err).
+			WithDetail("error_type", "storage failed"))
+
+		http.Error(w, `{"error":"failed to store token"}`, http.StatusInternalServerError)
+		return
+	}
+	s.logger.Info("token created",
+		zap.String("token", token.ObfuscateToken(tokenStr)),
+		zap.String("project_id", projectID),
+		zap.String("request_id", requestID),
+	)
+
+	// Audit: token creation success
+	auditEvent := s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultSuccess, r, requestID).
+		WithProjectID(projectID).
+		WithRequestID(requestID).
+		WithHTTPMethod(r.Method).
+		WithEndpoint(r.URL.Path).
+		WithTokenID(tokenID).
+		WithDetail("duration_minutes", durationMinutes).
+		WithDetail("expires_at", expiresAt.Format(time.RFC3339))
+	if maxRequests != nil {
+		auditEvent.WithDetail("max_requests", *maxRequests)
+	}
+	_ = s.auditLogger.Log(auditEvent)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(successStatus)
+	response := map[string]interface{}{
+		"id":         tokenID,
+		"token":      tokenStr,
+		"expires_at": expiresAt,
+	}
+	if maxRequests != nil {
+		response["max_requests"] = *maxRequests
+	}
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		s.logger.Error("failed to encode token response", zap.Error(err))
 	}
 }
 
