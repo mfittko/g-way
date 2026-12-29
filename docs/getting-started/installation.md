@@ -245,7 +245,7 @@ volumes:
 Start with:
 ```bash
 export MANAGEMENT_TOKEN=$(openssl rand -base64 32)
-export POSTGRES_PASSWORD=$(openssl rand -base64 16)
+export POSTGRES_PASSWORD=$(openssl rand -hex 16)
 docker compose up -d
 ```
 

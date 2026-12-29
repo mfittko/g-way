@@ -82,7 +82,7 @@ helm install llm-proxy-dev deploy/helm/llm-proxy \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
   --set postgresql.enabled=true \
-  --set-string postgresql.auth.password="$(openssl rand -base64 32)"
+  --set-string postgresql.auth.password="$(openssl rand -hex 32)"
 ```
 
 ### Step 4: Verify Deployment

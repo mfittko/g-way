@@ -70,11 +70,11 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 |----------|------------|---------|---------------------|
 | Language | Go | 1.27.5 | `go.mod` requires this version or later |
 | Database (Dev) | SQLite | 3.x | Via `mattn/go-sqlite3`, default for local dev |
-| Database (Prod) | PostgreSQL | 13+ | ✅ **Implemented** - Use `DB_DRIVER=postgres` |
+| Database (Prod) | PostgreSQL | 15+ | ✅ **Implemented** - Use `DB_DRIVER=postgres` |
 | Cache Backend | Redis | 7.x | Required for distributed rate limiting |
-| HTTP Framework | Gin | 1.10.1 | Used ONLY for admin UI, not proxy |
-| Logging | Zap | 1.27.0 | Structured logging, app-level only |
-| Testing | Testify | 1.10.0 | Mock generation and assertions |
+| HTTP Framework | Gin | 1.13.0 | Used ONLY for admin UI, not proxy |
+| Logging | Zap | 1.28.0 | Structured logging, app-level only |
+| Testing | Testify | 1.12.1 | Mock generation and assertions |
 | Migrations | Goose | 3.x | ✅ **Implemented** - SQL-based migrations |
 
 **IMPORTANT CONSTRAINTS**:
