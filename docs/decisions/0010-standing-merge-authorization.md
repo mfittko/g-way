@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-29 ([issue 10](https://github.com/mfittko/g-way/issues/10))
+Accepted, 2026-12-29 ([issue 10](https://github.com/mfittko/g-way/issues/10), [PR 11](https://github.com/mfittko/g-way/pull/11))
 
 ## Context
 
