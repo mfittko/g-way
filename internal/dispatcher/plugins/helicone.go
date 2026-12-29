@@ -166,13 +166,19 @@ func heliconePayloadFromEvent(event dispatcher.EventPayload) (map[string]interfa
 		providerResponse["json"] = map[string]interface{}{}
 		providerResponse["note"] = "response was not JSON; omitted"
 	}
-	// Inject usage if we computed it so Helicone can compute cost
+	// Inject usage so Helicone can compute cost, unless the response has the more detailed provider object
 	if event.TokensUsage != nil {
 		if m, ok := providerResponse["json"].(map[string]interface{}); ok {
-			m["usage"] = map[string]int{
-				"prompt_tokens":     event.TokensUsage.Prompt,
-				"completion_tokens": event.TokensUsage.Completion,
-				"total_tokens":      event.TokensUsage.Prompt + event.TokensUsage.Completion,
+			if _, hasUsage := m["usage"].(map[string]interface{}); !hasUsage {
+				usage := map[string]interface{}{
+					"prompt_tokens":     event.TokensUsage.Prompt,
+					"completion_tokens": event.TokensUsage.Completion,
+					"total_tokens":      event.TokensUsage.Prompt + event.TokensUsage.Completion,
+				}
+				if event.TokensUsage.Cached > 0 {
+					usage["prompt_tokens_details"] = map[string]int{"cached_tokens": event.TokensUsage.Cached}
+				}
+				m["usage"] = usage
 			}
 		}
 	}

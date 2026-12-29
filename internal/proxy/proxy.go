@@ -842,6 +842,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		ctx = context.WithValue(r.Context(), ctxKeyProjectID, projectID)
 		ctx = context.WithValue(ctx, ctxKeyTokenID, tokenStr)
 		r = r.WithContext(ctx)
+		middleware.SetCallerIdentity(ctx, projectID, tokenStr)
 		// Defer upstream API key lookup until we actually need to proxy upstream.
 		// This keeps cache-hit latency low under concurrency.
 		var (

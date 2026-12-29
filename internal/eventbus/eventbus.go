@@ -19,6 +19,8 @@ type Event struct {
 	ResponseHeaders http.Header
 	ResponseBody    []byte
 	RequestBody     []byte
+	ProjectID       string // Empty when the request was denied before token validation succeeded
+	TokenID         string // Obfuscated token, never the raw token; empty like ProjectID
 }
 
 // EventBus is a simple interface for publishing events to subscribers.

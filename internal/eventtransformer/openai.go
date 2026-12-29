@@ -22,13 +22,19 @@ func IsOpenAIStreaming(body string) bool {
 	return count > 1 // at least two chunks
 }
 
+// reportedUsage returns the provider's usage object, or nil when it holds no token count above zero.
+func reportedUsage(v any) map[string]any {
+	usage, _ := v.(map[string]any)
+	for _, key := range []string{"prompt_tokens", "completion_tokens", "total_tokens"} {
+		if n, _ := usage[key].(float64); n > 0 {
+			return usage
+		}
+	}
+	return nil
+}
+
 // MergeOpenAIStreamingChunks parses and merges OpenAI streaming chunks into a single response object.
 func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
-	type Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-		TotalTokens      int `json:"total_tokens"`
-	}
 	var (
 		id      string
 		object  string
@@ -36,7 +42,7 @@ func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
 		model   string
 		content strings.Builder
 		finish  string
-		usage   Usage
+		usage   map[string]any
 	)
 	lines := strings.Split(body, "\n")
 	for _, line := range lines {
@@ -63,7 +69,7 @@ func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
 		}
 		// Merge choices
 		if choices, ok := chunk["choices"].([]any); ok && len(choices) > 0 {
-			choice := choices[0].(map[string]any)
+			choice, _ := choices[0].(map[string]any)
 			if delta, ok := choice["delta"].(map[string]any); ok {
 				if c, ok := delta["content"].(string); ok {
 					content.WriteString(c)
@@ -73,17 +79,9 @@ func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
 				finish = fr
 			}
 		}
-		// Merge usage if present (usually only in last chunk)
-		if u, ok := chunk["usage"].(map[string]any); ok {
-			if v, ok := u["prompt_tokens"].(float64); ok {
-				usage.PromptTokens = int(v)
-			}
-			if v, ok := u["completion_tokens"].(float64); ok {
-				usage.CompletionTokens = int(v)
-			}
-			if v, ok := u["total_tokens"].(float64); ok {
-				usage.TotalTokens = int(v)
-			}
+		// Keep the last reported usage (usually only in last chunk)
+		if u := reportedUsage(chunk["usage"]); u != nil {
+			usage = u
 		}
 	}
 	merged := map[string]any{
@@ -100,12 +98,8 @@ func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
 			"finish_reason": finish,
 		}},
 	}
-	if usage.PromptTokens > 0 || usage.CompletionTokens > 0 || usage.TotalTokens > 0 {
-		merged["usage"] = map[string]any{
-			"prompt_tokens":     usage.PromptTokens,
-			"completion_tokens": usage.CompletionTokens,
-			"total_tokens":      usage.TotalTokens,
-		}
+	if usage != nil {
+		merged["usage"] = usage
 	}
 	// Merged OpenAI chunks successfully
 	return merged, nil
@@ -113,11 +107,6 @@ func MergeOpenAIStreamingChunks(body string) (map[string]any, error) {
 
 // MergeThreadStreamingChunks parses and merges assistant thread.run streaming events.
 func MergeThreadStreamingChunks(body string) (map[string]any, error) {
-	type Usage struct {
-		PromptTokens     int
-		CompletionTokens int
-		TotalTokens      int
-	}
 	var (
 		id           string
 		assistantID  string
@@ -126,7 +115,7 @@ func MergeThreadStreamingChunks(body string) (map[string]any, error) {
 		created      int
 		model        string
 		contentB     strings.Builder
-		usage        Usage
+		usage        map[string]any
 		finalContent string // for thread.message.completed
 	)
 	lines := strings.Split(body, "\n")
@@ -169,9 +158,10 @@ func MergeThreadStreamingChunks(body string) (map[string]any, error) {
 					if delta, ok := msg["delta"].(map[string]any); ok {
 						if segs, ok := delta["content"].([]any); ok {
 							for _, seg := range segs {
-								segMap := seg.(map[string]any)
+								segMap, _ := seg.(map[string]any)
 								if txt, ok := segMap["text"].(map[string]any); ok {
-									contentB.WriteString(txt["value"].(string))
+									val, _ := txt["value"].(string)
+									contentB.WriteString(val)
 								}
 							}
 						}
@@ -198,16 +188,8 @@ func MergeThreadStreamingChunks(body string) (map[string]any, error) {
 					foundCompleted = true
 				}
 			case "thread.run.step.completed", "thread.run.completed":
-				if u, ok := msg["usage"].(map[string]any); ok {
-					if v, ok := u["prompt_tokens"].(float64); ok {
-						usage.PromptTokens = int(v)
-					}
-					if v, ok := u["completion_tokens"].(float64); ok {
-						usage.CompletionTokens = int(v)
-					}
-					if v, ok := u["total_tokens"].(float64); ok {
-						usage.TotalTokens = int(v)
-					}
+				if u := reportedUsage(msg["usage"]); u != nil {
+					usage = u
 				}
 			}
 		}
@@ -234,12 +216,8 @@ func MergeThreadStreamingChunks(body string) (map[string]any, error) {
 			"finish_reason": "",
 		}},
 	}
-	if usage.PromptTokens+usage.CompletionTokens+usage.TotalTokens > 0 {
-		merged["usage"] = map[string]any{
-			"prompt_tokens":     usage.PromptTokens,
-			"completion_tokens": usage.CompletionTokens,
-			"total_tokens":      usage.TotalTokens,
-		}
+	if usage != nil {
+		merged["usage"] = usage
 	}
 	// Merged thread.run chunks successfully
 	return merged, nil
@@ -391,6 +369,14 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 		}
 	}
 
+	// Expose the nested cached token count under the flat key of the usage contract
+	if usage, ok := evt["TokenUsage"].(map[string]any); ok {
+		details, _ := usage["prompt_tokens_details"].(map[string]any)
+		if cached, ok := details["cached_tokens"].(float64); ok {
+			usage["cached_tokens"] = cached
+		}
+	}
+
 	// Token usage fallback
 	if _, has := evt["TokenUsage"]; !has {
 		if resp, ok := evt["response_body"].(string); ok && json.Valid([]byte(resp)) {
@@ -438,7 +424,7 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 				tk, _ := CountOpenAITokensForModel(cnt, modelName)
 				ct = tk
 			}
-			evt["TokenUsage"] = map[string]int{"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+			evt["TokenUsage"] = map[string]any{"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct, "estimated": true}
 		}
 	}
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/logging"
+	"github.com/sofatutor/llm-proxy/internal/obfuscate"
 	"go.uber.org/zap"
 )
 
@@ -41,6 +42,23 @@ func NewObservabilityMiddleware(cfg ObservabilityConfig, logger *zap.Logger) *Ob
 		logger = zap.NewNop()
 	}
 	return &ObservabilityMiddleware{cfg: cfg, logger: logger}
+}
+
+type callerIdentityKey struct{}
+
+// callerIdentity carries the identity from the proxy handler back to the outer middleware.
+type callerIdentity struct {
+	projectID string
+	tokenID   string
+}
+
+// SetCallerIdentity records the project and the obfuscated token of a request for its event.
+// It does nothing when the observability middleware did not prepare ctx.
+func SetCallerIdentity(ctx context.Context, projectID, rawToken string) {
+	if id, ok := ctx.Value(callerIdentityKey{}).(*callerIdentity); ok {
+		id.projectID = projectID
+		id.tokenID = obfuscate.ObfuscateTokenGeneric(rawToken)
+	}
 }
 
 // Middleware returns the http middleware function.
@@ -89,7 +107,8 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 				}
 			}
 
-			next.ServeHTTP(crw, r)
+			identity := &callerIdentity{}
+			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callerIdentityKey{}, identity)))
 
 			// Resolve request ID from header, then context, then response headers
 			reqID := r.Header.Get("X-Request-ID")
@@ -117,6 +136,8 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 				ResponseHeaders: cloneHeader(crw.Header()),
 				ResponseBody:    crw.body.Bytes(),
 				RequestBody:     reqBody,
+				ProjectID:       identity.projectID,
+				TokenID:         identity.tokenID,
 			}
 
 			// Publish is non-blocking; avoid spawning a goroutine per request.
