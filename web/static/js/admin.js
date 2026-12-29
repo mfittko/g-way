@@ -196,8 +196,9 @@ document.addEventListener('DOMContentLoaded', function() {
             backendStatus.querySelector('i').className = apiOnline ? 'bi bi-check-circle' : 'bi bi-x-circle';
             backendStatus.querySelector('span').textContent = api;
         }
-        if (backend.timestamp && serverTimeSpan) {
-            serverTime = new Date(backend.timestamp);
+        const time = new Date(backend.timestamp);
+        if (serverTimeSpan && backend.timestamp && !isNaN(time)) {
+            serverTime = time;
             updateServerTimeDisplay(true);
         }
     }

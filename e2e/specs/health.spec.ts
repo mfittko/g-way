@@ -120,6 +120,17 @@ test.describe('Health panel', () => {
     await expect(serverTime).not.toHaveText(shown);
   });
 
+  test('a timestamp that does not parse is ignored', async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', error => errors.push(error));
+    await mockHealth(page, { ...UP, timestamp: 'bad' });
+    await page.goto('/dashboard');
+
+    await expect(statusLine(page)).toHaveText('Backend: Online');
+    await expect(page.locator('#server-time')).not.toContainText('NaN');
+    expect(errors).toEqual([]);
+  });
+
   test('a response value with HTML is shown as text', async ({ page }) => {
     await mockHealth(page, { ...UP, version: '<b>x</b>' });
     await page.goto('/projects');
