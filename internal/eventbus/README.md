@@ -109,7 +109,7 @@ The `Event` struct captures HTTP request/response data for observability:
 | `ResponseHeaders` | `http.Header` | Response headers |
 | `ProjectID` | `string` | Project of the caller; empty when the request was denied before token validation succeeded |
 | `TokenID` | `string` | Obfuscated token, never the raw token; empty when the request was denied before token validation succeeded |
-| `Model` | `string` | Model that the request names; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only, empty for a denied request |
+| `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only, empty for a denied request |
 | `ImageInputs` | `int` | Number of image inputs in the request; set under the same conditions as `Model` |
 
 ## Configuration Options

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/logging"
@@ -70,10 +71,21 @@ func SetCallerIdentity(ctx context.Context, projectID, rawToken string) {
 	}
 }
 
+// maxModelBytes limits the client's model string in an event.
+const maxModelBytes = 256
+
 // SetRequestContent records the requested model and the number of image inputs of a request for its event.
+// It cuts a model that is longer than maxModelBytes at a character boundary.
 // It does nothing when the observability middleware did not prepare ctx.
 func SetRequestContent(ctx context.Context, model string, imageInputs int) {
 	if d, ok := ctx.Value(callDetailsKey{}).(*callDetails); ok {
+		if len(model) > maxModelBytes {
+			end := maxModelBytes
+			for end > 0 && !utf8.RuneStart(model[end]) {
+				end--
+			}
+			model = strings.Clone(model[:end]) // the copy releases the full string
+		}
 		d.model = model
 		d.imageInputs = imageInputs
 	}

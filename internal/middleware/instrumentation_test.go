@@ -3,6 +3,7 @@ package middleware
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -128,6 +129,24 @@ func TestObservabilityMiddleware_NoTailForOtherResponses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			evt := captureEvent(t, headers, strings.Repeat("a", 3000), 700, 1000)
 			require.Equal(t, strings.Repeat("a", 1000), string(evt.ResponseBody))
+		})
+	}
+}
+
+func TestSetRequestContent_LimitsModelLength(t *testing.T) {
+	for name, tc := range map[string]struct{ model, want string }{
+		"normal name":                    {"gpt-4o-mini", "gpt-4o-mini"},
+		"name at the limit":              {strings.Repeat("a", 256), strings.Repeat("a", 256)},
+		"longer name":                    {strings.Repeat("a", 257), strings.Repeat("a", 256)},
+		"character that ends at limit":   {strings.Repeat("a", 253) + "€€", strings.Repeat("a", 253) + "€"},
+		"character that crosses a limit": {strings.Repeat("a", 254) + "€", strings.Repeat("a", 254)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			details := &callDetails{}
+			SetRequestContent(context.WithValue(t.Context(), callDetailsKey{}, details), tc.model, 2)
+			require.Equal(t, tc.want, details.model)
+			require.True(t, utf8.ValidString(details.model))
+			require.Equal(t, 2, details.imageInputs)
 		})
 	}
 }

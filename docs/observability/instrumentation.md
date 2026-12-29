@@ -122,7 +122,7 @@ The file event log and the dispatcher metadata carry these fields under their sn
 |---|---|---|
 | `ProjectID` | `project_id` | Project of the caller |
 | `TokenID` | `token_id` | Obfuscated token: the first 8 and the last 4 characters. The raw token never appears in an event. The management API and the admin UI mask tokens in other formats. |
-| `Model` | `model` | Top-level `model` string of the request |
+| `Model` | `model` | Top-level `model` string of the request, cut to at most 256 bytes |
 | `ImageInputs` | `image_inputs` | Number of image inputs in the request |
 
 `ProjectID` and `TokenID` are empty when the request is denied before the token validation succeeds.
@@ -147,7 +147,7 @@ Other keys of the provider's usage object, such as `prompt_tokens_details`, stay
 
 ### Usage of Streamed Chat Completions
 
-OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays, and the event then has an estimate. `RequestBody` in the event shows the body that the client sent.
+OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. The file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
 
 The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A compressed stream that is longer than the capture limit has no such tail and loses its usage.
 

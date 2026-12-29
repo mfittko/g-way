@@ -182,7 +182,7 @@ The async event bus handles observability events for all API calls.
 | `OBSERVABILITY_ENABLED` | bool | - | **Deprecated**: Event bus is always enabled |
 | `OBSERVABILITY_BUFFER_SIZE` | int | `1000` | Event buffer size (for in-memory backend) |
 | `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` | int64 | `65536` | Max bytes of request body captured into observability events (does not affect proxying) |
-| `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Max bytes of response body captured into observability events (does not affect proxying) |
+| `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Max bytes of response body captured into observability events (does not affect proxying). A longer uncompressed event stream also keeps its last 16 KB. |
 | `FILE_EVENT_LOG` | string | - | Path to persistent event log file |
 | `LLM_PROXY_EVENT_BUS` | string | `redis-streams` | Event bus backend: `redis-streams` or `in-memory` |
 | `REDIS_ADDR` | string | `localhost:6379` | Redis address for event bus |
@@ -325,7 +325,7 @@ See [API Configuration Guide](../guides/api-configuration.md) for detailed provi
 | `WORKER_POOL_SIZE` | int | `10` | Worker goroutines for background tasks |
 | `LLM_PROXY_API_KEY_CACHE_TTL` | duration | `30s` | TTL for per-project upstream API key cache (reduces DB reads on hot path) |
 | `LLM_PROXY_API_KEY_CACHE_MAX` | int | `10000` | Max entries for per-project upstream API key cache |
-| `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Cap bytes captured from response bodies for observability events (also bounds OpenAI metadata extraction) |
+| `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Cap bytes captured from response bodies for observability events (also bounds OpenAI metadata extraction). A longer uncompressed event stream also keeps its last 16 KB. |
 
 ## Metrics and Monitoring
 
