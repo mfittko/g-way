@@ -8,9 +8,13 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ## December 29, 2026
 
+## December 29, 2026
+
 ### Changed
 
 - **`migrate encrypt` refuses unsafe runs** ([#54](https://github.com/mfittko/g-way/pull/54)): The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
+- **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
+
 
 ### Fixed
 

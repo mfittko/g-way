@@ -1137,9 +1137,6 @@ func (p *TransparentProxy) Handler() http.Handler {
 	if p.obsMiddleware != nil {
 		handler = p.obsMiddleware.Middleware()(handler)
 	}
-	handler = CircuitBreakerMiddleware(5, 30*time.Second, func(status int) bool {
-		return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
-	})(handler)
 
 	return handler
 }
