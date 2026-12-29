@@ -10,6 +10,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Project responses mask the provider key** ([#32](https://github.com/mfittko/g-way/issues/32)): The responses of `POST /manage/projects` and `PATCH /manage/projects/{id}`, and the `--json` output of `llm-proxy manage project create` and `update`, no longer contain the full key. `api_key` stays in the response and is masked, for example `sk-abcde...wxyz`. A client that needs the full key must keep the value that it sent.
 - **`migrate encrypt` refuses unsafe runs** ([#54](https://github.com/mfittko/g-way/pull/54)): The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
 - **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
 
