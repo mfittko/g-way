@@ -778,6 +778,8 @@ func TestConfig_Enrollment(t *testing.T) {
 		{"request limit zero", "ENROLLMENT_TOKEN_MAX_REQUESTS", "0"},
 		{"request limit negative", "ENROLLMENT_TOKEN_MAX_REQUESTS", "-1"},
 		{"request limit unparseable", "ENROLLMENT_TOKEN_MAX_REQUESTS", "abc"},
+		{"request limit empty", "ENROLLMENT_TOKEN_MAX_REQUESTS", ""},
+		{"request limit above range", "ENROLLMENT_TOKEN_MAX_REQUESTS", "2147483648"},
 	}
 	for _, tt := range invalid {
 		t.Run(tt.name+" stops startup", func(t *testing.T) {
@@ -804,26 +806,29 @@ func TestConfig_Enrollment(t *testing.T) {
 	valid := []struct {
 		name         string
 		duration     string
+		maxRequests  string
 		maxPerHour   string
 		wantDuration int
+		wantRequests int
 		wantPerHour  int
 	}{
-		{"defaults", unset, unset, 43200, 100},
-		{"unparseable values fall back to defaults", "abc", "abc", 43200, 100},
-		{"lower bounds", "1", "1", 1, 1},
-		{"upper duration bound", "525600", "250", 525600, 250},
+		{"defaults", unset, "500", unset, 43200, 500, 100},
+		{"unparseable values fall back to defaults", "abc", "500", "abc", 43200, 500, 100},
+		{"lower bounds", "1", "1", "1", 1, 1, 1},
+		{"upper duration and request limit bounds", "525600", "2147483647", "250", 525600, 2147483647, 250},
 	}
 	for _, tt := range valid {
 		t.Run(tt.name, func(t *testing.T) {
 			setEnv(t, map[string]string{
 				"ENROLLMENT_TOKEN_DURATION_MINUTES": tt.duration,
+				"ENROLLMENT_TOKEN_MAX_REQUESTS":     tt.maxRequests,
 				"ENROLLMENT_MAX_PER_HOUR":           tt.maxPerHour,
 			})
 			cfg, err := New()
 			if err != nil {
 				t.Fatalf("Expected no error, got %v", err)
 			}
-			if cfg.EnrollmentKey != enrollmentKey || cfg.EnrollmentProjectID != "project-1" || cfg.EnrollmentTokenMaxRequests != 500 {
+			if cfg.EnrollmentKey != enrollmentKey || cfg.EnrollmentProjectID != "project-1" || cfg.EnrollmentTokenMaxRequests != tt.wantRequests {
 				t.Error("Enrollment key, project ID or request limit was not loaded")
 			}
 			if cfg.EnrollmentTokenDurationMinutes != tt.wantDuration {

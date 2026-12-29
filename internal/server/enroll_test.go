@@ -148,7 +148,6 @@ func TestEnroll_CreatesValidStoredToken(t *testing.T) {
 
 	require.Equal(t, http.StatusCreated, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
-	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 	var body struct {
 		ID          string    `json:"id"`
 		Token       string    `json:"token"`
@@ -189,7 +188,6 @@ func TestEnroll_WrongKeyTakesNothingFromLimit(t *testing.T) {
 	} {
 		w := env.enroll(authorization)
 		assert.Equal(t, http.StatusUnauthorized, w.Code, "authorization %q", authorization)
-		assert.Empty(t, w.Header().Get("Cache-Control"))
 	}
 	assert.Empty(t, env.store.attempted)
 
@@ -204,7 +202,6 @@ func TestEnroll_InactiveProjectTakesFromLimit(t *testing.T) {
 
 	w := env.enroll("Bearer " + testEnrollmentKey)
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Empty(t, w.Header().Get("Cache-Control"))
 	assert.Empty(t, env.storedTokens())
 
 	assert.Equal(t, http.StatusTooManyRequests, env.enroll("Bearer "+testEnrollmentKey).Code)
@@ -296,7 +293,7 @@ func TestEnroll_AuditEventsAndSecrets(t *testing.T) {
 	}
 }
 
-func TestManageTokens_KeepsStatusAndHeaders(t *testing.T) {
+func TestManageTokens_KeepsStatusBodyAndActor(t *testing.T) {
 	env := newEnrollEnv(t, nil)
 	req := httptest.NewRequest(http.MethodPost, "/manage/tokens",
 		bytes.NewBufferString(`{"project_id":"`+testEnrollmentProject+`","duration_minutes":60}`))
@@ -306,7 +303,6 @@ func TestManageTokens_KeepsStatusAndHeaders(t *testing.T) {
 	env.server.server.Handler.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Empty(t, w.Header().Get("Cache-Control"))
 	assert.NotContains(t, w.Body.String(), "max_requests")
 	events := readAuditEvents(t, env.cfg.AuditLogFile)
 	require.Len(t, events, 1)

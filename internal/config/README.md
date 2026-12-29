@@ -96,6 +96,16 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `ManagementToken` | `string` | Token for Management API access | **Required** |
 
+### Client Enrollment
+
+| Field | Type | Description | Default |
+|-------|------|-------------|---------|
+| `EnrollmentKey` | `string` | Key that client apps send to `POST /enroll` (empty disables enrollment) | `` |
+| `EnrollmentProjectID` | `string` | Project of the enrolled tokens | **Required** when `EnrollmentKey` is set |
+| `EnrollmentTokenDurationMinutes` | `int` | Token lifetime in minutes | `43200` (30 days) |
+| `EnrollmentTokenMaxRequests` | `int` | Request limit of each token | **Required** when `EnrollmentKey` is set |
+| `EnrollmentMaxPerHour` | `int` | Enrollment burst and hourly average per process | `100` |
+
 ### API Provider Configuration
 
 | Field | Type | Description | Default |
@@ -240,6 +250,16 @@ Complete mapping of environment variables to configuration fields:
 | `MAX_CONCURRENT_REQUESTS` | int | `MaxConcurrentReqs` | `100` |
 | `API_ENV` | string | `APIEnv` | `development` |
 | `MANAGEMENT_TOKEN` | string | `ManagementToken` | **Required** |
+
+### Client Enrollment
+
+| Variable | Type | Field | Default |
+|----------|------|-------|---------|
+| `ENROLLMENT_KEY` | string | `EnrollmentKey` | `` |
+| `ENROLLMENT_PROJECT_ID` | string | `EnrollmentProjectID` | **Required** when `ENROLLMENT_KEY` is set |
+| `ENROLLMENT_TOKEN_DURATION_MINUTES` | int | `EnrollmentTokenDurationMinutes` | `43200` |
+| `ENROLLMENT_TOKEN_MAX_REQUESTS` | int | `EnrollmentTokenMaxRequests` | **Required** when `ENROLLMENT_KEY` is set |
+| `ENROLLMENT_MAX_PER_HOUR` | int | `EnrollmentMaxPerHour` | `100` |
 
 ### Database
 
@@ -391,6 +411,12 @@ The `New()` function performs validation:
 | Field | Validation |
 |-------|------------|
 | `ManagementToken` | Must be non-empty |
+| `EnrollmentProjectID` | Must be non-empty |
+| `EnrollmentTokenDurationMinutes` | Must be from 1 to 525600 |
+| `EnrollmentTokenMaxRequests` | Must be from 1 to 2147483647. A missing or invalid integer is an error. |
+| `EnrollmentMaxPerHour` | Must be at least 1 |
+
+The enrollment conditions apply only when `ENROLLMENT_KEY` is set.
 
 ### Automatic Adjustments
 

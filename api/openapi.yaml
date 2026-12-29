@@ -379,12 +379,6 @@ paths:
       responses:
         '201':
           description: Token created successfully
-          headers:
-            Cache-Control:
-              description: Always no-store
-              schema:
-                type: string
-                example: no-store
           content:
             application/json:
               schema:

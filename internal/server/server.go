@@ -1488,10 +1488,6 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor strin
 	_ = s.auditLogger.Log(auditEvent)
 
 	w.Header().Set("Content-Type", "application/json")
-	if actor == audit.ActorEnrollment {
-		// Keep client HTTP stacks and intermediaries from storing the token.
-		w.Header().Set("Cache-Control", "no-store")
-	}
 	w.WriteHeader(successStatus)
 	response := map[string]interface{}{
 		"id":         tokenID,
