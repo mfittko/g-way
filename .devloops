@@ -1,5 +1,9 @@
 version: 1
 
+autonomy:
+  # Standing merge authorization: docs/decisions/0010-standing-merge-authorization.md
+  humanMergeOnly: false
+
 refinement:
   # Local harness review only (draft_gate, then pre_approval_gate). No Copilot rounds.
   maxCopilotRounds: 0
