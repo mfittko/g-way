@@ -10,6 +10,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Project responses mask the provider key** ([#32](https://github.com/mfittko/g-way/issues/32)): The responses of `POST /manage/projects` and `PATCH /manage/projects/{id}`, and the `--json` output of `llm-proxy manage project create` and `update`, no longer contain the full key. `api_key` stays in the response and is masked, for example `sk-abcde...wxyz`. A client that needs the full key must keep the value that it sent.
 - **Admin sessions in server memory** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI cookie holds only a random session ID. Every administrator signs in once after the update, and again after each restart of the admin service. "Keep me logged in" ends with a restart. Set a new `MANAGEMENT_TOKEN` after the update, because old cookies contain the token in readable form.
 - **Session lifetime** ([#34](https://github.com/mfittko/g-way/issues/34)): Without "Keep me logged in", the session ends after 24 hours, also when the browser stays open.
 - **Logout** ([#34](https://github.com/mfittko/g-way/issues/34)): Logout works over plain HTTP and ends the session of this browser only. The address `/auth/logout` typed into the browser shows 404. The Logout button stays.

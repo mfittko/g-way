@@ -590,6 +590,10 @@ components:
           type: string
           description: Name of the project
           example: "My AI Project"
+        api_key:
+          type: string
+          description: Masked upstream API key. No response contains the full key.
+          example: "sk-abcde...wxyz"
         is_active:
           type: boolean
           description: Whether the project is active
@@ -607,6 +611,7 @@ components:
       required:
         - id
         - name
+        - api_key
         - is_active
         - created_at
         - updated_at
