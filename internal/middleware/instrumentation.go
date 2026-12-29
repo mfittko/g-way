@@ -29,6 +29,7 @@ type ObservabilityConfig struct {
 	// MaxRequestBodyBytes limits request body capture for observability events. 0 means "use default".
 	MaxRequestBodyBytes int64
 	// MaxResponseBodyBytes limits response body capture for observability events. 0 means "use default".
+	// A longer uncompressed event stream also keeps its last 16 KB.
 	MaxResponseBodyBytes int64
 }
 
