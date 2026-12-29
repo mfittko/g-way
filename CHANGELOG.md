@@ -11,6 +11,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 ### Changed
 
 - **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
+- **Early refusal of requests** ([#27](https://github.com/mfittko/g-way/issues/27)): Requests of an inactive project now get 403 `project_inactive`, as `LLM_PROXY_ENFORCE_PROJECT_ACTIVE` promises by default. A request body above `MAX_REQUEST_SIZE` (default 10485760 bytes) gets 413 `request_too_large`. A request that ends before token validation succeeds publishes no event.
 
 
 ## March 27, 2026

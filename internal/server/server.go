@@ -348,6 +348,9 @@ func (s *Server) initializeAPIRoutes() error {
 		}
 	}
 
+	proxyConfig.EnforceProjectActive = s.config.EnforceProjectActive
+	proxyConfig.MaxRequestSize = s.config.MaxRequestSize
+
 	// Apply HTTP cache env overrides (simple toggle + backend selection)
 	if v := os.Getenv("HTTP_CACHE_ENABLED"); v != "" {
 		// Parse bool; default to true on invalid for safety

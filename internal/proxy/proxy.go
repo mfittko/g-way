@@ -610,7 +610,12 @@ func (p *TransparentProxy) errorHandler(w http.ResponseWriter, r *http.Request, 
 		Error: "Proxy error",
 	}
 
+	var tooLarge *http.MaxBytesError
 	switch {
+	case errors.As(err, &tooLarge):
+		statusCode = http.StatusRequestEntityTooLarge
+		errorResponse = requestTooLargeResponse
+
 	case errors.Is(err, context.DeadlineExceeded):
 		statusCode = http.StatusGatewayTimeout
 		errorResponse.Error = "Request timeout"
@@ -1138,7 +1143,30 @@ func (p *TransparentProxy) Handler() http.Handler {
 		handler = p.obsMiddleware.Middleware()(handler)
 	}
 
-	return handler
+	// The limit is outermost because the observability middleware already reads the body.
+	return p.limitRequestBody(handler)
+}
+
+// requestTooLargeResponse is the 413 answer for a body above MaxRequestSize.
+var requestTooLargeResponse = ErrorResponse{Error: "Request body too large", Code: "request_too_large"}
+
+// limitRequestBody answers 413 when the declared length is above MaxRequestSize.
+// Reads beyond the limit of any other body fail with *http.MaxBytesError.
+func (p *TransparentProxy) limitRequestBody(next http.Handler) http.Handler {
+	limit := p.config.MaxRequestSize
+	if limit <= 0 {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > limit {
+			writeErrorResponseForRequest(w, r, http.StatusRequestEntityTooLarge, requestTooLargeResponse)
+			return
+		}
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type timingResponseWriter struct {
@@ -1324,6 +1352,11 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 				var err error
 				if r.Body != nil {
 					bodyBytes, err = io.ReadAll(r.Body)
+				}
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeErrorResponseForRequest(w, r, http.StatusRequestEntityTooLarge, requestTooLargeResponse)
+					return
 				}
 				if err != nil || len(bodyBytes) > 0 {
 					var bodyMap map[string]interface{}

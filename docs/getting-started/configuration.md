@@ -32,7 +32,7 @@ Command-line flags > Environment variables > Configuration files > Defaults
 | `MANAGEMENT_TOKEN` | string | - | **Yes** | Admin API access token. Generate with `openssl rand -base64 32` |
 | `LISTEN_ADDR` | string | `:8080` | No | Server listen address and port |
 | `REQUEST_TIMEOUT` | duration | `30s` | No | Timeout for upstream API requests |
-| `MAX_REQUEST_SIZE` | string | `10MB` | No | Maximum size of incoming requests |
+| `MAX_REQUEST_SIZE` | int | `10485760` | No | Maximum body size of a proxied request in bytes, without a unit. `0` means no limit. Images and files inside a request count with their base64 size. A larger request gets 413. |
 | `ENABLE_STREAMING` | bool | `true` | No | Enable support for streaming responses |
 
 ### Database Configuration

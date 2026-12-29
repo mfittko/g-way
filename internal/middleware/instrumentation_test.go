@@ -48,6 +48,7 @@ func captureEvent(t *testing.T, headers map[string]string, body string, writeSiz
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus, MaxResponseBodyBytes: limit}, nil)
 	rr := httptest.NewRecorder()
 	mw.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		for k, v := range headers {
 			w.Header().Set(k, v)
 		}
@@ -156,6 +157,7 @@ func TestObservabilityMiddleware_NonStreaming(t *testing.T) {
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -180,11 +182,27 @@ func TestObservabilityMiddleware_NonStreaming(t *testing.T) {
 	}
 }
 
+func TestObservabilityMiddleware_NoEventWithoutCallerIdentity(t *testing.T) {
+	bus := eventbus.NewInMemoryEventBus(1)
+	defer bus.Stop()
+	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
+	rr := httptest.NewRecorder()
+	mw.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})).ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/test", strings.NewReader("prompt")))
+
+	require.Equal(t, http.StatusUnauthorized, rr.Code)
+	// The middleware publishes before it returns, so the counters need no waiting.
+	published, dropped := bus.Stats()
+	require.Zero(t, published+dropped)
+}
+
 func TestObservabilityMiddleware_Streaming(t *testing.T) {
 	bus := eventbus.NewInMemoryEventBus(10)
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		w.Header().Set("Content-Type", "text/event-stream")
 		f, ok := w.(http.Flusher)
 		require.True(t, ok)
@@ -218,6 +236,7 @@ func TestObservabilityMiddleware_Disabled(t *testing.T) {
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: false, EventBus: bus}, nil)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -241,6 +260,7 @@ func TestObservabilityMiddleware_NilEventBus(t *testing.T) {
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: nil}, nil)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -419,6 +439,7 @@ func TestObservabilityMiddleware_RequestBodyHandling(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				SetCallerIdentity(r.Context(), "p1", "token")
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte("ok"))
 			})
@@ -474,6 +495,7 @@ func TestObservabilityMiddleware_RequestIDResolution(t *testing.T) {
 				if tt.responseReqID != "" {
 					w.Header().Set("X-Request-ID", tt.responseReqID)
 				}
+				SetCallerIdentity(r.Context(), "p1", "token")
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte("ok"))
 			})
@@ -508,6 +530,7 @@ func TestObservabilityMiddleware_RequestBodyReadError(t *testing.T) {
 	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		SetCallerIdentity(r.Context(), "p1", "token")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -568,6 +591,7 @@ func TestObservabilityMiddleware_CacheHitSkipsPublish(t *testing.T) {
 				if tt.cacheHeader != "" {
 					w.Header().Set("X-PROXY-CACHE", tt.cacheHeader)
 				}
+				SetCallerIdentity(r.Context(), "p1", "token")
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte("ok"))
 			})

@@ -86,7 +86,7 @@ These settings primarily affect hot-path performance characteristics rather than
 - The middleware wraps all proxy requests and responses.
 - Captures request ID, method, path, status, duration, response headers, and the request and response bodies up to their capture limits.
 - Captures the caller, the requested model and the number of image inputs (see [Identity, Model and Image Inputs](#identity-model-and-image-inputs)).
-- Emits an event to the async event bus (in-memory or Redis).
+- Emits an event to the async event bus (in-memory or Redis). A request that ends before token validation succeeds publishes no event, for example an `OPTIONS` request or one with an invalid token, a denied model or a declared length above `MAX_REQUEST_SIZE`.
 - Event delivery is fully async, non-blocking, batched, and resilient to failures.
 
 ## Event Bus Backends
@@ -125,7 +125,7 @@ The file event log and the dispatcher metadata carry these fields under their sn
 | `Model` | `model` | Top-level `model` string of the request, cut to at most 256 bytes |
 | `ImageInputs` | `image_inputs` | Number of image inputs in the request |
 
-`ProjectID` and `TokenID` are empty when the request is denied before the token validation succeeds.
+`ProjectID` and `TokenID` are set in every event, because a request that ends before token validation succeeds publishes no event.
 
 The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path or a denied request, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
 
