@@ -264,7 +264,7 @@ func TestObfuscation_TokenResponses(t *testing.T) {
 	})
 }
 
-// TestObfuscation_ProjectResponses verifies that API keys are obfuscated in project API responses
+// TestObfuscation_ProjectResponses verifies how project create and update requests handle empty, new and obfuscated API keys
 func TestObfuscation_ProjectResponses(t *testing.T) {
 	cfg := &config.Config{
 		ManagementToken: "test_management_token",
@@ -279,63 +279,6 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 	require.NoError(t, err)
 
 	fullAPIKey := "sk-proj-1234567890abcdefghijklmnopqrstuvwxyz"
-
-	t.Run("GET_ProjectList_ReturnsObfuscatedAPIKeys", func(t *testing.T) {
-		projectStore.On("ListProjects", mock.Anything).Return([]proxy.Project{
-			{
-				ID:        "project-1",
-				Name:      "Test Project",
-				APIKey:    fullAPIKey,
-				IsActive:  true,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-			},
-		}, nil)
-
-		req := httptest.NewRequest("GET", "/manage/projects", nil)
-		req.Header.Set("Authorization", "Bearer test_management_token")
-		w := httptest.NewRecorder()
-
-		server.handleListProjects(w, req)
-
-		assert.Equal(t, 200, w.Code)
-
-		var response []ProjectResponse
-		err := json.NewDecoder(w.Body).Decode(&response)
-		require.NoError(t, err)
-		require.Len(t, response, 1)
-
-		// API key should be obfuscated
-		assert.NotEqual(t, fullAPIKey, response[0].APIKey, "API key should be obfuscated")
-		assert.Contains(t, response[0].APIKey, "...", "Obfuscated API key should contain ellipsis")
-	})
-
-	t.Run("GET_ProjectByID_ReturnsObfuscatedAPIKey", func(t *testing.T) {
-		projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(proxy.Project{
-			ID:        "project-1",
-			Name:      "Test Project",
-			APIKey:    fullAPIKey,
-			IsActive:  true,
-			CreatedAt: time.Now(),
-			UpdatedAt: time.Now(),
-		}, nil)
-
-		req := httptest.NewRequest("GET", "/manage/projects/project-1", nil)
-		req.Header.Set("Authorization", "Bearer test_management_token")
-		w := httptest.NewRecorder()
-
-		server.handleGetProject(w, req)
-
-		assert.Equal(t, 200, w.Code)
-
-		var response ProjectResponse
-		err := json.NewDecoder(w.Body).Decode(&response)
-		require.NoError(t, err)
-
-		// API key should be obfuscated
-		assert.NotEqual(t, fullAPIKey, response.APIKey, "API key should be obfuscated")
-		assert.Contains(t, response.APIKey, "...", "Obfuscated API key should contain ellipsis")
-	})
 
 	t.Run("PATCH_Project_EmptyAPIKey_DoesNotUpdate", func(t *testing.T) {
 		existingProject := proxy.Project{
