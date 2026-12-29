@@ -121,7 +121,19 @@ run_tests() {
         2>&1 | tee /tmp/postgres-integration-test.log
     
     local test_exit_code=${PIPESTATUS[0]}
-    
+
+    # Run the command test on its own, because the other tests of ./cmd/proxy expect SQLite
+    go test -v -race -tags=postgres,integration \
+        -timeout=5m \
+        -run '^TestMigrateEncryptPostgres' \
+        ./cmd/proxy \
+        2>&1 | tee -a /tmp/postgres-integration-test.log
+
+    local encrypt_exit_code=${PIPESTATUS[0]}
+    if [ $test_exit_code -eq 0 ]; then
+        test_exit_code=$encrypt_exit_code
+    fi
+
     if [ $test_exit_code -eq 0 ]; then
         log_info "All PostgreSQL integration tests passed!"
     else

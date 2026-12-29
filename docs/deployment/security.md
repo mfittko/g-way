@@ -379,9 +379,9 @@ grep '"project_id":"proj-123"' /data/audit.log
 The LLM Proxy supports encryption of sensitive data at rest. When enabled:
 
 - **API Keys**: Encrypted using AES-256-GCM with random nonces
-- **Tokens**: Hashed using SHA-256 for lookup, with backward compatibility
+- **Tokens**: Hashed using SHA-256 for lookup
 
-**Enabling Encryption:**
+**Enabling Encryption for a New Database:**
 
 ```bash
 # Generate a 32-byte encryption key
@@ -393,19 +393,13 @@ llm-proxy server
 
 **Migrating Existing Data:**
 
-```bash
-# Check current encryption status
-llm-proxy migrate encrypt-status
-
-# Encrypt existing plaintext data (idempotent - skips already encrypted data)
-llm-proxy migrate encrypt --db ./data/llm-proxy.db
-```
+If the database already holds data, follow the order in [Encrypting Existing Data](../security/encryption.md#encrypting-existing-data) before you start the server with the key.
 
 **Important:**
 - Store the `ENCRYPTION_KEY` securely - loss of this key means data cannot be decrypted
 - Back up the key separately from the database
 - Use a secrets manager in production (AWS Secrets Manager, HashiCorp Vault, etc.)
-- The encryption is backward compatible - unencrypted data is read transparently
+- A server with the key still reads plaintext API keys, but it rejects plaintext tokens until `migrate encrypt` hashes them
 
 #### API Key Storage
 

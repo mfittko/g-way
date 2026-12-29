@@ -6,6 +6,18 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ---
 
+## December 29, 2026
+
+### Changed
+
+- **`migrate encrypt` refuses unsafe runs**: The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
+
+### Fixed
+
+- **`migrate encrypt` uses the database of the server**: `migrate encrypt` and `migrate encrypt-status` now open the database that `DB_DRIVER`, `DATABASE_URL` and `DATABASE_PATH` select, also from the `.env` file. Before, they always opened SQLite and reported success. If you use PostgreSQL or MySQL, run `migrate encrypt` again.
+- **`migrate encrypt` removes old plaintext from SQLite files**: Former provider keys and tokens stayed readable in the database file. Run the command again to clean a file that an older version migrated, and replace the provider keys that were stored in plaintext, because backups can still contain them.
+
+
 ## March 27, 2026
 
 ### Added

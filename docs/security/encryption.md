@@ -28,7 +28,7 @@ Add to your `.env` file or environment:
 ENCRYPTION_KEY=<your-base64-encoded-key>
 ```
 
-⚠️ **Important**: Store this key securely! Without it, you cannot decrypt API keys or verify tokens.
+⚠️ **Important**: Store this key securely! Without it, you cannot decrypt API keys, and the server rejects hashed tokens. If the key is lost, see [Recovery](#recovery-when-provider-keys-do-not-decrypt).
 
 ### Fail-Fast Enforcement
 
@@ -44,18 +44,75 @@ When `REQUIRE_ENCRYPTION_KEY=true` and `ENCRYPTION_KEY` is missing, the server e
 
 ### Encrypting Existing Data
 
-If you have plaintext data in the database:
+If the database holds plaintext data, follow this order:
+
+1. Save the key. Generate it with `openssl rand -base64 32`, store a copy in a safe place, and set it as `ENCRYPTION_KEY` in the environment or in the `.env` file. If you already use a key, use the same key.
+2. Stop the server.
+3. [Make a backup](#backup-before-the-migration).
+4. Run `llm-proxy migrate encrypt`.
+5. Start the server with this key only after the command reports success.
+6. Replace the provider keys that were stored in plaintext. Older backups and logs can still contain them.
+7. Delete the backup when the migration works and the provider keys are replaced.
+
+The command opens the database that `DB_DRIVER`, `DATABASE_URL` and `DATABASE_PATH` select, also when these variables are only in the `.env` file. It prints the driver, and for SQLite the path. `--db` selects another SQLite file. The command never creates a SQLite file.
+
+If the command fails or stops, correct the cause and run it again with the same key. A new run skips converted data and completes the migration. A crash can leave encrypted provider keys next to plaintext tokens. A server with the key rejects these tokens until `migrate encrypt` runs again. For this reason, start the server only after the command reports success.
+
+On SQLite, the command also removes the former plaintext values from the database file and the `-wal` file. This step temporarily needs free disk space of up to twice the size of the database file. It also cleans a file that an older version migrated. On PostgreSQL and MySQL, old row versions, logs and backups can still contain the former values. Replacing the provider keys covers them.
+
+### Backup Before the Migration
+
+Stop the server first. Then use the command for your database:
 
 ```bash
-# Set the encryption key first
-export ENCRYPTION_KEY=$(openssl rand -base64 32)
+# SQLite
+sqlite3 llm-proxy.db ".backup backup.db"
 
-# Run the migration (idempotent - safe to run multiple times)
-llm-proxy migrate encrypt
+# PostgreSQL
+pg_dump -h <host> -U <user> -d <database> -f backup.sql
+
+# MySQL
+mysqldump -h <host> -u <user> -p --result-file=backup.sql <database>
 ```
+
+The Docker image has no `sqlite3` program. Without it, copy the `.db`, `-wal` and `-shm` files together. A copy of the `.db` file alone can be empty.
+
+The backup contains the secrets in plaintext. Store it safely, and delete it when the migration works and the provider keys are replaced.
 
 ### Checking Encryption Status
 
 ```bash
 llm-proxy migrate encrypt-status
 ```
+
+## Recovery When Provider Keys Do Not Decrypt
+
+`migrate encrypt` changes no row if one or more encrypted provider keys do not decrypt with `ENCRYPTION_KEY`. The error gives the failing count, the total and the project IDs.
+
+### All Provider Keys Fail
+
+The configured key is probably wrong. Restore the correct `ENCRYPTION_KEY` and change no data.
+
+If the correct key is lost and has no copy, make a backup and set a new `ENCRYPTION_KEY`. Then treat all projects in the error as in the next section. Existing tokens continue to work, because their hashes do not depend on the key.
+
+### Some Provider Keys Fail
+
+The database holds rows of more than one key.
+
+1. Use the key that fits most rows.
+2. Stop the server and [make a backup](#backup-before-the-migration).
+3. Set `api_key` to an empty string, only for the project IDs in the error:
+
+   ```sql
+   UPDATE projects SET api_key = '' WHERE id = '<project-id>';
+   ```
+
+4. Run `llm-proxy migrate encrypt` again. Start the server after the command reports success.
+5. Set a new provider key for each of these projects:
+
+   ```bash
+   curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
+     -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"api_key": "<new-provider-key>"}'
+   ```
