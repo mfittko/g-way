@@ -280,6 +280,22 @@ export ENCRYPTION_KEY=$(openssl rand -base64 32)
 | `DEFAULT_TOKEN_REQUEST_LIMIT` | int | `5000` | Default max requests per token |
 | `TOKEN_CLEANUP_INTERVAL` | duration | `1h` | Interval for cleaning up expired tokens |
 
+### Client Enrollment
+
+These settings control `POST /enroll`, which gives each install of a client app its own token.
+
+| Variable | Type | Default | Description |
+|----------|------|---------|-------------|
+| `ENROLLMENT_KEY` | string | - | Key that client apps send as a bearer token. When it is empty, the endpoint does not exist. Use a value different from `MANAGEMENT_TOKEN`. |
+| `ENROLLMENT_PROJECT_ID` | string | - | Project of the enrolled tokens. Required when `ENROLLMENT_KEY` is set. |
+| `ENROLLMENT_TOKEN_DURATION_MINUTES` | int | `43200` | Token lifetime in minutes, from 1 to 525600 |
+| `ENROLLMENT_TOKEN_MAX_REQUESTS` | int | - | Request limit of each token, at least 1. Required when `ENROLLMENT_KEY` is set. |
+| `ENROLLMENT_MAX_PER_HOUR` | int | `100` | Enrollment limit, at least 1: a burst of this size and the same number per hour on average. Each proxy process counts on its own, and a restart resets the count. |
+
+When `ENROLLMENT_KEY` is set and a value is missing or out of range, the proxy does not start and the error names the setting. Correct the setting or unset `ENROLLMENT_KEY`. If `ENROLLMENT_TOKEN_DURATION_MINUTES` or `ENROLLMENT_MAX_PER_HOUR` is not an integer, the proxy uses the default of that setting without an error.
+
+See [Client App Enrollment](../guides/token-management.md#client-app-enrollment) for the endpoint and the threat model.
+
 ### API Key Security
 
 | Variable | Type | Default | Description |
@@ -451,6 +467,7 @@ The proxy validates configuration at startup and will fail if:
 - `MANAGEMENT_TOKEN` is not set
 - `DATABASE_URL` is invalid (when using PostgreSQL)
 - `ENCRYPTION_KEY` is not 32 bytes (when provided)
+- An enrollment setting is missing or out of range (when `ENROLLMENT_KEY` is set)
 
 A malformed API provider configuration does not stop the proxy. It logs a warning and uses the built-in OpenAI configuration.
 

@@ -29,6 +29,13 @@ type Config struct {
 	// Authentication
 	ManagementToken string // Token for admin operations, used to access the management API
 
+	// Client enrollment (POST /enroll)
+	EnrollmentKey                  string // Key that client apps send to enroll (empty disables enrollment)
+	EnrollmentProjectID            string // Project that enrolled tokens belong to
+	EnrollmentTokenDurationMinutes int    // Lifetime of an enrolled token in minutes
+	EnrollmentTokenMaxRequests     int    // Request limit of an enrolled token (required, no default)
+	EnrollmentMaxPerHour           int    // Enrollment burst and hourly average per process
+
 	// API Provider configuration
 	APIConfigPath      string // Path to the API providers configuration file
 	DefaultAPIProvider string // Default API provider to use
@@ -148,6 +155,13 @@ func New() (*Config, error) {
 		// Authentication
 		ManagementToken: getEnvString("MANAGEMENT_TOKEN", ""),
 
+		// Client enrollment
+		EnrollmentKey:                  getEnvString("ENROLLMENT_KEY", ""),
+		EnrollmentProjectID:            getEnvString("ENROLLMENT_PROJECT_ID", ""),
+		EnrollmentTokenDurationMinutes: getEnvInt("ENROLLMENT_TOKEN_DURATION_MINUTES", 43200), // 30 days
+		EnrollmentTokenMaxRequests:     getEnvInt("ENROLLMENT_TOKEN_MAX_REQUESTS", 0),         // 0 fails validation
+		EnrollmentMaxPerHour:           getEnvInt("ENROLLMENT_MAX_PER_HOUR", 100),
+
 		// API Provider settings
 		APIConfigPath:      getEnvString("API_CONFIG_PATH", "./config/api_providers.yaml"),
 		DefaultAPIProvider: getEnvString("DEFAULT_API_PROVIDER", "openai"),
@@ -240,8 +254,28 @@ func New() (*Config, error) {
 	if config.ManagementToken == "" {
 		return nil, fmt.Errorf("MANAGEMENT_TOKEN environment variable is required")
 	}
+	if err := config.validateEnrollment(); err != nil {
+		return nil, err
+	}
 
 	return config, nil
+}
+
+// validateEnrollment checks the enrollment settings when ENROLLMENT_KEY is set.
+func (c *Config) validateEnrollment() error {
+	switch {
+	case c.EnrollmentKey == "":
+		return nil
+	case c.EnrollmentProjectID == "":
+		return fmt.Errorf("ENROLLMENT_PROJECT_ID is required when ENROLLMENT_KEY is set")
+	case c.EnrollmentTokenDurationMinutes < 1 || c.EnrollmentTokenDurationMinutes > 525600: // 365 days, the maximum of /manage/tokens
+		return fmt.Errorf("ENROLLMENT_TOKEN_DURATION_MINUTES must be between 1 and 525600")
+	case c.EnrollmentTokenMaxRequests < 1:
+		return fmt.Errorf("ENROLLMENT_TOKEN_MAX_REQUESTS must be set to an integer of at least 1 when ENROLLMENT_KEY is set")
+	case c.EnrollmentMaxPerHour < 1:
+		return fmt.Errorf("ENROLLMENT_MAX_PER_HOUR must be at least 1")
+	}
+	return nil
 }
 
 // getEnvString retrieves a string value from an environment variable,
