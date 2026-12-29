@@ -12,7 +12,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 - **`migrate encrypt` refuses unsafe runs** ([#54](https://github.com/mfittko/g-way/pull/54)): The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
 - **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
-- **Early refusal of requests** ([#27](https://github.com/mfittko/g-way/issues/27)): Requests of an inactive project now get 403 `project_inactive`, as `LLM_PROXY_ENFORCE_PROJECT_ACTIVE` promises by default. A request body above `MAX_REQUEST_SIZE` (default 10485760 bytes) gets 413 `request_too_large`. A request that ends before token validation succeeds publishes no event.
+- **Early refusal of requests** ([#27](https://github.com/mfittko/g-way/issues/27)): Requests of an inactive project now get 403 `project_inactive`, as `LLM_PROXY_ENFORCE_PROJECT_ACTIVE` promises by default. A failed lookup of the project status now gets 503 `service_unavailable`, because the project check is on by default. A request body above `MAX_REQUEST_SIZE` (default 10485760 bytes) gets 413 `request_too_large`. A request that ends before token validation succeeds publishes no event.
 
 ### Fixed
 

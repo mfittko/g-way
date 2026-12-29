@@ -545,6 +545,15 @@ paths:
                 code: "project_inactive"
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: Request body is larger than the configured limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Request body too large"
+                code: "request_too_large"
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
