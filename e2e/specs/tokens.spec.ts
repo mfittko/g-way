@@ -124,6 +124,26 @@ test.describe('Tokens Management', () => {
     await expect(tokenRow).toContainText('∞');
   });
 
+  test('should highlight all code blocks of a new token without integrity errors', async ({ page }) => {
+    const integrityErrors: string[] = [];
+    page.on('console', message => {
+      if (message.type() === 'error' && message.text().includes('integrity')) {
+        integrityErrors.push(message.text());
+      }
+    });
+
+    await page.goto('/tokens/new');
+    await page.selectOption('#project_id', projectId);
+    await page.getByRole('button', { name: 'Generate Token' }).click();
+    await expect(page.locator('h1')).toContainText('Token Created Successfully');
+
+    for (const tab of ['curl', 'python', 'node', 'ruby']) {
+      // Hidden tabs count too, so check for presence and not for visibility
+      await expect(page.locator(`#${tab} code .token`)).not.toHaveCount(0);
+    }
+    expect(integrityErrors).toEqual([]);
+  });
+
   test('should show token details', async ({ page }) => {
     await page.goto(`/tokens/${tokenId}`);
     
