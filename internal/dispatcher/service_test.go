@@ -2,7 +2,10 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // mockPlugin is a mock implementation of BackendPlugin for testing
@@ -163,6 +167,125 @@ func TestServiceProcessEvents(t *testing.T) {
 	// Stop service
 	cancel()
 	time.Sleep(50 * time.Millisecond)
+}
+
+// closedBus delivers its events and then a closed channel, so processEvents runs synchronously.
+type closedBus struct{ events []eventbus.Event }
+
+func (b closedBus) Publish(context.Context, eventbus.Event) {}
+
+func (b closedBus) Subscribe() <-chan eventbus.Event {
+	ch := make(chan eventbus.Event, len(b.events))
+	for _, evt := range b.events {
+		ch <- evt
+	}
+	close(ch)
+	return ch
+}
+
+func (b closedBus) Stop() {}
+
+type transformerFunc func(eventbus.Event) (*EventPayload, error)
+
+func (f transformerFunc) Transform(evt eventbus.Event) (*EventPayload, error) { return f(evt) }
+
+func TestServiceProcessEvents_IsolatesBadEvent(t *testing.T) {
+	const marker = "body-marker"
+	defaultTransformer := NewDefaultEventTransformer(false)
+	post := func(requestID, body string) eventbus.Event {
+		return eventbus.Event{RequestID: requestID, ProjectID: "project-" + requestID, Method: "POST", Path: "/v1/anything", RequestBody: []byte(body)}
+	}
+	options := post("options", marker)
+	options.Method = "OPTIONS"
+
+	tests := []struct {
+		name        string
+		event       eventbus.Event
+		transformer EventTransformer
+		wantDropped int64
+	}{
+		{
+			name:  "panic in transformer",
+			event: post("bad", marker),
+			transformer: transformerFunc(func(evt eventbus.Event) (*EventPayload, error) {
+				if evt.RequestID == "bad" {
+					panic("cannot handle " + string(evt.RequestBody))
+				}
+				return defaultTransformer.Transform(evt)
+			}),
+			wantDropped: 1,
+		},
+		{
+			name:        "nested arrays exceed the encoding limit",
+			event:       post("bad", strings.Repeat("[", 9999)+`"`+marker+`"`+strings.Repeat("]", 9999)),
+			transformer: defaultTransformer,
+			wantDropped: 1,
+		},
+		{
+			name:        "nested objects exceed the encoding limit",
+			event:       post("bad", strings.Repeat(`{"`+marker+`":`, 9999)+"1"+strings.Repeat("}", 9999)),
+			transformer: defaultTransformer,
+			wantDropped: 1,
+		},
+		{
+			name:        "filtered event is not dropped",
+			event:       options,
+			transformer: defaultTransformer,
+			wantDropped: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			attempts := 0
+			var delivered []string
+			plugin := &mockPlugin{OnSend: func(events []EventPayload) error {
+				attempts++
+				if _, err := json.Marshal(events); err != nil {
+					return err
+				}
+				for _, evt := range events {
+					delivered = append(delivered, fmt.Sprint(evt.Metadata["request_id"]))
+				}
+				return nil
+			}}
+			core, logs := observer.New(zap.ErrorLevel)
+			bus := closedBus{events: []eventbus.Event{post("before", `{}`), tt.event, post("after", `{}`)}}
+			svc, err := NewServiceWithBus(Config{
+				Plugin:           plugin,
+				EventTransformer: tt.transformer,
+				RetryAttempts:    1,
+				RetryBackoff:     time.Millisecond,
+			}, zap.New(core), bus)
+			if err != nil {
+				t.Fatalf("NewServiceWithBus failed: %v", err)
+			}
+
+			svc.wg.Add(1)
+			svc.processEvents(context.Background())
+
+			if attempts != 1 || !slices.Equal(delivered, []string{"before", "after"}) {
+				t.Errorf("expected before and after at the first attempt, got %v after %d attempts", delivered, attempts)
+			}
+			processed, dropped, sent := svc.Stats()
+			if processed != 2 || dropped != tt.wantDropped || sent != 2 {
+				t.Errorf("unexpected stats: processed=%d dropped=%d sent=%d", processed, dropped, sent)
+			}
+			entries := logs.All()
+			if int64(len(entries)) != tt.wantDropped {
+				t.Fatalf("expected %d error entries, got %d", tt.wantDropped, len(entries))
+			}
+			for _, entry := range entries {
+				fields := entry.ContextMap()
+				if fields["request_id"] != "bad" || fields["project_id"] != "project-bad" {
+					t.Errorf("expected request and project ID in the log entry, got %v", fields)
+				}
+				if text := fmt.Sprint(entry.Message, fields); strings.Contains(text, marker) {
+					t.Errorf("log entry contains body text: %.500s", text)
+				}
+			}
+		})
+	}
 }
 
 func TestServiceRun(t *testing.T) {

@@ -150,7 +150,7 @@ func safeRawMessageOrBase64(data []byte, headers map[string][]string) (json.RawM
 			}
 		}
 		// Fallback: log as JSON string
-		quoted := []byte(strconv.Quote(str))
+		quoted, _ := json.Marshal(str) // a valid UTF-8 string always encodes
 		return quoted, ""
 	}
 	// For binary data, return a placeholder string instead of base64
