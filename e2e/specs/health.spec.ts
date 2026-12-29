@@ -157,7 +157,7 @@ test.describe('Health panel', () => {
     const late = page.waitForEvent('requestfinished', request => request === first!.request());
     await fulfill(first!, UP);
     await late;
-    // One more task lets the page handle the late response.
+    // Wait 100 ms so that the page can handle the late response.
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
     await expect(panel(page)).toContainText('API: Offline');
     await expect(button(page)).toHaveAccessibleName('Health: API offline');
