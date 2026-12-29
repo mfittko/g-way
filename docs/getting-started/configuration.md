@@ -471,6 +471,7 @@ The proxy validates configuration at startup and will fail if:
 - `MANAGEMENT_TOKEN` is not set
 - `DATABASE_URL` is invalid (when using PostgreSQL)
 - `ENCRYPTION_KEY` is not 32 bytes (when provided)
+- `ENCRYPTION_KEY` is missing and the database holds encrypted or hashed values, or the key decrypts none of the encrypted provider keys (see [Fail-Fast Enforcement](../security/encryption.md#fail-fast-enforcement))
 - An enrollment setting is missing or out of range (when `ENROLLMENT_KEY` is set)
 - `ENROLLMENT_KEY` equals `MANAGEMENT_TOKEN`
 

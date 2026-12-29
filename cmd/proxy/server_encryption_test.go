@@ -167,6 +167,8 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 
 	_, encryptor := newTestKey(t)
 	wrongKey, _ := newTestKey(t)
+	execPath, err := os.Executable() // absolute, because child.Dir changes the working directory
+	require.NoError(t, err)
 	for name, tt := range map[string]struct{ key, wantText string }{
 		"wrong key":     {wrongKey, "none of the 1 encrypted provider keys"},
 		"missing key":   {"", "ENCRYPTION_KEY is not set, but the database holds"},
@@ -178,7 +180,7 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 			// The timeout stops a server that starts by mistake.
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerCommand_RefusesToStart$")
+			child := exec.CommandContext(ctx, execPath, "-test.run=^TestServerCommand_RefusesToStart$")
 			child.Dir = t.TempDir() // holds no .env file
 			child.Env = []string{
 				childMarker + "=1",
