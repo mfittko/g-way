@@ -125,6 +125,12 @@ The server accepts configuration via `config.Config`:
 | `/manage/audit/{id}` | GET | Get audit event by ID |
 | `/manage/cache/purge` | POST | Purge HTTP cache |
 
+### Client Enrollment (requires `ENROLLMENT_KEY`)
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/enroll` | POST | Create a token for one install of a client app. Send `ENROLLMENT_KEY` as the bearer token. The route exists only when `ENROLLMENT_KEY` is set. |
+
 ### Proxy Endpoint
 
 All unmatched routes are handled by the transparent proxy, forwarding requests to the configured upstream API (e.g., OpenAI).

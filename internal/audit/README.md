@@ -86,6 +86,7 @@ Audit logging functionality for security-sensitive events in the LLM proxy, with
 | `anonymous` | Unauthenticated operations |
 | `admin` | Admin UI operations |
 | `management_api` | Management API operations |
+| `enrollment` | Client app enrollment (`POST /enroll`) |
 | Token ID | API operations (auto-obfuscated) |
 
 ## Architecture

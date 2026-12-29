@@ -99,6 +99,7 @@ const (
 	ActorAnonymous  = "anonymous"
 	ActorAdmin      = "admin"
 	ActorManagement = "management_api"
+	ActorEnrollment = "enrollment"
 )
 
 // NewEvent creates a new audit event with the specified action and result.

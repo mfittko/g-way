@@ -112,6 +112,63 @@ curl -X POST http://localhost:8080/manage/tokens \
 
 > **Important**: The token value is only returned once at creation time. Store it securely.
 
+## Client App Enrollment
+
+A client app can get its own token per install through `POST /enroll`. The app needs no management token and no backend of its own. The endpoint exists only when `ENROLLMENT_KEY` is set.
+
+```bash
+# Server settings
+ENROLLMENT_KEY=<random key, different from MANAGEMENT_TOKEN>
+ENROLLMENT_PROJECT_ID=<project-id>
+ENROLLMENT_TOKEN_MAX_REQUESTS=1000
+
+# Enroll one install
+curl -X POST http://localhost:8080/enroll \
+  -H "Authorization: Bearer $ENROLLMENT_KEY"
+
+# Response: 201 Created
+{
+  "id": "token-uuid",
+  "token": "sk-...",
+  "expires_at": "2024-01-31T10:00:00Z",
+  "max_requests": 1000
+}
+```
+
+The proxy does not read a request body. Project, lifetime and request limit come from the server settings only. See the [configuration reference](../getting-started/configuration.md#client-enrollment) for all settings and defaults.
+
+| Status | Meaning | Counts against the limit | Audit event |
+|--------|---------|--------------------------|-------------|
+| 201 | Token created | Yes | Yes |
+| 401 | Enrollment key missing or wrong | No | No |
+| 403 | Enrollment project inactive | Yes | Yes |
+| 404 | Enrollment project unknown | Yes | Yes |
+| 429 | Enrollment limit used up | No | No |
+| 500 | Token not generated or not stored | Yes | Yes |
+
+Without `ENROLLMENT_KEY`, every request to `/enroll` gets 404 and no audit event. Audit events have the action `token.create` and the actor `enrollment`. The answers 401 and 429 appear only in the request log.
+
+An install enrolls again when its token expires.
+
+### Enrollment Limit
+
+`ENROLLMENT_MAX_PER_HOUR` is one global limit for all installs. It allows a burst of that size and the same number per hour on average, so at most about twice that number in one hour. Each proxy process counts on its own, so replicas multiply the limit. A restart resets the count.
+
+### Threat Model
+
+The enrollment key ships inside the client app, and anyone can extract it from there. Whoever holds the key can do the following:
+
+- Create tokens up to the enrollment limit. Each token is bounded by its expiry and by `ENROLLMENT_TOKEN_MAX_REQUESTS`, which has no default and must be set.
+- Use up the enrollment limit. New installs then get 429 until the limit refills.
+
+The key does not reveal the provider key. It gives no access to the management API. The proxy refuses to start when `ENROLLMENT_KEY` and `MANAGEMENT_TOKEN` are equal.
+
+The proxy does not verify that a request comes from a genuine app or device.
+
+To revoke one install, revoke its token by the `id` from the enrollment response, as described in [Individual Token Revocation](#individual-token-revocation). Revocation does not block the install from enrolling again with the key.
+
+To rotate the key, set a new `ENROLLMENT_KEY`, restart the proxy and release a new version of the client app. App versions with the old key can no longer enroll. Tokens that already exist stay valid until they expire or are revoked.
+
 ## Using Tokens
 
 Tokens are used to authenticate proxy requests:
