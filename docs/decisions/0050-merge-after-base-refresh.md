@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-29 ([issue 50](https://github.com/mfittko/g-way/issues/50))
+Accepted, 2026-12-29 ([issue 50](https://github.com/mfittko/g-way/issues/50), [PR 51](https://github.com/mfittko/g-way/pull/51))
 
 Amends [0010](./0010-standing-merge-authorization.md) for the draft_gate head condition
 
