@@ -107,7 +107,13 @@ jobs:
           TEST_POSTGRES_URL: postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
           DATABASE_URL: postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
           DB_DRIVER: postgres
-      
+
+      - name: Run PostgreSQL test of migrate encrypt
+        run: go test -v -race -tags=postgres,integration -timeout=5m -run '^TestMigrateEncryptPostgres' ./cmd/proxy
+        env:
+          CGO_ENABLED: 1
+          TEST_POSTGRES_URL: postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
+
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v7
         with:

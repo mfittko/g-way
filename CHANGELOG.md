@@ -17,8 +17,13 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 - **Logout** ([#34](https://github.com/mfittko/g-way/issues/34)): Logout works over plain HTTP and ends the session of this browser only. The address `/auth/logout` typed into the browser shows 404. The Logout button stays.
 - **Cross-site requests** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI refuses a POST from a foreign site with 403. A plain HTTP reverse proxy that changes the `Host` header or removes its port makes the login fail with 403. The [troubleshooting guide](docs/guides/troubleshooting.md#403-forbidden-on-login-behind-a-reverse-proxy) gives the proxy settings. Over HTTPS, current browsers send `Sec-Fetch-Site`, so the header does not matter.
 - **Request body limit** ([#34](https://github.com/mfittko/g-way/issues/34)): The admin UI refuses a form above 1 MiB.
+- **`migrate encrypt` refuses unsafe runs** ([#54](https://github.com/mfittko/g-way/pull/54)): The command changes no row if an encrypted provider key does not decrypt with `ENCRYPTION_KEY`. `migrate encrypt` and `migrate encrypt-status` fail if the SQLite file does not exist, or if `--db` is given with another driver. The [encryption guide](docs/security/encryption.md) gives the order of the migration, the backup commands and the recovery.
 - **Circuit breaker removed** ([#30](https://github.com/mfittko/g-way/issues/30)): A failed request affects only its own caller. The proxy no longer answers 503 "Upstream unavailable (circuit breaker open)". Requests during an upstream outage now count against the request limit of the token.
 
+### Fixed
+
+- **`migrate encrypt` uses the database of the server** ([#54](https://github.com/mfittko/g-way/pull/54)): `migrate encrypt` and `migrate encrypt-status` now open the database that `DB_DRIVER`, `DATABASE_URL` and `DATABASE_PATH` select, also from the `.env` file. Before, they always opened SQLite and reported success. If you use PostgreSQL or MySQL, run `migrate encrypt` again.
+- **`migrate encrypt` removes old plaintext from SQLite files** ([#54](https://github.com/mfittko/g-way/pull/54)): Former provider keys and tokens stayed readable in the database file. Run the command again to clean a file that an older version migrated, and replace the provider keys that were stored in plaintext, because backups can still contain them.
 
 ## March 27, 2026
 
