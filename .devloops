@@ -1,0 +1,19 @@
+version: 1
+
+refinement:
+  # Local harness review only (draft_gate, then pre_approval_gate). No Copilot rounds.
+  maxCopilotRounds: 0
+
+ci:
+  # test.yml, lint.yml, docker.yml and e2e.yml run on every PR head.
+  headsNeverCheckless: true
+
+tracker:
+  board:
+    number: 13 # https://github.com/users/mfittko/projects/13
+
+queue:
+  statusColumns:
+    next_up: Ready
+    in_progress: In progress
+    ready_for_review: In review
