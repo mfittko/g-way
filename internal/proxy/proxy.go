@@ -751,6 +751,118 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 	return true
 }
 
+// inspectRequestBody records the requested model and the number of image inputs for the event of an
+// observed LLM call, and requests the usage chunk of a streamed chat completion.
+// A body that is not a JSON object is forwarded unchanged.
+func inspectRequestBody(r *http.Request) {
+	if r.Body == nil || !strings.EqualFold(r.Method, http.MethodPost) || !middleware.IsObserved(r.Context()) {
+		return
+	}
+	switch r.URL.Path {
+	case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+	default:
+		return
+	}
+
+	originalBody := r.Body
+	body, err := io.ReadAll(originalBody)
+	if err != nil {
+		// Repeat the error after the bytes that were read, so that the upstream request fails
+		// and a shortened body never looks complete.
+		failed, w := io.Pipe()
+		_ = w.CloseWithError(err)
+		r.Body = &readerWithCloser{r: io.MultiReader(bytes.NewReader(body), failed), c: originalBody}
+		return
+	}
+	defer func() { r.Body = &readerWithCloser{r: bytes.NewReader(body), c: originalBody} }()
+
+	var fields map[string]json.RawMessage
+	// JSON null parses without an error and leaves the map nil.
+	if json.Unmarshal(body, &fields) != nil || fields == nil {
+		return
+	}
+	var model string
+	_ = json.Unmarshal(fields["model"], &model) // a missing or non-string model stays empty
+	middleware.SetRequestContent(r.Context(), model, countMessageImages(fields["messages"])+countMessageImages(fields["input"]))
+
+	if r.URL.Path != "/v1/chat/completions" {
+		return
+	}
+	if rewritten := withIncludeUsage(fields); rewritten != nil {
+		body = rewritten
+		r.ContentLength = int64(len(body))
+		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+		r.TransferEncoding = nil
+	}
+}
+
+// withIncludeUsage returns the encoded request with stream_options.include_usage set to true.
+// It returns nil when the request is not streamed or already has an include_usage key, null included.
+func withIncludeUsage(fields map[string]json.RawMessage) []byte {
+	var stream bool
+	if json.Unmarshal(fields["stream"], &stream) != nil || !stream {
+		return nil
+	}
+	var options map[string]json.RawMessage
+	if raw, ok := fields["stream_options"]; ok && json.Unmarshal(raw, &options) != nil {
+		return nil // not an object, so the upstream decides
+	}
+	if _, ok := options["include_usage"]; ok {
+		return nil
+	}
+	if options == nil {
+		options = map[string]json.RawMessage{}
+	}
+	options["include_usage"] = json.RawMessage("true")
+	encodedOptions, err := encodeRawFields(options)
+	if err != nil {
+		return nil
+	}
+	fields["stream_options"] = encodedOptions
+	encoded, err := encodeRawFields(fields)
+	if err != nil {
+		return nil
+	}
+	return encoded
+}
+
+// encodeRawFields encodes fields without the HTML escaping that json.Marshal applies to raw values.
+func encodeRawFields(fields map[string]json.RawMessage) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(fields)
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), err
+}
+
+// countMessageImages counts the image parts in the content arrays of a list of messages.
+func countMessageImages(raw json.RawMessage) int {
+	var messages any
+	_ = json.Unmarshal(raw, &messages) // a missing list has no images
+	list, _ := messages.([]any)
+	count := 0
+	for _, m := range list {
+		message, _ := m.(map[string]any)
+		count += countImageParts(message["content"])
+	}
+	return count
+}
+
+func countImageParts(content any) int {
+	parts, _ := content.([]any)
+	count := 0
+	for _, p := range parts {
+		part, _ := p.(map[string]any)
+		switch part["type"] {
+		case "image_url", "input_image", "image":
+			count++
+		case "tool_result":
+			count += countImageParts(part["content"])
+		}
+	}
+	return count
+}
+
 // Handler returns the HTTP handler for the proxy
 func (p *TransparentProxy) Handler() http.Handler {
 	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -881,6 +993,11 @@ func (p *TransparentProxy) Handler() http.Handler {
 		if allowed, status, er := shouldAllowProject(r.Context(), p.config.EnforceProjectActive, p.projectStore, projectID, p.auditLogger, r); !allowed {
 			writeErrorResponseForRequest(w, r, status, er)
 			return
+		}
+
+		// A true cache hit publishes no event and sends no upstream request
+		if !preCacheOK {
+			inspectRequestBody(r)
 		}
 
 		// Wrap the ResponseWriter to allow us to set headers at first/last byte

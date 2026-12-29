@@ -65,6 +65,7 @@ type Config struct {
 	// This is only for the async event payload and does not affect the proxied request body.
 	ObservabilityMaxRequestBodyBytes int64
 	// ObservabilityMaxResponseBodyBytes caps how many bytes of response bodies are captured for observability events.
+	// A longer uncompressed event stream also keeps its last 16 KB.
 	// This is only for the async event payload and does not affect the proxied response body.
 	ObservabilityMaxResponseBodyBytes int64
 

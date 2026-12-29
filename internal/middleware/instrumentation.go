@@ -8,8 +8,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/logging"
@@ -27,6 +29,7 @@ type ObservabilityConfig struct {
 	// MaxRequestBodyBytes limits request body capture for observability events. 0 means "use default".
 	MaxRequestBodyBytes int64
 	// MaxResponseBodyBytes limits response body capture for observability events. 0 means "use default".
+	// A longer uncompressed event stream also keeps its last 16 KB.
 	MaxResponseBodyBytes int64
 }
 
@@ -44,20 +47,48 @@ func NewObservabilityMiddleware(cfg ObservabilityConfig, logger *zap.Logger) *Ob
 	return &ObservabilityMiddleware{cfg: cfg, logger: logger}
 }
 
-type callerIdentityKey struct{}
+type callDetailsKey struct{}
 
-// callerIdentity carries the identity from the proxy handler back to the outer middleware.
-type callerIdentity struct {
-	projectID string
-	tokenID   string
+// callDetails carries what the proxy handler learns about a call back to the outer middleware.
+type callDetails struct {
+	projectID   string
+	tokenID     string
+	model       string
+	imageInputs int
+}
+
+// IsObserved reports whether the observability middleware publishes an event for the request of ctx.
+func IsObserved(ctx context.Context) bool {
+	_, ok := ctx.Value(callDetailsKey{}).(*callDetails)
+	return ok
 }
 
 // SetCallerIdentity records the project and the obfuscated token of a request for its event.
 // It does nothing when the observability middleware did not prepare ctx.
 func SetCallerIdentity(ctx context.Context, projectID, rawToken string) {
-	if id, ok := ctx.Value(callerIdentityKey{}).(*callerIdentity); ok {
-		id.projectID = projectID
-		id.tokenID = obfuscate.ObfuscateTokenGeneric(rawToken)
+	if d, ok := ctx.Value(callDetailsKey{}).(*callDetails); ok {
+		d.projectID = projectID
+		d.tokenID = obfuscate.ObfuscateTokenGeneric(rawToken)
+	}
+}
+
+// maxModelBytes limits the client's model string in an event.
+const maxModelBytes = 256
+
+// SetRequestContent records the requested model and the number of image inputs of a request for its event.
+// It cuts a model that is longer than maxModelBytes at a character boundary.
+// It does nothing when the observability middleware did not prepare ctx.
+func SetRequestContent(ctx context.Context, model string, imageInputs int) {
+	if d, ok := ctx.Value(callDetailsKey{}).(*callDetails); ok {
+		if len(model) > maxModelBytes {
+			end := maxModelBytes
+			for end > 0 && !utf8.RuneStart(model[end]) {
+				end--
+			}
+			model = strings.Clone(model[:end]) // the copy releases the full string
+		}
+		d.model = model
+		d.imageInputs = imageInputs
 	}
 }
 
@@ -107,8 +138,8 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 				}
 			}
 
-			identity := &callerIdentity{}
-			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callerIdentityKey{}, identity)))
+			details := &callDetails{}
+			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
 
 			// Resolve request ID from header, then context, then response headers
 			reqID := r.Header.Get("X-Request-ID")
@@ -134,10 +165,12 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 				Duration:  time.Since(start),
 				// Clone once so the event payload is immutable and safe for async consumers.
 				ResponseHeaders: cloneHeader(crw.Header()),
-				ResponseBody:    crw.body.Bytes(),
+				ResponseBody:    crw.eventBody(),
 				RequestBody:     reqBody,
-				ProjectID:       identity.projectID,
-				TokenID:         identity.tokenID,
+				ProjectID:       details.projectID,
+				TokenID:         details.tokenID,
+				Model:           details.model,
+				ImageInputs:     details.imageInputs,
 			}
 
 			// Publish is non-blocking; avoid spawning a goroutine per request.
@@ -147,6 +180,13 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 	}
 }
 
+const (
+	// maxTailBytes is the size of the stream end that is kept after the capture limit.
+	maxTailBytes = 16 * 1024
+	// truncationMarker is an SSE comment that replaces the dropped middle of a long stream.
+	truncationMarker = ": response truncated by llm-proxy\n\n"
+)
+
 // captureResponseWriter wraps http.ResponseWriter to capture status and body while supporting streaming.
 type captureResponseWriter struct {
 	http.ResponseWriter
@@ -154,6 +194,8 @@ type captureResponseWriter struct {
 	body          bytes.Buffer
 	maxBodyBytes  int64
 	capturedBytes int64
+	tail          []byte // last bytes after the capture limit, for uncompressed event streams only
+	dropped       bool   // bytes between body and tail were dropped
 }
 
 func (w *captureResponseWriter) WriteHeader(code int) {
@@ -162,6 +204,7 @@ func (w *captureResponseWriter) WriteHeader(code int) {
 }
 
 func (w *captureResponseWriter) Write(b []byte) (int, error) {
+	uncaptured := b
 	if w.maxBodyBytes <= 0 || w.capturedBytes < w.maxBodyBytes {
 		remaining := int64(len(b))
 		if w.maxBodyBytes > 0 {
@@ -174,9 +217,41 @@ func (w *captureResponseWriter) Write(b []byte) (int, error) {
 			}
 			_, _ = w.body.Write(toWrite)
 			w.capturedBytes += int64(len(toWrite))
+			uncaptured = b[len(toWrite):]
 		}
 	}
+	if len(uncaptured) > 0 && w.isPlainEventStream() {
+		w.keepTail(uncaptured)
+	}
 	return w.ResponseWriter.Write(b)
+}
+
+func (w *captureResponseWriter) isPlainEventStream() bool {
+	return w.Header().Get("Content-Encoding") == "" &&
+		strings.HasPrefix(strings.ToLower(w.Header().Get("Content-Type")), "text/event-stream")
+}
+
+// keepTail appends b to the tail and drops the oldest bytes beyond maxTailBytes.
+func (w *captureResponseWriter) keepTail(b []byte) {
+	if over := len(w.tail) + len(b) - maxTailBytes; over > 0 {
+		w.dropped = true
+		fromTail := min(over, len(w.tail))
+		w.tail = w.tail[:copy(w.tail, w.tail[fromTail:])]
+		b = b[over-fromTail:]
+	}
+	w.tail = append(w.tail, b...)
+}
+
+// eventBody returns the captured body with the tail of a long stream, so that the final usage chunk survives.
+func (w *captureResponseWriter) eventBody() []byte {
+	head, tail := w.body.Bytes(), w.tail
+	if !w.dropped {
+		return append(head, tail...)
+	}
+	// Keep whole lines only: a cut character would make the whole body invalid UTF-8.
+	head = head[:bytes.LastIndexByte(head, '\n')+1]
+	_, tail, _ = bytes.Cut(tail, []byte("\n"))
+	return slices.Concat(head, []byte(truncationMarker), tail)
 }
 
 func (w *captureResponseWriter) Flush() {

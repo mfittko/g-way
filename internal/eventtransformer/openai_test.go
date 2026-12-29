@@ -69,13 +69,15 @@ func TestTransformEvent_TokenUsage(t *testing.T) {
 	}
 }
 
-func TestTransformEvent_Identity(t *testing.T) {
+func TestTransformEvent_CallFields(t *testing.T) {
 	out, err := (&OpenAITransformer{}).TransformEvent(eventMap(t, eventbus.Event{
-		Method: "POST", ProjectID: "p1", TokenID: "sk-abcde...wxyz",
+		Method: "POST", ProjectID: "p1", TokenID: "sk-abcde...wxyz", Model: "gpt-4o", ImageInputs: 2,
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, "p1", out["project_id"])
 	assert.Equal(t, "sk-abcde...wxyz", out["token_id"])
+	assert.Equal(t, "gpt-4o", out["model"])
+	assert.Equal(t, 2.0, out["image_inputs"])
 }
 
 func TestIsOpenAIStreaming(t *testing.T) {
