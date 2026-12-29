@@ -44,4 +44,13 @@ func TestNewTransparentProxy_RedisCacheClientOptionsAreTuned(t *testing.T) {
 	require.Equal(t, 250*time.Millisecond, rc.client.Options().DialTimeout)
 	require.Equal(t, 250*time.Millisecond, rc.client.Options().ReadTimeout)
 	require.Equal(t, 250*time.Millisecond, rc.client.Options().WriteTimeout)
+	require.Equal(t, 1, rc.client.Options().DialerRetries)
+
+	// A value in the Redis URL wins over the default.
+	cfg.RedisCacheURL += "?dialer_retries=3"
+	p, err = NewTransparentProxyWithLogger(cfg, &MockTokenValidator{}, &MockProjectStore{}, zap.NewNop())
+	require.NoError(t, err)
+	rc, ok = p.cache.(*redisCache)
+	require.True(t, ok, "expected redis cache backend")
+	require.Equal(t, 3, rc.client.Options().DialerRetries)
 }

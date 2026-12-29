@@ -124,7 +124,7 @@ docker compose --profile postgres down -v
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `POSTGRES_PASSWORD` | `secret` | PostgreSQL password (required for production) |
+| `POSTGRES_PASSWORD` | `secret` | PostgreSQL password (required for production). Must not contain `@`, because it is inserted into the connection URL without encoding. |
 | `DB_DRIVER` | `sqlite` | Database driver (`sqlite` or `postgres`) |
 | `DATABASE_URL` | - | PostgreSQL connection string |
 | `DATABASE_POOL_SIZE` | `10` | Maximum database connections |

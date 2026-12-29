@@ -622,8 +622,8 @@ env:
 | `postgresql.enabled` | Enable in-cluster PostgreSQL (development/testing only) | `false` |
 | `postgresql.auth.username` | PostgreSQL username | `llmproxy` |
 | `postgresql.auth.database` | PostgreSQL database name | `llmproxy` |
-| `postgresql.auth.password` | PostgreSQL password (use --set-string for security) | `""` |
-| `postgresql.auth.existingSecret` | Existing Secret containing PostgreSQL password | `""` |
+| `postgresql.auth.password` | PostgreSQL password (use --set-string for security). Must not contain `@`, because it is inserted into the connection URL without encoding. | `""` |
+| `postgresql.auth.existingSecret` | Existing Secret containing PostgreSQL password. The password must not contain `@`, because it is inserted into the connection URL without encoding. | `""` |
 | `postgresql.primary.persistence.enabled` | Enable persistence for PostgreSQL | `true` |
 | `postgresql.primary.persistence.size` | Size of PostgreSQL PersistentVolumeClaim | `8Gi` |
 | `postgresql.primary.resources.limits.memory` | PostgreSQL memory limit | `256Mi` |
