@@ -1039,14 +1039,14 @@ A purge by method and URL deletes all variants of the URL for all projects.`,
 					} else {
 						if deleted, ok := response["deleted"].(bool); ok {
 							if deleted {
-								fmt.Println("Cache entry deleted successfully")
+								fmt.Println("Cache entries deleted successfully")
 							} else {
 								fmt.Println("Cache entry was not found")
 							}
 						} else if n, ok := response["deleted"].(float64); ok {
 							// Some servers may return a numeric indicator; treat >0 as success
 							if n > 0 {
-								fmt.Println("Cache entry deleted successfully")
+								fmt.Println("Cache entries deleted successfully")
 							} else {
 								fmt.Println("Cache entry was not found")
 							}

@@ -58,7 +58,7 @@ type memoryCache struct{ m map[string]cachedResponse }
 func newMemoryCache() *memoryCache                           { return &memoryCache{m: map[string]cachedResponse{}} }
 func (m *memoryCache) Get(key string) (cachedResponse, bool) { v, ok := m.m[key]; return v, ok }
 func (m *memoryCache) Set(key string, value cachedResponse)  { m.m[key] = value }
-func (m *memoryCache) PurgePrefix(prefix string) int {
+func (m *memoryCache) PurgePrefix(prefix string) (int, error) {
 	count := 0
 	for k := range m.m {
 		if strings.HasPrefix(k, prefix) {
@@ -66,7 +66,7 @@ func (m *memoryCache) PurgePrefix(prefix string) int {
 			count++
 		}
 	}
-	return count
+	return count, nil
 }
 
 // guard: test that streaming response returns early

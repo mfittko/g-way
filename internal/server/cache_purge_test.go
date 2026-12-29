@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/sofatutor/llm-proxy/internal/audit"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/proxy"
@@ -124,6 +127,40 @@ func TestHandleCachePurge_ExactDeletesAllVariants(t *testing.T) {
 	require.JSONEq(t, `{"deleted":true}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
 	require.JSONEq(t, `{"deleted":false}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
 	require.Equal(t, map[string]int{"/v1/test?a=2": 4}, sendAll())
+}
+
+func TestHandleCachePurge_RedisErrorIsAFailure(t *testing.T) {
+	mr := miniredis.RunT(t)
+	auditLog := filepath.Join(t.TempDir(), "audit.log")
+	p := newConfiguredProxy(t, map[string]string{
+		"HTTP_CACHE_ENABLED": "true",
+		"HTTP_CACHE_BACKEND": "redis",
+		"REDIS_CACHE_URL":    "redis://" + mr.Addr(),
+		"AUDIT_ENABLED":      "true",
+		"AUDIT_LOG_FILE":     auditLog,
+	})
+	mr.SetError("ERR redis failed")
+
+	for purgeType, body := range map[string]string{
+		"exact":  `{"method":"GET","url":"/v1/test"}`,
+		"prefix": `{"method":"GET","url":"/v1/test","prefix":"a"}`,
+	} {
+		t.Run(purgeType, func(t *testing.T) {
+			rr := p.send(http.MethodPost, "/manage/cache/purge", "management", body)
+			require.Equal(t, http.StatusInternalServerError, rr.Code)
+			require.JSONEq(t, `{"error":"cache purge failed"}`, rr.Body.String())
+
+			content, err := os.ReadFile(auditLog)
+			require.NoError(t, err)
+			lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+			var event audit.Event
+			require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &event))
+			require.Equal(t, audit.ActionCachePurge, event.Action)
+			require.Equal(t, audit.ResultFailure, event.Result)
+			require.Equal(t, purgeType, event.Details["purge_type"])
+			require.Contains(t, event.Details["error"], "redis failed")
+		})
+	}
 }
 
 func TestHandleCachePurge_Errors(t *testing.T) {

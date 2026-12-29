@@ -2108,6 +2108,22 @@ type CachePurgeResponse struct {
 	Deleted interface{} `json:"deleted"` // bool for exact purge, int for prefix purge
 }
 
+// failCachePurge reports a purge that the cache backend did not complete. Some entries can already be deleted.
+func (s *Server) failCachePurge(w http.ResponseWriter, r *http.Request, purgeType string, req CachePurgeRequest, deleted int, err error) {
+	requestID := getRequestID(r.Context())
+	s.logger.Error("cache purge failed", zap.Error(err), zap.String("purge_type", purgeType),
+		zap.String("method", req.Method), zap.String("url", req.URL), zap.String("prefix", req.Prefix),
+		zap.Int("deleted", deleted), zap.String("request_id", requestID))
+	http.Error(w, `{"error":"cache purge failed"}`, http.StatusInternalServerError)
+	_ = s.auditLogger.Log(s.auditEvent(audit.ActionCachePurge, audit.ActorManagement, audit.ResultFailure, r, requestID).
+		WithError(err).
+		WithDetail("purge_type", purgeType).
+		WithDetail("method", req.Method).
+		WithDetail("url", req.URL).
+		WithDetail("prefix", req.Prefix).
+		WithDetail("deleted", deleted))
+}
+
 // Handler for POST /manage/cache/purge
 func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 	requestID := getRequestID(r.Context())
@@ -2157,7 +2173,11 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 
 	if req.Prefix != "" {
 		// Prefix purge
-		deleted := cache.PurgePrefix(req.Prefix)
+		deleted, err := cache.PurgePrefix(req.Prefix)
+		if err != nil {
+			s.failCachePurge(w, r, "prefix", req, deleted, err)
+			return
+		}
 		response.Deleted = deleted
 		auditDetails = map[string]interface{}{
 			"purge_type": "prefix",
@@ -2178,7 +2198,12 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 		}
 
 		cacheKey := proxy.CacheKeyPrefix(req.Method, purgeURL)
-		deleted := cache.PurgePrefix(cacheKey) > 0
+		count, err := cache.PurgePrefix(cacheKey)
+		if err != nil {
+			s.failCachePurge(w, r, "exact", req, count, err)
+			return
+		}
+		deleted := count > 0
 		response.Deleted = deleted
 		auditDetails = map[string]interface{}{
 			"purge_type": "exact",

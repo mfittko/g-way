@@ -130,7 +130,7 @@ HTTP response caching improves performance by storing and reusing responses.
 - **POST requests**: Only cached when client explicitly opts in via `Cache-Control` header
 - **Authentication**: Cached responses for authenticated requests are only served if marked as publicly cacheable
 - **Projects**: The cache key contains the project ID, so a project receives only its own entries
-- **Memory**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first
+- **Memory**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first. It stores no response larger than this total, whatever `HTTP_CACHE_MAX_OBJECT_BYTES` allows
 - **Purge**: An exact purge deletes all variants of the URL for all projects
 
 See [Caching Strategy](caching-strategy.md) for detailed caching behavior.

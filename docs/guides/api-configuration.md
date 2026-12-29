@@ -162,7 +162,7 @@ The caching system follows HTTP standards:
 - **TTL precedence**: `s-maxage` (shared cache) takes precedence over `max-age`
 - **Project separation**: The cache key contains the project ID, so a project receives only its own entries
 - **Client lifetime**: A request with `Cache-Control: public, max-age=N` receives only entries that were stored for the same lifetime
-- **Memory limit**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first
+- **Memory limit**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first. It stores no response larger than this total, whatever `HTTP_CACHE_MAX_OBJECT_BYTES` allows
 - **Headers**: Responses include `X-PROXY-CACHE`, `X-PROXY-CACHE-KEY`, and `Cache-Status` for observability
 
 ### Cache Stats Aggregation

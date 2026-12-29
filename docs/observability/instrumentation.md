@@ -370,14 +370,14 @@ This behavior ensures that:
 # Cache hit response
 HTTP/1.1 200 OK
 X-PROXY-CACHE: hit
-X-PROXY-CACHE-KEY: llmproxy:cache:proj123:GET:/v1/models:accept-application/json
+X-PROXY-CACHE-KEY: <hash>|<project ID>|<hash>
 Cache-Status: hit
 Content-Type: application/json
 
 # Cache miss response
 HTTP/1.1 200 OK
 X-PROXY-CACHE: miss
-X-PROXY-CACHE-KEY: llmproxy:cache:proj123:POST:/v1/chat/completions:accept-application/json:body-hash-abc123
+X-PROXY-CACHE-KEY: <hash>|<project ID>|<hash>|body=<hash>|ttl=max=<seconds>
 Cache-Status: stored
 Content-Type: application/json
 ```

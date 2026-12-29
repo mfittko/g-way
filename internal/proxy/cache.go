@@ -21,7 +21,8 @@ type cachedResponse struct {
 type httpCache interface {
 	Get(key string) (cachedResponse, bool)
 	Set(key string, value cachedResponse)
-	PurgePrefix(prefix string) int // Remove all keys with prefix, return count
+	// PurgePrefix removes all keys with the prefix. After an error, the count holds the keys removed so far.
+	PurgePrefix(prefix string) (int, error)
 }
 
 const (
@@ -88,7 +89,7 @@ func (c *inMemoryCache) Set(key string, value cachedResponse) {
 	c.size += size
 }
 
-func (c *inMemoryCache) PurgePrefix(prefix string) int {
+func (c *inMemoryCache) PurgePrefix(prefix string) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	count := 0
@@ -98,7 +99,7 @@ func (c *inMemoryCache) PurgePrefix(prefix string) int {
 			count++
 		}
 	}
-	return count
+	return count, nil
 }
 
 func (c *inMemoryCache) removeLocked(elem *list.Element) {

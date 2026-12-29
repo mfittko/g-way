@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +24,7 @@ func TestRedisCache_PurgePrefix(t *testing.T) {
 	cache.Set("a:two", cachedResponse{statusCode: 200, headers: map[string][]string{"Content-Type": {"text/plain"}}, body: []byte("2"), expiresAt: now.Add(time.Minute)})
 	cache.Set("b:one", cachedResponse{statusCode: 200, headers: map[string][]string{"Content-Type": {"text/plain"}}, body: []byte("3"), expiresAt: now.Add(time.Minute)})
 
-	require.Equal(t, 2, cache.PurgePrefix("a:"))
+	requirePurged(t, cache, "a:", 2)
 
 	// b:one should remain
 	if _, ok := cache.Get("b:one"); !ok {
@@ -39,7 +40,7 @@ func TestRedisCache_PurgePrefixWithGlobCharactersInKeyPrefix(t *testing.T) {
 	other := newRedisCache(client, `app1xx\:`)
 	other.Set("a:one", entry)
 
-	require.Equal(t, 1, cache.PurgePrefix("[a]:"), "the prefix of the caller stays a pattern")
+	requirePurged(t, cache, "[a]:", 1) // the prefix of the caller stays a pattern
 	_, ok := other.Get("a:one")
 	require.True(t, ok, "the entry of another key prefix stays")
 }
@@ -56,9 +57,52 @@ func TestRedisCache_PurgeDeletesAllVariantsOfTheURL(t *testing.T) {
 	require.Len(t, mr.Keys(), 6)
 
 	prefix := CacheKeyPrefix(http.MethodGet, &url.URL{Path: "/v1/test", RawQuery: "a=1"})
-	require.Equal(t, 4, f.cache.PurgePrefix(prefix))
+	requirePurged(t, f.cache, prefix, 4)
 	require.Len(t, mr.Keys(), 2)
-	require.Zero(t, f.cache.PurgePrefix(prefix))
+	requirePurged(t, f.cache, prefix, 0)
+}
+
+func TestRedisCache_PurgePrefixReturnsRedisErrors(t *testing.T) {
+	for _, tt := range []struct {
+		failing     string
+		wantDeleted int
+	}{
+		{"SCAN", 1}, // the second page fails after the first page deleted an entry
+		{"DEL", 0},
+	} {
+		t.Run(tt.failing, func(t *testing.T) {
+			mr := miniredis.RunT(t)
+			cache := newRedisCache(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "test:")
+			for _, key := range []string{"a:1", "a:2"} {
+				cache.Set(key, cachedResponse{statusCode: 200, expiresAt: time.Now().Add(time.Minute)})
+			}
+			mr.Server().SetPreHook(func(c *server.Peer, cmd string, args ...string) bool {
+				if cmd == "SCAN" && args[0] == "0" {
+					// miniredis returns all keys at once, so this is a first page with one key.
+					c.WriteLen(2)
+					c.WriteBulk("1")
+					c.WriteStrings([]string{"test:a:1"})
+					return true
+				}
+				if cmd == tt.failing {
+					c.WriteError("ERR " + cmd + " failed")
+					return true
+				}
+				return false
+			})
+
+			deleted, err := cache.PurgePrefix("a:")
+			require.ErrorContains(t, err, tt.failing+" failed")
+			require.Equal(t, tt.wantDeleted, deleted)
+		})
+	}
+}
+
+func requirePurged(t *testing.T, cache httpCache, prefix string, want int) {
+	t.Helper()
+	deleted, err := cache.PurgePrefix(prefix)
+	require.NoError(t, err)
+	require.Equal(t, want, deleted)
 }
 
 func TestRedisCache_EntriesAfterRestartAndUpgrade(t *testing.T) {

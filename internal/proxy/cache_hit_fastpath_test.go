@@ -483,6 +483,16 @@ func TestHandler_CacheResultDecidesRequestCount(t *testing.T) {
 	require.Equal(t, int32(3), f.upstream.Load())
 }
 
+func TestHandler_CacheControlOnTwoLinesIsAHit(t *testing.T) {
+	f := newCacheFixture(t, upstreamHeader("Cache-Control", "max-age=60", "Cache-Control", "public"))
+	tokenString := f.newToken("a", 0)
+	for _, want := range []string{"stored", "hit"} {
+		require.Equal(t, want, f.send(http.MethodGet, "/v1/test", tokenString, nil).Header().Get("X-PROXY-CACHE"))
+	}
+	require.Equal(t, int32(1), f.upstream.Load())
+	require.Equal(t, 1, f.tokens.tokens[tokenString].RequestCount)
+}
+
 func TestHandler_NoEventWhenTrackingRefusesACacheableRequest(t *testing.T) {
 	upstream := createMockAPIServer(t)
 	defer upstream.Close()

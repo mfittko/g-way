@@ -84,8 +84,9 @@ func (r *redisCache) Set(key string, value cachedResponse) {
 var globEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`)
 
 // PurgePrefix removes all cache entries whose keys start with the given prefix.
-// Returns number of deleted keys. Uses SCAN to avoid blocking Redis.
-func (r *redisCache) PurgePrefix(prefix string) int {
+// It stops at the first Redis error and returns it with the number of keys deleted so far.
+// Uses SCAN to avoid blocking Redis.
+func (r *redisCache) PurgePrefix(prefix string) (int, error) {
 	ctx := context.Background()
 	fullPrefix := globEscaper.Replace(r.prefix) + prefix
 	var cursor uint64
@@ -93,17 +94,19 @@ func (r *redisCache) PurgePrefix(prefix string) int {
 	for {
 		keys, next, err := r.client.Scan(ctx, cursor, fullPrefix+"*", int64(r.scanCount)).Result()
 		if err != nil {
-			// Abort on scan error to avoid infinite loop; return what we deleted so far
-			return total
+			return total, err
 		}
 		cursor = next
 		if len(keys) > 0 {
-			delCount, _ := r.client.Del(ctx, keys...).Result()
+			delCount, err := r.client.Del(ctx, keys...).Result()
 			total += int(delCount)
+			if err != nil {
+				return total, err
+			}
 		}
 		if cursor == 0 {
 			break
 		}
 	}
-	return total
+	return total, nil
 }

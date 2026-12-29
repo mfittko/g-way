@@ -503,6 +503,7 @@ llm-proxy manage cache purge \
 **Responses:**
 - Exact purge: `{ "deleted": true|false }`
 - Prefix purge: `{ "deleted": <number_of_entries_deleted> }`
+- Redis error during the purge: HTTP 500 with `{ "error": "cache purge failed" }`. Some entries can already be deleted. Run the purge again
 
 Errors are returned with HTTP status and message. Use `--json` for machine-readable output.
 

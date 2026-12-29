@@ -114,7 +114,7 @@ func isResponseCacheable(res *http.Response, allowStreaming bool) bool {
 	if res == nil {
 		return false
 	}
-	cc := responseCacheControl(res)
+	cc := responseCacheControl(res.Header)
 	if cc.noStore || cc.privateCache {
 		return false
 	}
@@ -178,13 +178,13 @@ func parseCacheControl(v string) cacheControl {
 	return cc
 }
 
-// responseCacheControl parses all Cache-Control lines of the response.
-func responseCacheControl(res *http.Response) cacheControl {
-	return parseCacheControl(strings.Join(res.Header.Values("Cache-Control"), ","))
+// responseCacheControl parses all Cache-Control lines of the response headers.
+func responseCacheControl(headers http.Header) cacheControl {
+	return parseCacheControl(strings.Join(headers.Values("Cache-Control"), ","))
 }
 
 func cacheTTLFromHeaders(res *http.Response, defaultTTL time.Duration) time.Duration {
-	cc := responseCacheControl(res)
+	cc := responseCacheControl(res.Header)
 	if cc.noStore {
 		return 0
 	}
@@ -276,7 +276,7 @@ func canServeCachedForRequest(r *http.Request, cachedHeaders http.Header) bool {
 	if r.Header.Get("Authorization") == "" {
 		return true
 	}
-	cc := parseCacheControl(cachedHeaders.Get("Cache-Control"))
+	cc := responseCacheControl(cachedHeaders)
 	if cc.publicCache || cc.sMaxAge > 0 {
 		return true
 	}

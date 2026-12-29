@@ -19,9 +19,9 @@ func TestInMemoryCache_PurgePrefix(t *testing.T) {
 	c.Set("a:2", cachedResponse{statusCode: 200, expiresAt: ttl})
 	c.Set("b:1", cachedResponse{statusCode: 200, expiresAt: ttl})
 
-	if deleted := c.PurgePrefix("a:"); deleted != 2 {
-		t.Fatalf("expected to delete 2 keys with prefix a:, got %d", deleted)
-	}
+	deleted, err := c.PurgePrefix("a:")
+	require.NoError(t, err)
+	require.Equal(t, 2, deleted)
 	if _, ok := c.Get("a:2"); ok {
 		t.Fatalf("expected a:2 to be removed by prefix purge")
 	}
@@ -29,7 +29,8 @@ func TestInMemoryCache_PurgePrefix(t *testing.T) {
 	if _, ok := c.Get("b:1"); !ok {
 		t.Fatalf("expected b:1 to remain")
 	}
-	c.PurgePrefix("")
+	_, err = c.PurgePrefix("")
+	require.NoError(t, err)
 	require.Zero(t, c.size)
 }
 
@@ -100,7 +101,7 @@ func TestInMemoryCache_TotalLimit(t *testing.T) {
 					key := fmt.Sprintf("%d", (i+j)%20)
 					c.Set(key, cachedResponse{body: make([]byte, j), expiresAt: expiresAt})
 					c.Get(key)
-					c.PurgePrefix("1")
+					_, _ = c.PurgePrefix("1")
 				}
 			})
 		}
