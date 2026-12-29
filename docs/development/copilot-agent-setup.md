@@ -36,7 +36,7 @@ This configuration allows the agent to:
 The environment mirrors our existing GitHub Actions workflows with:
 
 - **Go Version**: Read from `go.mod` (same as build.yml, test.yml, lint.yml)
-- **Node.js Version**: See `engines.node` in `package.json` (for frontend tooling)
+- **Node.js Version**: Provided by the runner image; `copilot-setup-steps.yml` does not install Node.js. The e2e tooling needs the version in `engines.node` of `package.json`
 - **OS**: Ubuntu Latest (consistent with CI/CD)
 - **Caching**: Enabled for Go modules, build cache, and development tools
 - **Workflow**: `.github/workflows/copilot-setup-steps.yml`
