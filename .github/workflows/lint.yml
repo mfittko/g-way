@@ -40,6 +40,9 @@ jobs:
           skip-cache: true
           only-new-issues: false
 
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   helm:
     name: helm-chart-validation
     runs-on: ubuntu-latest
