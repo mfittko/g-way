@@ -72,7 +72,7 @@ llm-proxy dispatcher --backend file --file ./data/events.jsonl
 - `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is always enabled.
 - `OBSERVABILITY_BUFFER_SIZE` (int): Buffer size for event bus (default: 1000)
 - `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` (int64): Max bytes of request body captured into observability events (default: 65536). Does not affect proxying.
-- `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Max bytes of response body captured into observability events (default: 262144). Does not affect proxying.
+- `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Max bytes of response body captured into observability events (default: 262144). A longer uncompressed event stream also keeps its last 16 KB. Does not affect proxying.
 - `FILE_EVENT_LOG`: Path to persistent event log file (enables file event logging via dispatcher)
 
 ## Hot-Path Performance Tuning (Non-Observability)
@@ -84,7 +84,8 @@ These settings primarily affect hot-path performance characteristics rather than
 
 ## How It Works
 - The middleware wraps all proxy requests and responses.
-- Captures request ID, method, path, status, duration, headers, and full (streamed) response body.
+- Captures request ID, method, path, status, duration, response headers, and the request and response bodies up to their capture limits.
+- Captures the caller, the requested model and the number of image inputs (see [Identity, Model and Image Inputs](#identity-model-and-image-inputs)).
 - Emits an event to the async event bus (in-memory or Redis).
 - Event delivery is fully async, non-blocking, batched, and resilient to failures.
 
@@ -97,6 +98,7 @@ These settings primarily affect hot-path performance characteristics rather than
 ```go
 // eventbus.Event
 Event {
+  LogID           int64
   RequestID       string
   Method          string
   Path            string
@@ -104,8 +106,50 @@ Event {
   Duration        time.Duration
   ResponseHeaders http.Header
   ResponseBody    []byte
+  RequestBody     []byte
+  ProjectID       string
+  TokenID         string
+  Model           string
+  ImageInputs     int
 }
 ```
+
+### Identity, Model and Image Inputs
+
+The file event log and the dispatcher metadata carry these fields under their snake case names:
+
+| Event field | Output key | Meaning |
+|---|---|---|
+| `ProjectID` | `project_id` | Project of the caller |
+| `TokenID` | `token_id` | Obfuscated token: the first 8 and the last 4 characters. The raw token never appears in an event. The management API and the admin UI mask tokens in other formats. |
+| `Model` | `model` | Top-level `model` string of the request |
+| `ImageInputs` | `image_inputs` | Number of image inputs in the request |
+
+`ProjectID` and `TokenID` are empty when the request is denied before the token validation succeeds.
+
+The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path or a denied request, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
+
+An image input is a content part of type `image_url` or `input_image` (OpenAI) or `image` (Anthropic) in the `content` arrays under `messages` and `input`. Images inside `tool_result` content count too.
+
+### Token Usage
+
+The transformer output for the completions, chat completions and threads paths has a `token_usage` object:
+
+| Key | Meaning | Set by |
+|---|---|---|
+| `prompt_tokens` | All input tokens, cached ones included | provider or estimate |
+| `completion_tokens` | Output tokens | provider or estimate |
+| `total_tokens` | Sum of the two | provider or estimate |
+| `cached_tokens` | Input tokens read from the OpenAI prompt cache | provider |
+| `estimated` | `true` when tiktoken counted the tokens. The key is absent for provider counts. | estimate |
+
+Other keys of the provider's usage object, such as `prompt_tokens_details`, stay in `token_usage`. The dispatcher payload field `TokensUsage` holds provider counts only: `Prompt`, `Completion` and `Cached`. It is absent for an estimate. For a streamed response, the payload output is the merged completion and holds the provider's object under `usage`.
+
+### Usage of Streamed Chat Completions
+
+OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays, and the event then has an estimate. `RequestBody` in the event shows the body that the client sent.
+
+The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A compressed stream that is longer than the capture limit has no such tail and loses its usage.
 
 ## Example: Enabling Persistent Logging in Docker
 ```sh
@@ -185,7 +229,11 @@ The dispatcher transforms internal events into a rich format suitable for extern
     "path": "/v1/chat/completions", 
     "status": 200,
     "duration_ms": 1234,
-    "request_id": "req-123"
+    "request_id": "req-123",
+    "project_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "token_id": "sk-abcde...wxyz",
+    "model": "gpt-4",
+    "image_inputs": 0
   }
 }
 ```
@@ -234,13 +282,14 @@ Our implementation maps LLM Proxy events to the Helicone Manual Logger format as
 
 **Provider Detection**: Automatically sets `Helicone-Provider` header to prevent categorization as "CUSTOM" model, enabling proper cost calculation.
 
-**Usage Injection**: Injects computed token usage into response JSON when available:
+**Usage Injection**: Injects token counts into the response JSON only when the provider reported them and the response JSON has no `usage` object. Estimated counts are never injected. When the provider reported cached tokens, the plugin adds them as `prompt_tokens_details.cached_tokens`:
 ```json
 {
   "usage": {
     "prompt_tokens": 10,
     "completion_tokens": 25,
-    "total_tokens": 35
+    "total_tokens": 35,
+    "prompt_tokens_details": { "cached_tokens": 8 }
   }
 }
 ```

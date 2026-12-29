@@ -17,6 +17,7 @@ import (
 	"errors"
 
 	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/sofatutor/llm-proxy/internal/dispatcher"
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/middleware"
 	"github.com/sofatutor/llm-proxy/internal/token"
@@ -2063,6 +2064,235 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 			assert.NotContains(t, string(evt.ResponseBody), rawToken)
 			assert.NotContains(t, string(evt.RequestBody), rawToken)
 		})
+	}
+}
+
+const observedToken = "sk-abcdefghijklmnopqrstuv"
+
+// newObservedProxy returns a proxy for the given upstream that publishes to the returned channel.
+func newObservedProxy(t *testing.T, upstreamURL string, enabled bool) (*TransparentProxy, <-chan eventbus.Event) {
+	t.Helper()
+	validator := new(MockTokenValidator)
+	validator.On("ValidateTokenWithTracking", mock.Anything, observedToken).Return("p1", nil)
+	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", errors.New("unknown"))
+	store := new(MockProjectStore)
+	store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)
+
+	bus := eventbus.NewInMemoryEventBus(1)
+	t.Cleanup(bus.Stop)
+	events := bus.Subscribe()
+	p, err := NewTransparentProxyWithLoggerAndObservability(ProxyConfig{
+		TargetBaseURL:    upstreamURL,
+		AllowedEndpoints: []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/embeddings"},
+		AllowedMethods:   []string{http.MethodPost},
+		ParamWhitelist:   map[string][]string{"model": {"gpt-*", "claude-*"}},
+	}, validator, store, zap.NewNop(), middleware.ObservabilityConfig{Enabled: enabled, EventBus: bus})
+	require.NoError(t, err)
+	return p, events
+}
+
+// decodeExact decodes a JSON object and keeps the literal form of its numbers.
+func decodeExact(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var fields map[string]any
+	require.NoError(t, dec.Decode(&fields))
+	return fields
+}
+
+func TestHandler_AddsIncludeUsageToStreamedChatCompletions(t *testing.T) {
+	type received struct {
+		body          []byte
+		contentLength int64
+		chunked       bool
+	}
+	requests := make(chan received, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		requests <- received{body, r.ContentLength, len(r.TransferEncoding) > 0}
+	}))
+	defer upstream.Close()
+
+	const chat = "/v1/chat/completions"
+	// The spacing, the 64-bit integer and the characters that encoding/json escapes must survive.
+	const streamed = `{ "model": "gpt-4o", "stream": true, "seed": 9223372036854775807, "temperature": 1.0,` +
+		` "messages": [{"role":"user","content":"<a> & \u2028 é ` + "\u2028" + `"}]`
+	tests := []struct {
+		name        string
+		path        string
+		body        string
+		chunked     bool
+		disabled    bool
+		wantOptions string // empty means that the request reaches the upstream unchanged
+	}{
+		{name: "no stream_options", path: chat, body: streamed + `}`, wantOptions: `{"include_usage":true}`},
+		{name: "chunked request", path: chat, body: streamed + `}`, chunked: true, wantOptions: `{"include_usage":true}`},
+		{name: "other option", path: chat, body: streamed + `,"stream_options":{"n":9223372036854775807,"s":"<"}}`,
+			wantOptions: `{"include_usage":true,"n":9223372036854775807,"s":"<"}`},
+		{name: "null stream_options", path: chat, body: streamed + `,"stream_options":null}`, wantOptions: `{"include_usage":true}`},
+		{name: "null include_usage", path: chat, body: streamed + `,"stream_options":{"include_usage":null}}`, wantOptions: `{"include_usage":true}`},
+
+		{name: "include_usage false", path: chat, body: streamed + `,"stream_options":{"include_usage":false}}`},
+		{name: "include_usage true", path: chat, body: streamed + `,"stream_options":{"include_usage":true}}`},
+		{name: "stream_options not an object", path: chat, body: streamed + `,"stream_options":"<x>"}`},
+		{name: "not streamed", path: chat, body: `{ "model": "gpt-4o", "stream": false }`},
+		{name: "stream absent, chunked", path: chat, body: `{ "model": "gpt-4o" }`, chunked: true},
+		{name: "stream not a boolean", path: chat, body: `{ "model": "gpt-4o", "stream": "true" }`},
+		{name: "other path", path: "/v1/responses", body: streamed + `}`},
+		{name: "observability disabled", path: chat, body: streamed + `}`, disabled: true},
+		{name: "empty body", path: chat},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, _ := newObservedProxy(t, upstream.URL, !tt.disabled)
+			front := httptest.NewServer(p.Handler())
+			defer front.Close()
+
+			var body io.Reader = strings.NewReader(tt.body)
+			if tt.chunked {
+				body = io.MultiReader(body) // hides the length from the client
+			}
+			req, err := http.NewRequest(http.MethodPost, front.URL+tt.path, body)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+observedToken)
+			res, err := front.Client().Do(req)
+			require.NoError(t, err)
+			defer func() { _ = res.Body.Close() }()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+
+			got := <-requests
+			if tt.wantOptions == "" {
+				assert.Equal(t, tt.body, string(got.body))
+				assert.Equal(t, tt.chunked, got.chunked)
+				return
+			}
+			assert.False(t, got.chunked)
+			assert.Equal(t, int64(len(got.body)), got.contentLength)
+			assert.Contains(t, string(got.body), `<a> & `)
+			assert.Contains(t, string(got.body), `"stream_options":`+tt.wantOptions)
+			sent, forwarded := decodeExact(t, []byte(tt.body)), decodeExact(t, got.body)
+			delete(sent, "stream_options")
+			delete(forwarded, "stream_options")
+			assert.Equal(t, sent, forwarded)
+		})
+	}
+}
+
+// The step runs without a parameter allowlist too, where no earlier check rejects these bodies.
+func TestInspectRequestBody_ForwardsOtherBodiesUnchanged(t *testing.T) {
+	bus := eventbus.NewInMemoryEventBus(1)
+	defer bus.Stop()
+	for _, body := range []string{`not json`, `null`, `[{"stream":true}]`, `{"stream":true} trailing`} {
+		var got []byte
+		var length int64
+		observed := middleware.NewObservabilityMiddleware(middleware.ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
+		handler := observed.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			inspectRequestBody(r)
+			got, _ = io.ReadAll(r.Body)
+			length = r.ContentLength
+		}))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
+		assert.Equal(t, body, string(got))
+		assert.Equal(t, int64(len(body)), length)
+	}
+}
+
+func TestInspectRequestBody_ReadErrorReachesTheReader(t *testing.T) {
+	bus := eventbus.NewInMemoryEventBus(1)
+	defer bus.Stop()
+	head := strings.Repeat("a", 80*1024) // longer than the request capture of the middleware
+	// TimeoutReader fails once and then reports a clean end, which must not hide the failure.
+	body := io.MultiReader(strings.NewReader(head), iotest.TimeoutReader(strings.NewReader("b")))
+
+	var got []byte
+	var readErr error
+	observed := middleware.NewObservabilityMiddleware(middleware.ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
+	handler := observed.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inspectRequestBody(r)
+		got, readErr = io.ReadAll(r.Body)
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body))
+	assert.ErrorIs(t, readErr, iotest.ErrTimeout)
+	assert.Equal(t, head+"b", string(got))
+}
+
+func TestHandler_EventCarriesModelAndImageInputs(t *testing.T) {
+	image := strings.Repeat("QUJD", 20*1024) // 80 KB of base64, longer than the request capture
+	openAIImage := `{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}`
+	anthropicImage := `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + image + `"}}`
+	padding := `"metadata":{"padding":"` + image + `"}`
+
+	tests := []struct {
+		name       string
+		path       string
+		token      string
+		body       string
+		wantDenied int // 0 means that the request reaches the upstream
+		wantModel  string
+		wantImages int
+	}{
+		{name: "two OpenAI images", path: "/v1/chat/completions", wantModel: "gpt-4o", wantImages: 2,
+			body: `{"messages":[{"role":"user","content":[{"type":"text","text":"hi"},` + openAIImage + `,` + openAIImage + `]}],"model":"gpt-4o"}`},
+		{name: "one Anthropic image", path: "/v1/messages", wantModel: "claude-sonnet-4-5", wantImages: 1,
+			body: `{"messages":[{"role":"user","content":[` + anthropicImage + `]}],"model":"claude-sonnet-4-5"}`},
+		{name: "Anthropic image in a tool result", path: "/v1/messages", wantModel: "claude-sonnet-4-5", wantImages: 1,
+			body: `{"messages":[{"role":"user","content":[{"type":"tool_result","content":[` + anthropicImage + `]},{"type":"tool_result","content":"ok"}]}],"model":"claude-sonnet-4-5"}`},
+		{name: "one Responses image", path: "/v1/responses", wantModel: "gpt-4o", wantImages: 1,
+			body: `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + image + `"}]}],"model":"gpt-4o"}`},
+		{name: "text only", path: "/v1/chat/completions", wantModel: "gpt-4o",
+			body: `{` + padding + `,"messages":[{"role":"user","content":"image_url"}],"model":"gpt-4o"}`},
+		{name: "unexpected types", path: "/v1/chat/completions", wantModel: "gpt-4o", wantImages: 1,
+			body: `{` + padding + `,"input":"image","messages":[null,"image",{"content":{"type":"image"}},` +
+				`{"content":[1,null,{"type":{"a":[]}},{"type":"text","content":[{"type":"image"}]},{"type":"image"}]}],"model":"gpt-4o"}`},
+		{name: "no model", path: "/v1/chat/completions", body: `{` + padding + `}`},
+		{name: "other path", path: "/v1/embeddings", body: `{` + padding + `,"model":"gpt-4o"}`},
+		{name: "model outside the list", path: "/v1/chat/completions", wantDenied: http.StatusBadRequest,
+			body: `{"messages":[{"content":[` + openAIImage + `]}],"model":"other"}`},
+		{name: "invalid token", path: "/v1/chat/completions", token: "sk-unknown", wantDenied: http.StatusUnauthorized,
+			body: `{"messages":[{"content":[` + openAIImage + `]}],"model":"gpt-4o"}`},
+	}
+	for _, status := range []int{http.StatusOK, http.StatusTooManyRequests} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		defer upstream.Close()
+		for _, tt := range tests {
+			t.Run(fmt.Sprintf("%s %d", tt.name, status), func(t *testing.T) {
+				require.Greater(t, len(tt.body), 64*1024)
+				p, events := newObservedProxy(t, upstream.URL, true)
+				req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+				token := observedToken
+				if tt.token != "" {
+					token = tt.token
+				}
+				req.Header.Set("Authorization", "Bearer "+token)
+				w := httptest.NewRecorder()
+				p.Handler().ServeHTTP(w, req)
+				wantStatus := status
+				if tt.wantDenied != 0 {
+					wantStatus = tt.wantDenied
+				}
+				require.Equal(t, wantStatus, w.Code)
+
+				var evt eventbus.Event
+				select {
+				case evt = <-events:
+				case <-time.After(5 * time.Second):
+					t.Fatal("no event published")
+				}
+				assert.Equal(t, wantStatus, evt.Status)
+				assert.Equal(t, tt.wantModel, evt.Model)
+				assert.Equal(t, tt.wantImages, evt.ImageInputs)
+
+				payload, err := dispatcher.NewDefaultEventTransformer(false).Transform(evt)
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantModel, payload.Metadata["model"])
+				assert.Equal(t, tt.wantImages, payload.Metadata["image_inputs"])
+			})
+		}
 	}
 }
 

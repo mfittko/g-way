@@ -11,8 +11,9 @@ This document explains the key design decisions for the transparent LLM proxy ar
 ## Key Design Principles
 
 1. **Maximum Transparency** 
-   - Proxy modifies only what's absolutely necessary (authorization header)
-   - All other request/response data passes through unchanged
+   - Proxy replaces the authorization header and adds or removes a few headers, such as `X-Proxy`
+   - With observability enabled, the proxy adds `stream_options.include_usage: true` to a streamed chat completion request that does not set it (see [Usage of Streamed Chat Completions](../observability/instrumentation.md#usage-of-streamed-chat-completions))
+   - All other request and response bodies pass through unchanged
    - No API-specific client/SDK dependencies
 
 2. **Universal Compatibility**

@@ -17,8 +17,9 @@ The LLM Proxy is a transparent proxy server for API requests, providing token ma
 ## Key Design Principles
 
 1. **Minimal Request/Response Transformation**
-   - Authorization header replacement only
-   - All other request/response data passed through unchanged
+   - Proxy replaces the authorization header and adds or removes a few headers, such as `X-Proxy`
+   - With observability enabled, the proxy adds `stream_options.include_usage: true` to a streamed chat completion request that does not set it (see [Usage of Streamed Chat Completions](../observability/instrumentation.md#usage-of-streamed-chat-completions))
+   - All other request and response bodies pass through unchanged
    - No SDK or API-specific client dependencies
 
 2. **Performance Optimization**
@@ -542,7 +543,7 @@ sequenceDiagram
 
 3. **Request Forwarding**:
    - Proxy retrieves the API key associated with the token's project
-   - Transforms the request (replaces authorization header)
+   - Transforms the request (replaces authorization header, requests the usage of streamed chat completions)
    - Forwards the request to target API
 
 4. **Response Handling**:
@@ -689,5 +690,5 @@ To ensure security and maintain transparency, the proxy uses a whitelist (allowl
 
 - **Purpose:** Restricts access to only approved endpoints and methods, reducing risk of abuse or accidental misuse.
 - **Implementation:** Exact path match, or a `/*` suffix for the paths below an entry. An empty list denies every request. See the [API Configuration Guide](../guides/api-configuration.md#endpoint-matching).
-- **Transparency:** The proxy only intervenes where necessary (e.g., replacing Authorization header); all other request and response data is passed through unchanged.
+- **Transparency:** The proxy only intervenes where necessary. [Key Design Principles](#key-design-principles) lists the changes that it makes to requests and responses.
 - **Extensibility:** The architecture supports future enhancements such as custom request/response transformations via middleware.
