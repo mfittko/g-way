@@ -12,11 +12,11 @@
     "start:e2e": "./scripts/start-e2e.sh"
   },
   "devDependencies": {
-    "@playwright/test": "^1.47.0",
-    "@types/node": "^24.3.1",
-    "typescript": "^5.0.0"
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.0.0"
   }
 }
