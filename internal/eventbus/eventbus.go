@@ -21,6 +21,8 @@ type Event struct {
 	RequestBody     []byte
 	ProjectID       string // Empty when the request was denied before token validation succeeded
 	TokenID         string // Obfuscated token, never the raw token; empty like ProjectID
+	Model           string // Model that the request names; empty when the proxy did not inspect the body
+	ImageInputs     int    // Number of image inputs in the request; zero like an empty Model
 }
 
 // EventBus is a simple interface for publishing events to subscribers.

@@ -3,18 +3,153 @@ package middleware
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/sofatutor/llm-proxy/internal/dispatcher"
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/sofatutor/llm-proxy/internal/logging"
 	"github.com/stretchr/testify/require"
 )
+
+const usageEvents = `data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13}}` + "\n\ndata: [DONE]\n\n"
+
+// sseStream returns a chat completion stream of exactly size bytes that ends with the usage chunk.
+// Its text consists of three-byte characters.
+func sseStream(t *testing.T, size int) string {
+	t.Helper()
+	chunk := `data: {"choices":[{"delta":{"content":"` + strings.Repeat("€", 100) + `"}}]}` + "\n\n"
+	fill := size - len(usageEvents)
+	body := strings.Repeat(chunk, fill/len(chunk))
+	pad := fill - len(body)
+	if pad == 1 {
+		t.Fatalf("size %d leaves no room for a comment line", size)
+	}
+	if pad > 0 {
+		body = ":" + strings.Repeat("x", pad-2) + "\n" + body
+	}
+	return body + usageEvents
+}
+
+// captureEvent sends body through the middleware in writes of the given size and returns the event.
+func captureEvent(t *testing.T, headers map[string]string, body string, writeSize int, limit int64) eventbus.Event {
+	t.Helper()
+	bus := eventbus.NewInMemoryEventBus(1)
+	defer bus.Stop()
+	events := bus.Subscribe()
+	mw := NewObservabilityMiddleware(ObservabilityConfig{Enabled: true, EventBus: bus, MaxResponseBodyBytes: limit}, nil)
+	rr := httptest.NewRecorder()
+	mw.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range headers {
+			w.Header().Set(k, v)
+		}
+		for rest := body; rest != ""; {
+			n := min(writeSize, len(rest))
+			_, _ = w.Write([]byte(rest[:n]))
+			rest = rest[n:]
+		}
+	})).ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil))
+	require.Equal(t, body, rr.Body.String(), "the client receives the full body")
+	select {
+	case evt := <-events:
+		return evt
+	case <-time.After(5 * time.Second):
+		t.Fatal("event not received")
+		return eventbus.Event{}
+	}
+}
+
+func requireProviderUsage(t *testing.T, evt eventbus.Event) {
+	t.Helper()
+	payload, err := dispatcher.NewDefaultEventTransformer(false).Transform(evt)
+	require.NoError(t, err)
+	require.Equal(t, &dispatcher.TokensUsage{Prompt: 11, Completion: 2}, payload.TokensUsage)
+	require.Contains(t, string(payload.Output), `"object"`, "the output is the merged completion")
+}
+
+func TestObservabilityMiddleware_LongStreamKeepsUsage(t *testing.T) {
+	headers := map[string]string{"Content-Type": "Text/Event-Stream; charset=utf-8"}
+	// Three consecutive sizes move the start of the tail through every byte of a character, and
+	// three consecutive limits do the same for the end of the head.
+	for _, size := range []int{400 * 1024, 400*1024 + 1, 400*1024 + 2} {
+		for _, limit := range []int64{0, 256*1024 + 1, 256*1024 + 2} {
+			for _, writeSize := range []int{700, 32 * 1024, size} {
+				evt := captureEvent(t, headers, sseStream(t, size), writeSize, limit)
+				require.True(t, utf8.Valid(evt.ResponseBody))
+				require.Equal(t, 1, strings.Count(string(evt.ResponseBody), "\n"+truncationMarker))
+				require.LessOrEqual(t, len(evt.ResponseBody), 256*1024+2+len(truncationMarker)+maxTailBytes)
+				requireProviderUsage(t, evt)
+			}
+		}
+	}
+}
+
+func TestObservabilityMiddleware_TailJoinsCaptureWhenNothingWasDropped(t *testing.T) {
+	headers := map[string]string{"Content-Type": "text/event-stream"}
+	const limit = 32 * 1024
+	for name, past := range map[string]int{
+		"limit splits the usage line": len(usageEvents) / 2,
+		"limit splits the text":       1000,
+		"tail is full":                maxTailBytes,
+	} {
+		for _, writeSize := range []int{700, limit + past} {
+			t.Run(name, func(t *testing.T) {
+				stream := sseStream(t, limit+past)
+				evt := captureEvent(t, headers, stream, writeSize, limit)
+				require.Equal(t, stream, string(evt.ResponseBody))
+				requireProviderUsage(t, evt)
+			})
+		}
+	}
+	t.Run("one byte more is dropped", func(t *testing.T) {
+		evt := captureEvent(t, headers, sseStream(t, limit+maxTailBytes+1), 700, limit)
+		require.Contains(t, string(evt.ResponseBody), truncationMarker)
+		requireProviderUsage(t, evt)
+	})
+}
+
+func TestObservabilityMiddleware_TruncatedStreamWithoutLineBreaks(t *testing.T) {
+	evt := captureEvent(t, map[string]string{"Content-Type": "text/event-stream"}, strings.Repeat("€", 20*1024), 700, 1024)
+	require.Equal(t, truncationMarker, string(evt.ResponseBody))
+}
+
+func TestObservabilityMiddleware_NoTailForOtherResponses(t *testing.T) {
+	for name, headers := range map[string]map[string]string{
+		"json":              {"Content-Type": "application/json"},
+		"compressed stream": {"Content-Type": "text/event-stream", "Content-Encoding": "gzip"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			evt := captureEvent(t, headers, strings.Repeat("a", 3000), 700, 1000)
+			require.Equal(t, strings.Repeat("a", 1000), string(evt.ResponseBody))
+		})
+	}
+}
+
+func TestSetRequestContent_LimitsModelLength(t *testing.T) {
+	for name, tc := range map[string]struct{ model, want string }{
+		"normal name":                    {"gpt-4o-mini", "gpt-4o-mini"},
+		"name at the limit":              {strings.Repeat("a", 256), strings.Repeat("a", 256)},
+		"longer name":                    {strings.Repeat("a", 257), strings.Repeat("a", 256)},
+		"character that ends at limit":   {strings.Repeat("a", 253) + "€€", strings.Repeat("a", 253) + "€"},
+		"character that crosses a limit": {strings.Repeat("a", 254) + "€", strings.Repeat("a", 254)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			details := &callDetails{}
+			SetRequestContent(context.WithValue(t.Context(), callDetailsKey{}, details), tc.model, 2)
+			require.Equal(t, tc.want, details.model)
+			require.True(t, utf8.ValidString(details.model))
+			require.Equal(t, 2, details.imageInputs)
+		})
+	}
+}
 
 func TestObservabilityMiddleware_NonStreaming(t *testing.T) {
 	bus := eventbus.NewInMemoryEventBus(10)

@@ -11,8 +11,7 @@ This document explains the key design decisions for the transparent LLM proxy ar
 ## Key Design Principles
 
 1. **Maximum Transparency** 
-   - Proxy modifies only what's absolutely necessary (authorization header)
-   - All other request/response data passes through unchanged
+   - The proxy changes only what is necessary in requests and responses (see [Key Design Principles](architecture.md#key-design-principles))
    - No API-specific client/SDK dependencies
 
 2. **Universal Compatibility**
