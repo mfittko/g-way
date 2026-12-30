@@ -31,7 +31,7 @@ Command-line flags > Environment variables > Configuration files > Defaults
 |----------|------|---------|----------|-------------|
 | `MANAGEMENT_TOKEN` | string | - | **Yes** | Admin API access token. Generate with `openssl rand -base64 32` |
 | `LISTEN_ADDR` | string | `:8080` | No | Server listen address and port |
-| `REQUEST_TIMEOUT` | duration | `30s` | No | Timeout for upstream API requests |
+| `REQUEST_TIMEOUT` | duration | `30s` | No | Limit for receiving a request (header and body) on every route, and for the responses of all routes outside `/v1/`. The provider setting [`timeouts.request`](../guides/api-configuration.md#api-provider-configuration) limits the responses on `/v1/`. |
 | `MAX_REQUEST_SIZE` | int | `10485760` | No | Maximum body size of a proxied request in bytes, without a unit. `0` means no limit. Images and files inside a request count with their base64 size. A larger request gets 413. |
 | `LLM_PROXY_ENFORCE_PROJECT_ACTIVE` | bool | `true` | No | Requests of an inactive project get 403 `project_inactive`. `false` lets them pass. |
 | `LLM_PROXY_ACTIVE_CACHE_TTL` | duration | `5s` | No | A change of the project status takes effect at the latest after this time. |
@@ -457,8 +457,7 @@ apis:
         - gpt-4
         - gpt-3.5-turbo
     timeouts:
-      request: 60s
-      response_header: 30s
+      request: 600s  # idle limit of a call
       idle_connection: 90s
       flush_interval: 100ms
     connection:

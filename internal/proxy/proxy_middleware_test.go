@@ -1,9 +1,15 @@
 package proxy
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,47 +167,149 @@ func TestTimeoutMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
-	t.Run("TimesOutSlowRequests", func(t *testing.T) {
-		// Skip in short mode as this test takes time
-		if testing.Short() {
-			t.Skip("Skipping timeout test in short mode")
-		}
+	// causeAfterDone runs the middleware and returns the cause that ended the context of the handler.
+	causeAfterDone := func(ctx context.Context) (cause error) {
+		handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+			cause = context.Cause(r.Context())
+		}))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/test", nil).WithContext(ctx))
+		return cause
+	}
 
-		// Create a test handler that is slow to respond
-		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			handlerCalled = true
-			time.Sleep(timeout * 2) // Sleep longer than the timeout
-			w.WriteHeader(http.StatusOK)
-		})
-
-		// Apply middleware
-		wrappedHandler := middleware(testHandler)
-
-		// Create a request with longer context timeout
-		ctx, cancel := context.WithTimeout(context.Background(), timeout*3)
+	t.Run("IdleLimitCancelsOnlyTheDerivedContext", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), testGuard)
 		defer cancel()
-		req := httptest.NewRequest(http.MethodGet, "/v1/test", nil).WithContext(ctx)
-		w := httptest.NewRecorder()
-
-		// We expect this to finish and not block because the middleware will time out
-		done := make(chan bool)
-		go func() {
-			wrappedHandler.ServeHTTP(w, req)
-			done <- true
-		}()
-
-		// Wait for handler to complete or timeout
-		select {
-		case <-done:
-			// Request completed
-		case <-time.After(timeout * 3):
-			t.Fatal("Request did not complete in time")
-		}
-
-		// Handler should have been called but response should be context deadline exceeded
-		assert.True(t, handlerCalled)
+		assert.Equal(t, context.DeadlineExceeded, causeAfterDone(ctx))
+		assert.NoError(t, ctx.Err())
 	})
+
+	t.Run("ClientThatLeftIsNoTimeout", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		assert.Equal(t, context.Canceled, causeAfterDone(ctx))
+	})
+
+	t.Run("ResponseControllerReachesTheServerWriter", func(t *testing.T) {
+		errs := make(chan error, 1)
+		front := httptest.NewServer(middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			errs <- http.NewResponseController(w).SetReadDeadline(time.Now().Add(testGuard))
+		})))
+		defer front.Close()
+		res, err := front.Client().Get(front.URL)
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+		assert.NoError(t, <-errs)
+	})
+}
+
+// testGuard ends a test that hangs. It is far above every limit under test.
+const testGuard = 10 * time.Second
+
+func TestHandler_UpstreamWithoutHeaderGets504(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		http2        bool
+		wantProtocol string
+	}{
+		{"HTTP/1.1 upstream", false, "HTTP/1.1"},
+		{"HTTP/2 upstream", true, "HTTP/2.0"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			protocol, canceled := make(chan string, 1), make(chan struct{})
+			upstream := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				protocol <- r.Proto
+				_, _ = io.Copy(io.Discard, r.Body) // an HTTP/1.1 server sees a disconnect only after the body
+				<-r.Context().Done()
+				close(canceled)
+			}))
+			if tt.http2 {
+				upstream.EnableHTTP2 = true
+				upstream.StartTLS()
+			} else {
+				upstream.Start()
+			}
+			defer upstream.Close()
+
+			p, _ := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) {
+				cfg.RequestTimeout = 300 * time.Millisecond
+			})
+			if tt.http2 {
+				roots := x509.NewCertPool()
+				roots.AddCert(upstream.Certificate())
+				p.proxy.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: roots}
+			}
+			front := httptest.NewUnstartedServer(p.Handler())
+			front.Config.ReadTimeout = testGuard
+			front.Config.WriteTimeout = testGuard
+			front.Start()
+			defer front.Close()
+
+			req, err := http.NewRequest(http.MethodPost, front.URL+"/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o"}`))
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+observedToken)
+			client := front.Client()
+			client.Timeout = testGuard
+			res, err := client.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = res.Body.Close() }()
+			body, err := io.ReadAll(res.Body)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusGatewayTimeout, res.StatusCode)
+			assert.Contains(t, string(body), `"code":"timeout"`)
+			assert.Equal(t, tt.wantProtocol, <-protocol)
+			select {
+			case <-canceled:
+			case <-time.After(testGuard):
+				t.Fatal("the upstream request was not canceled")
+			}
+		})
+	}
+}
+
+// The answer must not wait for the rest of a body that is already too large.
+func TestHandler_OversizedBodyOfStalledClientGets413(t *testing.T) {
+	p, _ := newObservedProxy(t, "http://127.0.0.1:1", false, func(cfg *ProxyConfig) {
+		cfg.MaxRequestSize = 10
+	})
+	front := httptest.NewServer(p.Handler())
+	defer front.Close()
+	conn, err := net.Dial("tcp", front.Listener.Addr().String())
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(testGuard)))
+
+	// One chunk of 16 bytes, and no end of the body.
+	_, err = io.WriteString(conn, "POST /v1/chat/completions HTTP/1.1\r\nHost: proxy.test\r\nAuthorization: Bearer "+observedToken+
+		"\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n{\"model\":\"gpt-4o\r\n")
+	require.NoError(t, err)
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	assert.Equal(t, http.StatusRequestEntityTooLarge, res.StatusCode)
+}
+
+func TestNewTransparentProxy_RequestTimeoutDefault(t *testing.T) {
+	fromProvider, err := (&APIConfig{
+		DefaultAPI: "local",
+		APIs:       map[string]*APIProviderConfig{"local": {BaseURL: "http://upstream.test"}},
+	}).GetProxyConfigForAPI("local")
+	require.NoError(t, err)
+
+	for _, tt := range []struct {
+		name   string
+		config ProxyConfig
+		want   time.Duration
+	}{
+		{"missing in the provider file", *fromProvider, 10 * time.Minute},
+		{"missing or zero in a directly built config", ProxyConfig{}, 10 * time.Minute},
+		{"negative", ProxyConfig{RequestTimeout: -time.Second}, 10 * time.Minute},
+		{"set", ProxyConfig{RequestTimeout: time.Second}, time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, newTestProxyWithConfig(tt.config).config.RequestTimeout)
+		})
+	}
 }
 
 func TestMetricsMiddleware(t *testing.T) {

@@ -186,6 +186,9 @@ func NewTransparentProxyWithObservability(config ProxyConfig, validator TokenVal
 	return NewTransparentProxyWithLoggerAndObservability(config, validator, store, logger, obsCfg)
 }
 
+// defaultRequestTimeout applies when ProxyConfig.RequestTimeout is not positive.
+const defaultRequestTimeout = 10 * time.Minute
+
 // NewTransparentProxyWithLogger allows providing a custom logger. If logger is nil
 // a new one is created based on the ProxyConfig.
 func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator, store ProjectStore, logger *zap.Logger) (*TransparentProxy, error) {
@@ -195,6 +198,10 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize logger: %w", err)
 		}
+	}
+
+	if config.RequestTimeout <= 0 {
+		config.RequestTimeout = defaultRequestTimeout
 	}
 
 	// Precompute allowed methods header
@@ -620,7 +627,8 @@ func (p *TransparentProxy) errorHandler(w http.ResponseWriter, r *http.Request, 
 		statusCode = http.StatusRequestEntityTooLarge
 		errorResponse = requestTooLargeResponse
 
-	case errors.Is(err, context.DeadlineExceeded):
+	// An HTTP/2 upstream call returns context.Canceled instead of the cancel cause.
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(context.Cause(r.Context()), context.DeadlineExceeded):
 		statusCode = http.StatusGatewayTimeout
 		errorResponse.Error = "Request timeout"
 		errorResponse.Code = "timeout"
@@ -1081,8 +1089,10 @@ func (p *TransparentProxy) Handler() http.Handler {
 		handler = p.obsMiddleware.Middleware()(handler)
 	}
 
-	// The limit is outermost because the observability middleware already reads the body.
-	return p.limitRequestBody(handler)
+	// The body limit is outside the observability middleware, which already reads the body.
+	handler = p.limitRequestBody(handler)
+
+	return p.TimeoutMiddleware(p.config.RequestTimeout)(handler)
 }
 
 // requestTooLargeResponse is the 413 answer for a body above MaxRequestSize.
@@ -1101,7 +1111,13 @@ func (p *TransparentProxy) limitRequestBody(next http.Handler) http.Handler {
 			return
 		}
 		if r.Body != nil {
-			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			// MaxBytesReader does not unwrap. With another writer than the one of the server,
+			// the 413 answer waits for the rest of the body.
+			serverWriter := w
+			if iw, ok := w.(*idleTimeoutWriter); ok {
+				serverWriter = iw.ResponseWriter
+			}
+			r.Body = http.MaxBytesReader(serverWriter, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -1392,15 +1408,56 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 	}
 }
 
-// TimeoutMiddleware adds a timeout to requests
+// TimeoutMiddleware ends a call when the client gets no response data for the time of timeout.
+// The time counts from the request start and again from each piece of response data.
+// The limit cancels only the context that next receives, with the cause context.DeadlineExceeded.
+// It also replaces the write deadline of the server, so the middleware must be the outermost one.
 func (p *TransparentProxy) TimeoutMiddleware(timeout time.Duration) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), timeout)
-			defer cancel()
-			next.ServeHTTP(w, r.WithContext(ctx))
+			ctx, cancel := context.WithCancelCause(r.Context())
+			defer cancel(nil)
+			timer := time.AfterFunc(timeout, func() { cancel(context.DeadlineExceeded) })
+			defer timer.Stop()
+			iw := &idleTimeoutWriter{ResponseWriter: w, timeout: timeout, timer: timer}
+			iw.restart()
+			next.ServeHTTP(iw, r.WithContext(ctx))
 		})
 	}
+}
+
+// idleTimeoutWriter restarts the idle limit of TimeoutMiddleware with each piece of response data.
+type idleTimeoutWriter struct {
+	http.ResponseWriter
+	timeout time.Duration
+	timer   *time.Timer
+}
+
+func (w *idleTimeoutWriter) restart() {
+	w.timer.Reset(w.timeout)
+	// The write deadline releases a Write to a client that stopped reading.
+	// Writers without deadline support, such as httptest.ResponseRecorder, return an error.
+	_ = http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(w.timeout))
+}
+
+func (w *idleTimeoutWriter) WriteHeader(statusCode int) {
+	w.restart()
+	w.ResponseWriter.WriteHeader(statusCode)
+}
+
+func (w *idleTimeoutWriter) Write(b []byte) (int, error) {
+	w.restart()
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush exists because the inner writers find it with a type assertion.
+func (w *idleTimeoutWriter) Flush() {
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap gives http.ResponseController access to the wrapped writer.
+func (w *idleTimeoutWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // MetricsMiddleware collects metrics about requests

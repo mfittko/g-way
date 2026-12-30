@@ -54,10 +54,11 @@ apis:
       - POST
       - DELETE
     
-    # Timeout settings in seconds
+    # Timeout settings
+    # Optional: response_header sets a shorter limit for the upstream response header.
+    # A non-streamed answer sends its header only when the generation is complete.
     timeouts:
-      request: 120s         # Overall request timeout
-      response_header: 30s  # Timeout for receiving headers
+      request: 600s         # Idle limit: longest time without response data for the client
       idle_connection: 90s  # How long to keep idle connections alive
       flush_interval: 100ms # How often to flush streaming responses
     
@@ -82,8 +83,7 @@ apis:
     allowed_methods:
       - POST
     timeouts:
-      request: 120s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 100ms
     connection:
@@ -102,8 +102,7 @@ apis:
       - GET
       - POST
     timeouts:
-      request: 60s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 100ms
     connection:
@@ -121,8 +120,7 @@ apis:
       - GET
       - POST
     timeouts:
-      request: 90s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 100ms
     connection:
@@ -140,8 +138,7 @@ apis:
     allowed_methods:
       - POST
     timeouts:
-      request: 60s
-      response_header: 30s
+      request: 600s
       idle_connection: 60s
       flush_interval: 100ms
     connection:
@@ -158,8 +155,7 @@ apis:
   #     - GET
   #     - POST
   #   timeouts:
-  #     request: 30s
-  #     response_header: 10s
+  #     request: 600s
   #     idle_connection: 60s
   #     flush_interval: 200ms
   #   connection:

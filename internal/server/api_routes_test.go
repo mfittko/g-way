@@ -72,6 +72,7 @@ apis:
 // configuredProxy is a server from config.New with one project, one token and a counting upstream.
 type configuredProxy struct {
 	t        *testing.T
+	server   *http.Server
 	handler  http.Handler
 	project  string
 	token    string
@@ -123,6 +124,7 @@ apis:
 	srv, err := New(cfg, database.NewDBTokenStoreAdapter(db), db)
 	require.NoError(t, err)
 	require.NoError(t, srv.initializeAPIRoutes())
+	p.server = srv.server
 	p.handler = srv.server.Handler
 
 	var created struct{ ID, Token string }
@@ -219,6 +221,15 @@ func TestShippedOpenAIConfigMatchesFallback(t *testing.T) {
 	assert.Equal(t, want.AllowedMethods, got.AllowedMethods)
 	assert.NotEmpty(t, got.ParamWhitelist)
 	assert.Equal(t, want.ParamWhitelist, got.ParamWhitelist)
+
+	for name, timeouts := range map[string]proxy.TimeoutConfig{
+		"shipped openai":    want.Timeouts,
+		"built-in fallback": got.Timeouts,
+		"shipped anthropic": shipped.APIs["anthropic"].Timeouts,
+	} {
+		assert.Equal(t, 10*time.Minute, timeouts.Request, name)
+		assert.Zero(t, timeouts.ResponseHeader, name)
+	}
 }
 
 // TestAPIRoutesInitialization tests the initialization of API routes

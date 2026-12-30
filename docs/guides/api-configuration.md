@@ -31,8 +31,7 @@ apis:
       - GET
       - POST
     timeouts:
-      request: 60s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 100ms
     connection:
@@ -58,8 +57,8 @@ Each API provider has the following configuration options:
 - `allowed_endpoints`: A list of endpoint paths that are allowed to be accessed. An empty or missing list denies every path. See [Endpoint Matching](#endpoint-matching).
 - `allowed_methods`: A list of HTTP methods that are allowed. An empty or missing list denies every method. See [Method Validation](#method-validation).
 - `timeouts`: Timeout settings for various operations
-  - `request`: Overall request timeout
-  - `response_header`: Timeout for receiving response headers
+  - `request`: Idle limit of a call (default `600s`). A call ends when the client gets no response data for this time, counted from the request start and again from each piece of response data. A stream that still sends data has no time limit. If no response header was sent, the client gets 504 with the code `timeout`. Otherwise the connection closes and the body stays incomplete. See [504 Gateway Timeout](troubleshooting.md#504-gateway-timeout).
+  - `response_header`: (optional) Shorter limit for the response header of the upstream. Without it, only `request` applies. A non-streamed answer sends its header when the generation is complete, so a low value ends long generations.
   - `idle_connection`: How long to keep idle connections alive
   - `flush_interval`: How often to flush streaming responses
 - `connection`: Connection pool settings
@@ -90,8 +89,7 @@ apis:
     required_headers:
       - origin
     timeouts:
-      request: 60s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 100ms
     connection:
