@@ -474,7 +474,7 @@ The chart supports optional Prometheus metrics scraping in two modes:
 
 #### Project Metrics and the Ingress Check
 
-With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests and tokens by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
 
 The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
 
