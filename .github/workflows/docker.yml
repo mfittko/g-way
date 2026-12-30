@@ -115,7 +115,7 @@ jobs:
         run: |
           make docker-smoke IMAGE=llm-proxy:${{ steps.set_tag.outputs.name }}
         env:
-          MANAGEMENT_TOKEN: smoke-token
+          MANAGEMENT_TOKEN: invented-smoke-test-token
 
       - name: Tag and push latest (only after smoke test succeeds)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

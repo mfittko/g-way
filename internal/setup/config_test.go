@@ -19,7 +19,7 @@ func TestSetupConfig_ValidateConfig(t *testing.T) {
 			config: SetupConfig{
 				ConfigPath:      "test.env",
 				OpenAIAPIKey:    "sk-test",
-				ManagementToken: "token",
+				ManagementToken: "invented-token-value",
 				DatabasePath:    "db.sqlite",
 				ListenAddr:      ":8080",
 			},
@@ -29,7 +29,7 @@ func TestSetupConfig_ValidateConfig(t *testing.T) {
 			name: "missing OpenAI key",
 			config: SetupConfig{
 				ConfigPath:      "test.env",
-				ManagementToken: "token",
+				ManagementToken: "invented-token-value",
 				DatabasePath:    "db.sqlite",
 				ListenAddr:      ":8080",
 			},
@@ -40,7 +40,7 @@ func TestSetupConfig_ValidateConfig(t *testing.T) {
 			name: "missing config path",
 			config: SetupConfig{
 				OpenAIAPIKey:    "sk-test",
-				ManagementToken: "token",
+				ManagementToken: "invented-token-value",
 				DatabasePath:    "db.sqlite",
 				ListenAddr:      ":8080",
 			},
@@ -52,7 +52,7 @@ func TestSetupConfig_ValidateConfig(t *testing.T) {
 			config: SetupConfig{
 				ConfigPath:      "test.env",
 				OpenAIAPIKey:    "sk-test",
-				ManagementToken: "token",
+				ManagementToken: "invented-token-value",
 				ListenAddr:      ":8080",
 			},
 			wantErr: true,
@@ -63,7 +63,7 @@ func TestSetupConfig_ValidateConfig(t *testing.T) {
 			config: SetupConfig{
 				ConfigPath:      "test.env",
 				OpenAIAPIKey:    "sk-test",
-				ManagementToken: "token",
+				ManagementToken: "invented-token-value",
 				DatabasePath:    "db.sqlite",
 			},
 			wantErr: true,
@@ -130,7 +130,7 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		config := &SetupConfig{
 			ConfigPath:      configPath,
 			OpenAIAPIKey:    "sk-test-key",
-			ManagementToken: "test-token",
+			ManagementToken: "invented-test-token",
 			DatabasePath:    dbPath,
 			ListenAddr:      ":8080",
 		}
@@ -154,7 +154,7 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		contentStr := string(content)
 		expectedLines := []string{
 			"OPENAI_API_KEY=sk-test-key",
-			"MANAGEMENT_TOKEN=test-token",
+			"MANAGEMENT_TOKEN=invented-test-token",
 			"DATABASE_PATH=" + dbPath,
 			"LISTEN_ADDR=:8080",
 			"LOG_LEVEL=info",
@@ -173,10 +173,11 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 			t.Fatalf("failed to create test file: %v", err)
 		}
 		config := &SetupConfig{
-			ConfigPath:   configPath,
-			OpenAIAPIKey: "sk-test-key",
-			DatabasePath: filepath.Join(tmpDir, "test.db"),
-			ListenAddr:   ":8080",
+			ConfigPath:      configPath,
+			OpenAIAPIKey:    "sk-test-key",
+			ManagementToken: "invented-token-value",
+			DatabasePath:    filepath.Join(tmpDir, "test.db"),
+			ListenAddr:      ":8080",
 		}
 
 		err := config.WriteConfigFile()
@@ -191,10 +192,11 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 
 	t.Run("fails if the file cannot be created", func(t *testing.T) {
 		config := &SetupConfig{
-			ConfigPath:   filepath.Join(t.TempDir(), strings.Repeat("x", 300)), // longer than a file name can be
-			OpenAIAPIKey: "sk-test-key",
-			DatabasePath: filepath.Join(tmpDir, "test.db"),
-			ListenAddr:   ":8080",
+			ConfigPath:      filepath.Join(t.TempDir(), strings.Repeat("x", 300)), // longer than a file name can be
+			OpenAIAPIKey:    "sk-test-key",
+			ManagementToken: "invented-token-value",
+			DatabasePath:    filepath.Join(tmpDir, "test.db"),
+			ListenAddr:      ":8080",
 		}
 
 		err := config.WriteConfigFile()
@@ -222,7 +224,7 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		config := &SetupConfig{
 			ConfigPath:      configPath,
 			OpenAIAPIKey:    "sk-test",
-			ManagementToken: "token",
+			ManagementToken: "invented-token-value",
 			DatabasePath:    dbPath,
 			ListenAddr:      ":8080",
 		}
@@ -252,7 +254,7 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		config := &SetupConfig{
 			ConfigPath:      filepath.Join(existingFile, "cannot-create.env"), // Invalid path
 			OpenAIAPIKey:    "sk-test",
-			ManagementToken: "token",
+			ManagementToken: "invented-token-value",
 			DatabasePath:    filepath.Join(tmpDir, "test.db"),
 			ListenAddr:      ":8080",
 		}
@@ -277,7 +279,7 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		config := &SetupConfig{
 			ConfigPath:      filepath.Join(tmpDir, "test.env"),
 			OpenAIAPIKey:    "sk-test",
-			ManagementToken: "token",
+			ManagementToken: "invented-token-value",
 			DatabasePath:    filepath.Join(existingFile, "cannot-create.db"), // Invalid path
 			ListenAddr:      ":8080",
 		}
@@ -290,6 +292,45 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 			t.Errorf("expected database directory error, got: %v", err)
 		}
 	})
+}
+
+func TestSetup_RefusesWeakManagementToken(t *testing.T) {
+	modes := map[string]func(*SetupConfig) error{
+		"interactive":     (*SetupConfig).WriteConfigFile, // the call of interactive setup
+		"non-interactive": RunNonInteractiveSetup,
+	}
+	reasons := map[string]string{ // by token
+		"QWA1QWB2QWC3QWD":                  "at least 16 characters",
+		"replace_with_secure_random_token": "example value of .env.example",
+	}
+	for mode, run := range modes {
+		for token, reason := range reasons {
+			t.Run(mode+", "+reason, func(t *testing.T) {
+				dir := t.TempDir()
+				err := run(&SetupConfig{
+					ConfigPath:      filepath.Join(dir, "config", "test.env"),
+					OpenAIAPIKey:    "sk-test-key",
+					ManagementToken: token,
+					DatabasePath:    filepath.Join(dir, "data", "test.db"),
+					ListenAddr:      ":8080",
+				})
+				if err == nil {
+					t.Fatal("expected an error, got nil")
+				}
+				for _, want := range []string{"MANAGEMENT_TOKEN", reason, "openssl rand -base64 32"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("error = %q, want to contain %q", err, want)
+					}
+				}
+				if strings.Contains(err.Error(), token[:4]) {
+					t.Errorf("error contains a part of the token: %v", err)
+				}
+				if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+					t.Errorf("setup wrote %v, error %v", entries, err)
+				}
+			})
+		}
+	}
 }
 
 func TestRunNonInteractiveSetup(t *testing.T) {

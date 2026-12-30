@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Config holds all application configuration values loaded from environment variables.
@@ -253,14 +254,32 @@ func New() (*Config, error) {
 	}
 
 	// Validate required settings
-	if config.ManagementToken == "" {
-		return nil, fmt.Errorf("MANAGEMENT_TOKEN environment variable is required")
+	if err := ValidateManagementToken(config.ManagementToken); err != nil {
+		return nil, err
 	}
 	if err := config.validateEnrollment(); err != nil {
 		return nil, err
 	}
 
 	return config, nil
+}
+
+// exampleManagementToken is the value of MANAGEMENT_TOKEN in .env.example.
+const exampleManagementToken = "replace_with_secure_random_token"
+
+// ValidateManagementToken refuses an empty token, a token below 16 characters
+// and the example value of .env.example. The error never contains the token.
+func ValidateManagementToken(token string) error {
+	const recovery = "Generate a token with: openssl rand -base64 32"
+	switch {
+	case token == "":
+		return fmt.Errorf("MANAGEMENT_TOKEN environment variable is required")
+	case utf8.RuneCountInString(token) < 16:
+		return fmt.Errorf("MANAGEMENT_TOKEN must have at least 16 characters. %s", recovery)
+	case token == exampleManagementToken:
+		return fmt.Errorf("MANAGEMENT_TOKEN is the public example value of .env.example. %s", recovery)
+	}
+	return nil
 }
 
 // validateEnrollment checks the enrollment settings when ENROLLMENT_KEY is set.

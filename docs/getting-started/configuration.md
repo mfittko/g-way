@@ -29,7 +29,7 @@ Command-line flags > Environment variables > Configuration files > Defaults
 
 | Variable | Type | Default | Required | Description |
 |----------|------|---------|----------|-------------|
-| `MANAGEMENT_TOKEN` | string | - | **Yes** | Admin API access token. Generate with `openssl rand -base64 32` |
+| `MANAGEMENT_TOKEN` | string | - | **Yes** | Admin API access token. It must have at least 16 characters and differ from the example value of `.env.example`. Generate with `openssl rand -base64 32` |
 | `LISTEN_ADDR` | string | `:8080` | No | Server listen address and port |
 | `REQUEST_TIMEOUT` | duration | `30s` | No | Limit for receiving a request (header and body) on every route, and for the responses of all routes outside `/v1/`. The provider setting [`timeouts.request`](../guides/api-configuration.md#api-provider-configuration) limits the responses on `/v1/`. |
 | `MAX_REQUEST_SIZE` | int | `10485760` | No | Maximum body size of a proxied request in bytes, without a unit. `0` means no limit. Images and files inside a request count with their base64 size. A larger request gets 413. |
@@ -469,7 +469,7 @@ apis:
 
 The proxy validates configuration at startup and will fail if:
 
-- `MANAGEMENT_TOKEN` is not set
+- `MANAGEMENT_TOKEN` is not set, has fewer than 16 characters or is the example value of `.env.example` (the admin service also fails)
 - `DATABASE_URL` is invalid (when using PostgreSQL)
 - `ENCRYPTION_KEY` is not 32 bytes (when provided)
 - `ENCRYPTION_KEY` is missing and the database holds encrypted or hashed values, or the key decrypts none of the encrypted provider keys (see [Fail-Fast Enforcement](../security/encryption.md#fail-fast-enforcement))

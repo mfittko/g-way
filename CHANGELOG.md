@@ -6,6 +6,12 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ---
 
+## December 30, 2026
+
+### Changed
+
+- **Weak management tokens stop the start** ([#34](https://github.com/mfittko/g-way/issues/34)): The proxy and the admin service exit at the start if `MANAGEMENT_TOKEN` has fewer than 16 characters or is the example value of `.env.example`. `llm-proxy setup` refuses the same tokens and writes no file. The error names the reason and the command `openssl rand -base64 32`. Before the update, set a new value for both services if your token is weak. Scripts and CLI calls that use the old token need the new one.
+
 ## December 29, 2026
 
 ### Changed

@@ -309,6 +309,7 @@ func TestRunSetup_ConfigFile(t *testing.T) {
 		typedPath   bool // the path comes from the path question, not from --config
 		existing    string
 		noKey       bool
+		weakToken   bool
 		wantRefusal bool
 		wantError   string
 	}{
@@ -319,6 +320,8 @@ func TestRunSetup_ConfigFile(t *testing.T) {
 		{name: "interactive, new file", interactive: true},
 		{name: "interactive, new file at typed path", interactive: true, typedPath: true},
 		{name: "interactive, no provider key", interactive: true, noKey: true, wantError: "OpenAI API key is required"},
+		{name: "non-interactive, weak management token", weakToken: true, wantError: "at least 16 characters"},
+		{name: "interactive, weak management token", interactive: true, weakToken: true, wantError: "at least 16 characters"},
 		{name: "interactive, existing file", interactive: true, existing: "file", wantRefusal: true},
 		{name: "interactive, existing file at typed path", interactive: true, typedPath: true, existing: "file", wantRefusal: true},
 		{name: "interactive, dangling symlink", interactive: true, existing: "symlink", wantRefusal: true},
@@ -340,6 +343,11 @@ func TestRunSetup_ConfigFile(t *testing.T) {
 			if tt.noKey {
 				openAIAPIKey = ""
 				input = "\n"
+			}
+			if tt.weakToken && tt.interactive {
+				input = strings.Replace(input, "invented-typed-token", "short-token", 1)
+			} else if tt.weakToken {
+				managementToken = "short-token"
 			}
 			symlinkTarget := filepath.Join(dir, "missing-target")
 			switch tt.existing {

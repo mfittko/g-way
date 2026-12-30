@@ -19,7 +19,7 @@
 ### 3. Open browser and test:
 1. Go to http://localhost:8081
 2. You should see the login screen
-3. Enter your management token: `4cb90213b1c1f48f675eab059abb0774a10d82e8a553a7a83fbf5ad47c896116`
+3. Enter your management token: `<MANAGEMENT_TOKEN of your .env file>`
 4. You should be redirected to the dashboard
 
 ### 4. Test the list views:

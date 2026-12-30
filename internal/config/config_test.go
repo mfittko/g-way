@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"os"
 	"strings"
 	"testing"
@@ -129,7 +130,7 @@ func TestNew(t *testing.T) {
 		os.Clearenv()
 
 		// Set required fields
-		if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 
@@ -151,8 +152,8 @@ func TestNew(t *testing.T) {
 		if config.DatabasePath != "./data/llm-proxy.db" {
 			t.Errorf("Expected DatabasePath to be ./data/llm-proxy.db, got %s", config.DatabasePath)
 		}
-		if config.ManagementToken != "test-token" {
-			t.Errorf("Expected ManagementToken to be test-token, got %s", config.ManagementToken)
+		if config.ManagementToken != "invented-test-token" {
+			t.Errorf("Expected ManagementToken to be invented-test-token, got %s", config.ManagementToken)
 		}
 		if config.CacheStatsBufferSize != 1000 {
 			t.Errorf("Expected CacheStatsBufferSize to be 1000, got %d", config.CacheStatsBufferSize)
@@ -179,7 +180,7 @@ func TestNew(t *testing.T) {
 		if err := os.Setenv("DATABASE_PATH", "./test.db"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
-		if err := os.Setenv("MANAGEMENT_TOKEN", "custom-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-custom-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 		if err := os.Setenv("LOG_LEVEL", "debug"); err != nil {
@@ -207,8 +208,8 @@ func TestNew(t *testing.T) {
 		if config.DatabasePath != "./test.db" {
 			t.Errorf("Expected DatabasePath to be ./test.db, got %s", config.DatabasePath)
 		}
-		if config.ManagementToken != "custom-token" {
-			t.Errorf("Expected ManagementToken to be custom-token, got %s", config.ManagementToken)
+		if config.ManagementToken != "invented-custom-token" {
+			t.Errorf("Expected ManagementToken to be invented-custom-token, got %s", config.ManagementToken)
 		}
 		if config.LogLevel != "debug" {
 			t.Errorf("Expected LogLevel to be debug, got %s", config.LogLevel)
@@ -220,7 +221,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("UsageStatsBufferSizeFallback", func(t *testing.T) {
 		os.Clearenv()
-		if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 		if err := os.Setenv("CACHE_STATS_BUFFER_SIZE", "2000"); err != nil {
@@ -241,7 +242,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("UsageStatsBufferSizeOverride", func(t *testing.T) {
 		os.Clearenv()
-		if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 		if err := os.Setenv("CACHE_STATS_BUFFER_SIZE", "2000"); err != nil {
@@ -265,7 +266,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("UsageStatsBufferSizeInvalidFallsBack", func(t *testing.T) {
 		os.Clearenv()
-		if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 		if err := os.Setenv("CACHE_STATS_BUFFER_SIZE", "2000"); err != nil {
@@ -303,7 +304,7 @@ func TestNew(t *testing.T) {
 		os.Clearenv()
 
 		// Set required fields
-		if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+		if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 			t.Fatalf("Failed to set environment variable: %v", err)
 		}
 
@@ -570,7 +571,7 @@ func TestConfig_ProjectActiveGuard(t *testing.T) {
 	os.Clearenv()
 
 	// Set required fields
-	if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+	if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 		t.Fatalf("Failed to set environment variable: %v", err)
 	}
 
@@ -640,7 +641,7 @@ func TestConfig_DistributedRateLimit(t *testing.T) {
 	os.Clearenv()
 
 	// Set required fields
-	if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+	if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 		t.Fatalf("Failed to set environment variable: %v", err)
 	}
 
@@ -737,6 +738,55 @@ func TestConfig_RedisStreamsDefaults(t *testing.T) {
 	}
 }
 
+func TestNew_ManagementToken(t *testing.T) {
+	envExample, err := os.ReadFile("../../.env.example")
+	if err != nil {
+		t.Fatalf("Failed to read .env.example: %v", err)
+	}
+	_, rest, found := strings.Cut(string(envExample), "\nMANAGEMENT_TOKEN=")
+	example, _, _ := strings.Cut(rest, "\n")
+	if !found || example == "" {
+		t.Fatal("Expected an example value of MANAGEMENT_TOKEN in .env.example")
+	}
+
+	const command = "openssl rand -base64 32"
+	tests := []struct {
+		name      string
+		token     string
+		wantError []string // nil: accepted
+	}{
+		{"empty", "", []string{"MANAGEMENT_TOKEN environment variable is required"}},
+		{"15 characters", rand.Text()[:15], []string{"MANAGEMENT_TOKEN", "at least 16 characters", command}},
+		{"15 characters of two bytes", strings.Repeat("ü", 15), []string{"MANAGEMENT_TOKEN", "at least 16 characters", command}},
+		{"example value of .env.example", example, []string{"MANAGEMENT_TOKEN", "example value of .env.example", command}},
+		{"16 random characters", rand.Text()[:16], nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("MANAGEMENT_TOKEN", tt.token)
+			t.Setenv("ENROLLMENT_KEY", "")
+			_, err := New()
+			if tt.wantError == nil {
+				if err != nil {
+					t.Fatalf("Expected no error, got %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("Expected an error")
+			}
+			for _, want := range tt.wantError {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("Expected the error to contain %q, got %v", want, err)
+				}
+			}
+			if tt.token != "" && strings.Contains(err.Error(), tt.token[:4]) {
+				t.Errorf("Error contains a part of the token: %v", err)
+			}
+		})
+	}
+}
+
 func TestConfig_Enrollment(t *testing.T) {
 	const enrollmentKey = "enrollment-key-value"
 	const unset = "<unset>"
@@ -744,7 +794,7 @@ func TestConfig_Enrollment(t *testing.T) {
 	setEnv := func(t *testing.T, overrides map[string]string) {
 		t.Helper()
 		env := map[string]string{
-			"MANAGEMENT_TOKEN":                  "test-token",
+			"MANAGEMENT_TOKEN":                  "invented-test-token",
 			"ENROLLMENT_KEY":                    enrollmentKey,
 			"ENROLLMENT_PROJECT_ID":             "project-1",
 			"ENROLLMENT_TOKEN_MAX_REQUESTS":     "500",
@@ -880,7 +930,7 @@ func TestConfig_RedisStreamsFromEnv(t *testing.T) {
 		_ = os.Unsetenv("REDIS_STREAM_BATCH_SIZE")
 	}()
 
-	if err := os.Setenv("MANAGEMENT_TOKEN", "test-token"); err != nil {
+	if err := os.Setenv("MANAGEMENT_TOKEN", "invented-test-token"); err != nil {
 		t.Fatalf("Failed to set MANAGEMENT_TOKEN: %v", err)
 	}
 	if err := os.Setenv("REDIS_STREAM_KEY", "custom-events"); err != nil {
