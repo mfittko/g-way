@@ -13,7 +13,6 @@ type cachedResponse struct {
 	headers    http.Header
 	body       []byte
 	expiresAt  time.Time
-	vary       string // Vary header from upstream response for per-response cache key generation
 }
 
 // httpCache is a minimal cache interface used by the proxy cache layer.
@@ -67,7 +66,7 @@ func (c *inMemoryCache) Get(key string) (cachedResponse, bool) {
 }
 
 func (c *inMemoryCache) Set(key string, value cachedResponse) {
-	size := int64(cacheEntryOverhead + len(key) + len(value.vary) + len(value.body))
+	size := int64(cacheEntryOverhead + len(key) + len(value.body))
 	for name, vals := range value.headers {
 		for _, v := range vals {
 			size += int64(len(name) + len(v))

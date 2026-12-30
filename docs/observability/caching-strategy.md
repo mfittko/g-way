@@ -41,7 +41,7 @@ A cache key has these parts:
 
 1. **Method, path and query**: The query names are sorted. A query that does not parse is used unchanged
 2. **Project ID**: It comes from the validated token, so a project receives only its own entries
-3. **Header values**: The headers that the upstream names in `Vary`, or `Accept`, `Accept-Encoding` and `Accept-Language`
+3. **Header values**: The values of `Accept`, `Accept-Encoding` and `Accept-Language`. A response is not cached when a `Vary` line of the upstream names another header or `*`. `Origin` is allowed, because the proxy sets the CORS headers for each request
 4. **Body hash**: Only for POST. The proxy computes it and ignores an `X-Body-Hash` header of the client. A chunked body, or a body above `HTTP_CACHE_MAX_OBJECT_BYTES`, has no hash, and the request does not use the cache
 5. **Lifetime**: Only when the client asks for one with `Cache-Control: public, max-age=N` or `s-maxage=N`. Requests without this header never receive such an entry
 
@@ -85,7 +85,7 @@ TTL (Time-To-Live) is determined through a precedence hierarchy:
 2. **Client-Forced Caching**:
    - When client sends `Cache-Control: public, max-age=N` on request
    - Used for POST requests or when upstream lacks cache directives
-   - Applies only to status 200, and never when the upstream sends `no-store`, `private` or `Vary: *`
+   - Applies only to status 200, and never when the upstream sends `no-store` or `private`
    - Applies also when the upstream sends `no-cache`, because only requests of the same project with the same lifetime receive the entry
 
 ### Cache Invalidation
@@ -149,16 +149,23 @@ func CachingMiddleware(cacheClient *redis.Client, config CacheConfig) Middleware
 
 Streaming responses require special consideration:
 
-1. **No Caching by Default**: Streaming responses won't be cached by default
-2. **Optional Caching**: Configuration option to cache the complete aggregated response
-3. **Partial Caching**: Cache initial parts of responses if appropriate
+1. **No Caching by Default**: `HTTP_CACHE_STREAM_RESPONSES=true` turns on the caching of streams
+2. **Complete Streams Only**: A stream that the client aborts, or that the idle limit cuts, is not cached
+3. **Size Limit**: The client gets a stream above `HTTP_CACHE_MAX_OBJECT_BYTES` whole, and the proxy does not cache it
+
+The proxy also does not cache an HTTP/1 response, streamed or not, that has no length and ends only with the connection. A cut answer looks complete there. There are two exceptions:
+
+- A gzip answer that the proxy decompresses is cached, because the proxy detects the cut. An empty one is not cached
+- An answer to `HEAD` is cached, because it has no body
+
+A request whose `Connection` header names `Accept`, `Accept-Encoding` or `Accept-Language` does not use the cache. The proxy removes the named header before the upstream call, so the answer does not belong to the value in the key.
 
 ### Cache Control Headers
 
 The proxy will respect and implement standard cache control headers:
 
 1. **Support for Client Headers**:
-   - `Cache-Control: no-cache` - Verify with origin before using cached copy
+   - `Cache-Control: no-cache` or `max-age=0` - The request goes to the upstream. The proxy adds no `If-None-Match` or `If-Modified-Since`, and validators of the client stay. A new cacheable answer replaces the entry
    - `Cache-Control: no-store` - Skip caching entirely
 
 2. **Adding Response Headers**:
@@ -211,11 +218,11 @@ The core caching system has been implemented and is available in the proxy:
 3. **Request Method Support**
    - GET/HEAD caching by default when upstream permits
    - Optional POST caching when client opts in via request `Cache-Control`
-   - Conservative `Vary` handling with subset of request headers
+   - `Vary` handling for `Accept`, `Accept-Encoding`, `Accept-Language` and `Origin`
 
 4. **Streaming Response Support**
    - Captures streaming responses while serving to client
-   - Stores complete response after streaming completion
+   - Stores only a complete stream within the size limit
    - Subsequent requests serve from cache immediately
 
 5. **Observability Integration**
@@ -232,7 +239,6 @@ The core caching system has been implemented and is available in the proxy:
 
 1. **Advanced Cache Control**
    - `stale-while-revalidate` and `stale-if-error` support
-   - Full per-response `Vary` header handling
    - Upstream conditional revalidation (If-None-Match/If-Modified-Since)
 
 2. **Management Features**

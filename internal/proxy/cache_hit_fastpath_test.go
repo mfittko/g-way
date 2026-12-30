@@ -408,7 +408,7 @@ func (f *cacheFixture) send(method, target, tokenString string, body io.Reader, 
 	req := httptest.NewRequest(method, target, body)
 	req.Header.Set("Authorization", "Bearer "+tokenString)
 	for i := 0; i < len(headers); i += 2 {
-		req.Header.Set(headers[i], headers[i+1])
+		req.Header.Add(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
 	f.proxy.Handler().ServeHTTP(w, req)

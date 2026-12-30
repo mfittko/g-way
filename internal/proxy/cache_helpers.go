@@ -6,11 +6,17 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// cacheKeyFormat is part of every key. Change it when entries of the previous version must not be served.
+const cacheKeyFormat = "v2"
+
+// cacheKeyHeaders are the request headers whose values are part of the key.
+var cacheKeyHeaders = []string{"Accept", "Accept-Encoding", "Accept-Language"}
 
 // CacheKeyPrefix returns the first part of the key of every cache entry for the method and URL,
 // for all projects and header values.
@@ -21,7 +27,7 @@ func CacheKeyPrefix(method string, u *url.URL) string {
 		query = values.Encode()
 	}
 	// Host/scheme are intentionally excluded to keep keys stable across proxy ↔ upstream phases.
-	sum := sha256.Sum256([]byte(method + "|" + u.Path + "|" + query))
+	sum := sha256.Sum256([]byte(cacheKeyFormat + "|" + method + "|" + u.Path + "|" + query))
 	return hex.EncodeToString(sum[:]) + "|"
 }
 
@@ -36,11 +42,11 @@ func generateCacheKey(r *http.Request, projectID string, headersToInclude []stri
 	vb := strings.Builder{}
 	if len(headersToInclude) > 0 {
 		for _, hk := range headersToInclude {
-			if v := r.Header.Get(hk); v != "" {
+			if v := strings.Join(r.Header.Values(hk), ","); v != "" {
 				vb.WriteString(strings.ToLower(hk))
 				vb.WriteString(":")
 				vb.WriteString(strings.TrimSpace(v))
-				vb.WriteString("|")
+				vb.WriteString("\n") // a header value cannot contain a newline
 			}
 		}
 	}
@@ -72,47 +78,42 @@ func generateCacheKey(r *http.Request, projectID string, headersToInclude []stri
 
 // CacheKeyFromRequest returns the key that a request of the project looks up.
 func CacheKeyFromRequest(r *http.Request, projectID string) string {
-	// Conservative subset until per-response Vary handling is applied by caller
-	return generateCacheKey(r, projectID, []string{"Accept", "Accept-Encoding", "Accept-Language"})
+	return generateCacheKey(r, projectID, cacheKeyHeaders)
 }
 
-// CacheKeyFromRequestWithVary generates a cache key using the specified Vary header
-// from the upstream response. This enables per-response driven cache key generation.
-//
-// Behavior:
-//   - When vary is empty or "*", this function returns a key that ignores header values
-//     (treated as "no vary" for key generation purposes).
-//   - Header names parsed from vary are normalized to canonical MIME header names.
-func CacheKeyFromRequestWithVary(r *http.Request, projectID, vary string) string {
-	var headers []string
-	if vary != "" && vary != "*" {
-		headers = parseVaryHeader(vary)
-		sort.Strings(headers) // ensure consistent ordering
-	}
-	return generateCacheKey(r, projectID, headers)
-}
-
-// parseVaryHeader parses a Vary header value and returns the list of header names.
-// It handles comma-separated values and normalizes header names.
-func parseVaryHeader(vary string) []string {
-	if vary == "" || vary == "*" {
-		return nil
-	}
-
-	var headers []string
-	parts := strings.Split(vary, ",")
-	for _, part := range parts {
-		header := strings.TrimSpace(part)
-		if header != "" {
-			headers = append(headers, normalizeHeaderName(header))
+// listedHeaderNames returns the canonical header names that all lines of the field list, for example Vary.
+func listedHeaderNames(h http.Header, field string) []string {
+	var names []string
+	for _, part := range strings.Split(strings.Join(h.Values(field), ","), ",") {
+		if name := strings.TrimSpace(part); name != "" {
+			names = append(names, textproto.CanonicalMIMEHeaderKey(name))
 		}
 	}
-	return headers
+	return names
 }
 
-// normalizeHeaderName canonicalizes a header name for consistent lookups.
-func normalizeHeaderName(name string) string {
-	return textproto.CanonicalMIMEHeaderKey(name)
+// variesOutsideCacheKey reports whether the response depends on a request header that is not in the key.
+// Origin is allowed, because the proxy sets the CORS headers for each request.
+func variesOutsideCacheKey(h http.Header) bool {
+	return slices.ContainsFunc(listedHeaderNames(h, "Vary"), func(name string) bool {
+		return name != "Origin" && !slices.Contains(cacheKeyHeaders, name)
+	})
+}
+
+// connectionNamesKeyHeader reports whether Connection names a header of the key.
+// ReverseProxy removes such a header, so the upstream answers without the value that is in the key.
+func connectionNamesKeyHeader(h http.Header) bool {
+	return slices.ContainsFunc(listedHeaderNames(h, "Connection"), func(name string) bool {
+		return slices.Contains(cacheKeyHeaders, name)
+	})
+}
+
+// endsWithConnection reports whether only the end of the connection marks the end of the body.
+// A cut body then looks complete. The transport detects a cut body that it decompresses,
+// except when the body has no byte. The callers do not store such an empty body.
+func endsWithConnection(res *http.Response) bool {
+	return res.ProtoMajor == 1 && res.ContentLength < 0 && len(res.TransferEncoding) == 0 &&
+		!res.Uncompressed && res.Request.Method != http.MethodHead
 }
 
 func isResponseCacheable(res *http.Response, allowStreaming bool) bool {
@@ -140,9 +141,6 @@ func isResponseCacheable(res *http.Response, allowStreaming bool) bool {
 	}
 	// Streaming responses are only cacheable when explicitly enabled.
 	if strings.Contains(res.Header.Get("Content-Type"), "text/event-stream") && !allowStreaming {
-		return false
-	}
-	if res.Header.Get("Vary") == "*" {
 		return false
 	}
 	return true
@@ -261,7 +259,8 @@ func cloneHeadersForCache(h http.Header) http.Header {
 	}
 	out := http.Header{}
 	for k, vals := range h {
-		if _, ok := drop[k]; ok {
+		// The proxy sets the CORS headers for each request.
+		if _, ok := drop[k]; ok || strings.HasPrefix(k, "Access-Control-") {
 			continue
 		}
 		for _, v := range vals {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/sofatutor/llm-proxy/internal/audit"
@@ -112,7 +113,8 @@ func ProjectActiveGuardMiddleware(enforceActive bool, checker ProjectActiveCheck
 	}
 }
 
-func applyCORSResponseHeaders(w http.ResponseWriter, r *http.Request) {
+// applyCORSResponseHeaders sets the CORS headers in h for a request with an Origin header.
+func applyCORSResponseHeaders(h http.Header, r *http.Request) {
 	if r == nil {
 		return
 	}
@@ -122,13 +124,15 @@ func applyCORSResponseHeaders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Access-Control-Allow-Origin", origin)
-	w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, X-Proxy-ID, X-LLM-Proxy-Remote-Duration, X-LLM-Proxy-Remote-Duration-Ms")
-	w.Header().Add("Vary", "Origin")
+	h.Set("Access-Control-Allow-Origin", origin)
+	h.Set("Access-Control-Expose-Headers", "X-Request-ID, X-Proxy-ID, X-LLM-Proxy-Remote-Duration, X-LLM-Proxy-Remote-Duration-Ms")
+	if !slices.Contains(listedHeaderNames(h, "Vary"), "Origin") {
+		h.Add("Vary", "Origin")
+	}
 }
 
 func writeErrorResponseForRequest(w http.ResponseWriter, r *http.Request, statusCode int, errorResp ErrorResponse) {
-	applyCORSResponseHeaders(w, r)
+	applyCORSResponseHeaders(w.Header(), r)
 	writeErrorResponse(w, statusCode, errorResp)
 }
 
