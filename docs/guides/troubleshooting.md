@@ -463,7 +463,7 @@ A restart of the admin service signs out every administrator, also with "Keep me
 - Run more dispatcher instances with the same `REDIS_CONSUMER_GROUP`
 - Monitor dispatcher lag
 
-See [Instrumentation Guide - Production Reliability](instrumentation.md#production-reliability-warning-event-retention--loss).
+See [Instrumentation Guide - Redis Streams Backend](../observability/instrumentation.md#redis-streams-backend-recommended-for-production).
 
 ## Performance Issues
 
