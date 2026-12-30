@@ -321,6 +321,21 @@ func newDispatcherConfig(service string, batchSize int) dispatcher.Config {
 	}
 }
 
+// streamDuration returns the duration in an environment variable, or the fallback if the variable is empty or invalid.
+// Zero is invalid: a block time of 0 blocks the read without end, and a claim time of 0 takes events that are in progress.
+func streamDuration(logger *zap.Logger, name string, fallback time.Duration) time.Duration {
+	value := os.Getenv(name)
+	if value == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		logger.Warn("Invalid "+name+" value; using default", zap.String(name, value), zap.Error(err), zap.Duration("default", fallback))
+		return fallback
+	}
+	return d
+}
+
 // runDispatcher is the main function for the dispatcher command
 func runDispatcher(cmd *cobra.Command, args []string) {
 	ctx := context.Background()
@@ -392,22 +407,8 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 				config.MaxLen = maxLen
 			}
 		}
-		if blockTimeStr := os.Getenv("REDIS_STREAM_BLOCK_TIME"); blockTimeStr != "" {
-			blockTime, err := time.ParseDuration(blockTimeStr)
-			if err != nil {
-				logger.Warn("Invalid REDIS_STREAM_BLOCK_TIME value; using default", zap.String("REDIS_STREAM_BLOCK_TIME", blockTimeStr), zap.Error(err), zap.Duration("default", config.BlockTimeout))
-			} else {
-				config.BlockTimeout = blockTime
-			}
-		}
-		if claimTimeStr := os.Getenv("REDIS_STREAM_CLAIM_TIME"); claimTimeStr != "" {
-			claimTime, err := time.ParseDuration(claimTimeStr)
-			if err != nil {
-				logger.Warn("Invalid REDIS_STREAM_CLAIM_TIME value; using default", zap.String("REDIS_STREAM_CLAIM_TIME", claimTimeStr), zap.Error(err), zap.Duration("default", config.ClaimMinIdleTime))
-			} else {
-				config.ClaimMinIdleTime = claimTime
-			}
-		}
+		config.BlockTimeout = streamDuration(logger, "REDIS_STREAM_BLOCK_TIME", config.BlockTimeout)
+		config.ClaimMinIdleTime = streamDuration(logger, "REDIS_STREAM_CLAIM_TIME", config.ClaimMinIdleTime)
 		if batchSizeStr := os.Getenv("REDIS_STREAM_BATCH_SIZE"); batchSizeStr != "" {
 			batchSize, err := strconv.ParseInt(batchSizeStr, 10, 64)
 			if err != nil {

@@ -15,6 +15,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestNewBenchmarkHTTPClient_ConfiguresReusableTransport(t *testing.T) {
@@ -52,6 +54,30 @@ func TestNewDispatcherConfig_Batching(t *testing.T) {
 			cfg := newDispatcherConfig(tt.service, 250)
 			assert.Equal(t, tt.wantBatch, cfg.BatchSize, "batch size")
 			assert.Equal(t, tt.wantWorkers, cfg.Workers, "workers")
+		})
+	}
+}
+
+func TestStreamDuration(t *testing.T) {
+	const name, fallback = "REDIS_STREAM_TEST_TIME", 30 * time.Second
+	tests := []struct {
+		value    string
+		want     time.Duration
+		wantLogs int
+	}{
+		{"", fallback, 0},
+		{"2s", 2 * time.Second, 0},
+		{"0", fallback, 1},
+		{"0s", fallback, 1},
+		{"-1s", fallback, 1},
+		{"30", fallback, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv(name, tt.value)
+			core, logs := observer.New(zap.WarnLevel)
+			assert.Equal(t, tt.want, streamDuration(zap.New(core), name, fallback))
+			assert.Equal(t, tt.wantLogs, logs.FilterMessage("Invalid "+name+" value; using default").Len(), "warnings")
 		})
 	}
 }

@@ -43,11 +43,11 @@ func (f *fakeRedisStreamsClient) XPending(_ context.Context, _, _ string) (*redi
 	return &redis.XPending{Count: f.pendingCount}, nil
 }
 
-func (f *fakeRedisStreamsClient) XPendingExt(_ context.Context, _ *redis.XPendingExtArgs) ([]redis.XPendingExt, error) {
-	return nil, nil
+func (f *fakeRedisStreamsClient) XAutoClaim(_ context.Context, _ *redis.XAutoClaimArgs) ([]redis.XMessage, string, error) {
+	return nil, "0-0", nil
 }
 
-func (f *fakeRedisStreamsClient) XClaim(_ context.Context, _ *redis.XClaimArgs) ([]redis.XMessage, error) {
+func (f *fakeRedisStreamsClient) XClaimJustID(_ context.Context, _ *redis.XClaimArgs) ([]string, error) {
 	return nil, nil
 }
 

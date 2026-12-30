@@ -187,7 +187,7 @@ The async event bus handles observability events for all API calls.
 | `OBSERVABILITY_BUFFER_SIZE` | int | `1000` | Event buffer size (for in-memory backend) |
 | `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` | int64 | `65536` | Max bytes of request body captured into observability events (does not affect proxying) |
 | `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Max bytes of response body captured into observability events (does not affect proxying). A longer uncompressed event stream also keeps its last 16 KB. |
-| `FILE_EVENT_LOG` | string | - | Path to persistent event log file |
+| `FILE_EVENT_LOG` | string | - | Path to the event log file of the server. Only for the `in-memory` bus; with another bus, the server refuses to start. |
 | `LLM_PROXY_EVENT_BUS` | string | `redis-streams` | Event bus backend: `redis-streams` or `in-memory` |
 | `REDIS_ADDR` | string | `localhost:6379` | Redis address for event bus |
 | `REDIS_DB` | int | `0` | Redis database number |
@@ -200,8 +200,8 @@ The async event bus handles observability events for all API calls.
 | `REDIS_CONSUMER_GROUP` | string | `llm-proxy-dispatchers` | Consumer group name |
 | `REDIS_CONSUMER_NAME` | string | auto-generated | Consumer name (unique per instance) |
 | `REDIS_STREAM_MAX_LEN` | int | `10000` | Max stream length (0 = unlimited) |
-| `REDIS_STREAM_BLOCK_TIME` | duration | `5s` | Block timeout for reading |
-| `REDIS_STREAM_CLAIM_TIME` | duration | `30s` | Min idle time before claiming pending messages |
+| `REDIS_STREAM_BLOCK_TIME` | duration | `5s` | Block timeout for reading. The dispatcher uses the default for 0 or a negative value. |
+| `REDIS_STREAM_CLAIM_TIME` | duration | `30s` | Min idle time before claiming pending messages. The dispatcher uses the default for 0 or a negative value. |
 | `REDIS_STREAM_BATCH_SIZE` | int | `100` | Batch size for reading messages |
 
 ### Event Dispatcher

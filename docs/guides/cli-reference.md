@@ -740,10 +740,14 @@ llm-proxy openai chat --token <generated-token>
 # 1. Non-interactive setup
 llm-proxy setup --openai-key sk-... --management-token secure-token --skip-project
 
-# 2. Start server with file event logging
-FILE_EVENT_LOG=./events.jsonl llm-proxy server
+# 2. Start the server, which publishes events to Redis
+llm-proxy server
 
-# 3. Create projects and tokens via API or CLI as needed
+# 3. Write the events to a file (in another terminal)
+# FILE_EVENT_LOG and --file-event-log work only with LLM_PROXY_EVENT_BUS=in-memory
+llm-proxy dispatcher --service file --endpoint ./events.jsonl
+
+# 4. Create projects and tokens via API or CLI as needed
 ```
 
 ### Token Management Workflow

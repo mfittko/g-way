@@ -6,7 +6,7 @@ Asynchronous, non-blocking event bus for observability and instrumentation event
 
 - **Non-blocking Event Publishing**: Events published asynchronously to avoid blocking request handling
 - **Fan-out Broadcasting**: Multiple subscribers receive all published events (in-memory backend only)
-- **Backend Flexibility**: In-memory (single process) or Redis Streams (distributed with guaranteed delivery)
+- **Backend Flexibility**: In-memory (single process) or Redis Streams (distributed, see [Delivery Guarantee](#delivery-guarantee))
 - **Graceful Degradation**: Buffer overflow drops events rather than blocking (in-memory backend)
 - **At-least-once Delivery**: Redis Streams backend with consumer groups, acknowledgment, and crash recovery
 
@@ -52,15 +52,15 @@ Best for single-process deployments and local development.
 
 ### Redis Streams EventBus (Recommended for Production)
 
-Best for distributed deployments requiring durable, guaranteed delivery with consumer groups.
+Best for distributed deployments that need durable delivery with consumer groups. It needs Redis 7.0 or newer, because older versions keep trimmed messages pending.
 
 | Feature | Behavior |
 |---------|----------|
 | Delivery | At-least-once with acknowledgment |
 | Storage | Redis Streams with JSON serialization |
 | Consumer Groups | Multiple dispatcher instances share workload |
-| Acknowledgment | XACK after successful processing |
-| Pending Recovery | Claims stuck messages from crashed consumers |
+| Acknowledgment | The subscriber calls `Acknowledge()` with the `StreamID` of the event. The bus repeats a failed XACK. |
+| Pending Recovery | Claims messages that no consumer renewed for the claim time, after a stop, a crash or a lost reply |
 | Trimming | Automatic via MaxLen (approximate) |
 | Blocking Read | Configurable block timeout for efficiency |
 
@@ -72,8 +72,26 @@ Redis Streams implements the competing consumers pattern:
 
 1. **Publishing**: Events are added to stream via XADD
 2. **Consuming**: Dispatchers read via XREADGROUP with consumer groups
-3. **Acknowledgment**: Successfully processed messages are acknowledged with XACK
-4. **Recovery**: Pending messages from crashed consumers are claimed via XCLAIM
+3. **Acknowledgment**: The dispatcher acknowledges a message with XACK when the backend accepted or refused it
+4. **Renewal**: XCLAIM with JUSTID resets the idle time of the messages in progress, three times per claim time
+5. **Recovery**: XAUTOCLAIM takes over messages that nobody renewed, at the start and then once per claim time
+
+#### Delivery Guarantee
+
+An event is lost in these cases:
+
+- The backend refuses it, or answers 500 to it on four attempts. The dispatcher logs the request ID.
+- The backlog exceeds `REDIS_STREAM_MAX_LEN`, so Redis deletes the oldest events.
+- Redis loses its data, or the proxy cannot write to Redis.
+
+An event is sent twice in these cases:
+
+- The backend accepted it, and its answer did not arrive.
+- The dispatcher stopped or crashed before it acknowledged the event.
+- Redis was unreachable for longer than the claim time while the event was in progress.
+- Somebody deleted the consumer group, and the event is still in the stream.
+
+The [Instrumentation Guide](../../docs/observability/instrumentation.md#delivery-guarantee) lists each situation with its limits.
 
 ```mermaid
 sequenceDiagram
@@ -89,7 +107,7 @@ sequenceDiagram
     D1->>Stream: XACK (acknowledge)
     
     Note over D2: D2 claims stuck messages<br/>if D1 crashes
-    D2->>Stream: XCLAIM pending msgs
+    D2->>Stream: XAUTOCLAIM pending msgs
 ```
 
 ## Event Schema
@@ -111,6 +129,7 @@ The `Event` struct captures HTTP request/response data for observability. A requ
 | `TokenID` | `string` | Obfuscated token, never the raw token |
 | `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only, empty for a denied request |
 | `ImageInputs` | `int` | Number of image inputs in the request; set under the same conditions as `Model` |
+| `StreamID` | `string` | Redis message ID, empty for the in-memory bus; never part of the JSON |
 
 ## Configuration Options
 

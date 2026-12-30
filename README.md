@@ -15,7 +15,7 @@ A transparent, secure proxy for OpenAI's API with token management, rate limitin
 - **Admin UI**: Web interface for management
 - **Comprehensive Logging & Audit Events**: Full lifecycle operation tracking for compliance
 - **Async Instrumentation Middleware**: Non-blocking, streaming-capable instrumentation for all API calls. See [docs/observability/instrumentation.md](docs/observability/instrumentation.md) for advanced usage and extension.
-- **Async Event Bus & Dispatcher**: All API instrumentation events are handled via an always-on, fully asynchronous event bus (in-memory or Redis) with support for multiple subscribers, batching, retry logic, and graceful shutdown. Persistent event logging is handled by a dispatcher CLI or the `--file-event-log` flag.
+- **Async Event Bus & Dispatcher**: All API instrumentation events are handled via an always-on, fully asynchronous event bus (in-memory or Redis) with support for multiple subscribers, batching, retry logic, and graceful shutdown. Persistent event logging is handled by the dispatcher CLI or, with the in-memory bus only, by the `--file-event-log` flag.
 - **OpenAI Token Counting**: Accurate prompt and completion token counting using tiktoken-go.
 - **Metrics Endpoint (provider-agnostic)**: Optional JSON metrics endpoint; Prometheus scraping/export is optional and not required by core features
 - **Multiple Database Support**: SQLite (default), PostgreSQL, and MySQL with automatic migrations
@@ -98,7 +98,7 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/llm-proxy
 - `AUDIT_CREATE_DIR`: Create audit log directories (default `true`)
 - `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is now always enabled
 - `OBSERVABILITY_BUFFER_SIZE`: Event buffer size for instrumentation events (default 1000)
-- `FILE_EVENT_LOG`: Path to persistent event log file (enables file event logging via dispatcher)
+- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `llm-proxy dispatcher --service file` instead.
 
 ### Database Configuration
 The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
@@ -318,7 +318,7 @@ The dispatcher can be deployed in multiple ways:
 
 See [docs/observability/instrumentation.md](docs/observability/instrumentation.md) for detailed configuration and architecture.
 
-> Warning: Event loss can occur if the Redis event log is configured with TTL/max length values that are too low for your dispatcher lag and throughput. In production, increase Redis TTL and list length to cover worst-case backlogs and keep the dispatcher running with sufficient throughput. For strict guarantees, use a durable queue (e.g., Redis Streams with consumer groups or Kafka). See the Redis Streams Backend (Recommended for Production) section in `docs/observability/instrumentation.md`.
+> Warning: With Redis Streams, an event is lost if the backend refuses it, if Redis loses its data, or if the backlog exceeds `REDIS_STREAM_MAX_LEN` (default 10000). Set this limit for the longest outage of the backend that you expect. An event can be sent twice after a restart of the dispatcher or an interruption of the network. The [delivery guarantee](docs/observability/instrumentation.md#delivery-guarantee) lists each situation.
 
 ## Using Redis for Distributed Event Bus (Local Development)
 
@@ -339,7 +339,7 @@ db:
 
 ### Configuring the Proxy and Dispatcher to Use Redis Streams
 
-Set the event bus backend to Redis Streams (default) for production deployments with guaranteed delivery:
+Set the event bus backend to Redis Streams (default) for production deployments:
 
 ```bash
 LLM_PROXY_EVENT_BUS=redis-streams llm-proxy server

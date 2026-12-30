@@ -169,6 +169,15 @@ func providerTokensUsage(v any) *TokensUsage {
 	return &TokensUsage{Prompt: int(prompt), Completion: int(completion), Cached: int(cached)}
 }
 
+// publishTime returns the time in milliseconds that a Redis message ID starts with, or the current time without an ID.
+func publishTime(streamID string) time.Time {
+	ms, _, _ := strings.Cut(streamID, "-")
+	if n, err := strconv.ParseInt(ms, 10, 64); err == nil {
+		return time.UnixMilli(n)
+	}
+	return time.Now()
+}
+
 // Transform converts an eventbus.Event to an EventPayload
 func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, error) {
 	// Skip non-POST requests (like OPTIONS, GET)
@@ -184,7 +193,7 @@ func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, 
 		Type:      "llm",
 		Event:     "start", // For now, all events are considered "start" events
 		RunID:     runID,
-		Timestamp: time.Now(),
+		Timestamp: publishTime(evt.StreamID),
 		LogID:     evt.LogID,
 		Metadata: map[string]any{
 			"method":       evt.Method,
