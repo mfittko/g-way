@@ -40,6 +40,7 @@ func init() {
 	// Chat command flags
 	chatCmd.Flags().StringVar(&proxyURL, "proxy", config.EnvOrDefault("PROXY_URL", "http://localhost:8080"), "LLM Proxy URL")
 	chatCmd.Flags().StringVar(&proxyToken, "token", config.EnvOrDefault("PROXY_TOKEN", ""), "LLM Proxy token")
+	hideFlagDefault(chatCmd, "token")
 	chatCmd.Flags().StringVar(&model, "model", config.EnvOrDefault("MODEL", "gpt-4.1-mini"), "Model to use")
 	chatCmd.Flags().Float64Var(&temperature, "temperature", config.EnvFloat64OrDefault("TEMPERATURE", 0.7), "Temperature for generation")
 	chatCmd.Flags().IntVar(&maxTokens, "max-tokens", config.EnvIntOrDefault("MAX_TOKENS", 0), "Maximum tokens to generate (0 = no limit)")
