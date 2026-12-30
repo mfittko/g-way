@@ -38,7 +38,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
   - For a JSON body that was cut, invalid or not decompressible, the dispatcher logged the first 64 bytes as hex. Search for `First 64 bytes`.
   - After a syntax error in the `.env` file, `server`, `server -d` and `admin` printed the rest of the file or of the line, with all keys in it. Search for `in variable name near` and `unterminated quoted value`.
   - With `--help` or a wrong flag, `admin`, `setup`, `dispatcher` and `openai chat` printed the values of `MANAGEMENT_TOKEN`, `OPENAI_API_KEY`, `LLM_PROXY_API_KEY` and `PROXY_TOKEN` as defaults of the flags. Search for `Usage:`.
-  - `setup` printed the management token. Search for `Generated Management Token`.
+  - `setup` printed the management token. Search for `Generated Management Token`. With an existing configuration file, interactive `setup` also printed the existing management token, and an existing provider key without the prefix `sk-`, in its prompts. Search for `OpenAI API Key [` and `(leave empty to generate) [`.
   - The admin UI logged the first four and last four characters of the management token at each login. Search for `login attempt`.
 
   Search the old logs for these texts, also the logs of containers and CI jobs. Replace every key and token that appears there, and delete these logs. The [security guide](docs/deployment/security.md#secure-logging) lists what the logs contain now.
