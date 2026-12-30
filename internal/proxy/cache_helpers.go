@@ -81,10 +81,10 @@ func CacheKeyFromRequest(r *http.Request, projectID string) string {
 	return generateCacheKey(r, projectID, cacheKeyHeaders)
 }
 
-// varyNames returns the canonical header names of all Vary lines.
-func varyNames(h http.Header) []string {
+// listedHeaderNames returns the canonical header names that all lines of the field list, for example Vary.
+func listedHeaderNames(h http.Header, field string) []string {
 	var names []string
-	for _, part := range strings.Split(strings.Join(h.Values("Vary"), ","), ",") {
+	for _, part := range strings.Split(strings.Join(h.Values(field), ","), ",") {
 		if name := strings.TrimSpace(part); name != "" {
 			names = append(names, textproto.CanonicalMIMEHeaderKey(name))
 		}
@@ -95,13 +95,22 @@ func varyNames(h http.Header) []string {
 // variesOutsideCacheKey reports whether the response depends on a request header that is not in the key.
 // Origin is allowed, because the proxy sets the CORS headers for each request.
 func variesOutsideCacheKey(h http.Header) bool {
-	return slices.ContainsFunc(varyNames(h), func(name string) bool {
+	return slices.ContainsFunc(listedHeaderNames(h, "Vary"), func(name string) bool {
 		return name != "Origin" && !slices.Contains(cacheKeyHeaders, name)
 	})
 }
 
+// connectionNamesKeyHeader reports whether Connection names a header of the key.
+// ReverseProxy removes such a header, so the upstream answers without the value that is in the key.
+func connectionNamesKeyHeader(h http.Header) bool {
+	return slices.ContainsFunc(listedHeaderNames(h, "Connection"), func(name string) bool {
+		return slices.Contains(cacheKeyHeaders, name)
+	})
+}
+
 // endsWithConnection reports whether only the end of the connection marks the end of the body.
-// A cut body then looks complete. The transport detects a cut body that it decompresses.
+// A cut body then looks complete. The transport detects a cut body that it decompresses,
+// except when the body has no byte. The callers do not store such an empty body.
 func endsWithConnection(res *http.Response) bool {
 	return res.ProtoMajor == 1 && res.ContentLength < 0 && len(res.TransferEncoding) == 0 &&
 		!res.Uncompressed && res.Request.Method != http.MethodHead

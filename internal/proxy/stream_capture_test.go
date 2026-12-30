@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -67,21 +68,41 @@ func TestStreamingCapture_FinalizeOnce(t *testing.T) {
 
 func TestStreamingCapture_MaxBytesLimit(t *testing.T) {
 	const payload = "0123456789"
-	for limit, want := range map[int64][]string{
-		4:  nil,
-		9:  nil,
-		10: {payload},
-		11: {payload},
+	for name, wrap := range map[string]func(io.Reader) io.Reader{
+		"EOF after the last bytes": func(r io.Reader) io.Reader { return r },
+		"EOF with the last bytes":  iotest.DataErrReader,
 	} {
-		var got []string
-		sc := newStreamingCapture(nopReadCloser{bytes.NewReader([]byte(payload))}, limit, func(b []byte) { got = append(got, string(b)) })
-		var delivered bytes.Buffer
-		_, err := io.CopyBuffer(struct{ io.Writer }{&delivered}, struct{ io.Reader }{sc}, make([]byte, 3))
-		require.NoError(t, err)
-		require.NoError(t, sc.Close())
-		require.Equal(t, payload, delivered.String(), "limit %d", limit)
-		require.Equal(t, want, got, "limit %d", limit)
+		for limit, want := range map[int64][]string{
+			4:  nil,
+			9:  nil,
+			10: {payload},
+			11: {payload},
+		} {
+			t.Run(fmt.Sprintf("%s, limit %d", name, limit), func(t *testing.T) {
+				var got []string
+				sc := newStreamingCapture(io.NopCloser(wrap(strings.NewReader(payload))), limit, func(b []byte) { got = append(got, string(b)) })
+				var delivered bytes.Buffer
+				_, err := io.CopyBuffer(struct{ io.Writer }{&delivered}, struct{ io.Reader }{sc}, make([]byte, 3))
+				require.NoError(t, err)
+				require.NoError(t, sc.Close())
+				require.Equal(t, payload, delivered.String())
+				require.Equal(t, want, got)
+			})
+		}
 	}
+}
+
+func TestStreamingCapture_BytesWithReadErrorAreDeliveredAndDiscarded(t *testing.T) {
+	calls := 0
+	// DataErrReader returns the error of the second reader together with the last bytes.
+	src := iotest.DataErrReader(io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	sc := newStreamingCapture(io.NopCloser(src), 0, func([]byte) { calls++ })
+	buf := make([]byte, 8)
+	n, err := sc.Read(buf)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	require.Equal(t, "abc", string(buf[:n]))
+	require.NoError(t, sc.Close())
+	require.Zero(t, calls)
 }
 
 func TestHandler_IncompleteStreamIsNotStored(t *testing.T) {
@@ -197,6 +218,7 @@ func TestHandler_ResponseThatEndsWithTheConnectionIsNotStored(t *testing.T) {
 		{"with length", http.MethodGet, "HTTP/1.1", "Content-Length: 6\r\nConnection: close\r\n", "answer", true},
 		{"chunked", http.MethodGet, "HTTP/1.1", "Transfer-Encoding: chunked\r\nConnection: close\r\n", "6\r\nanswer\r\n0\r\n\r\n", true},
 		{"decompressed by the transport", http.MethodGet, "HTTP/1.1", "Content-Encoding: gzip\r\nConnection: close\r\n", zipped.String(), true},
+		{"gzip cut before the first byte", http.MethodGet, "HTTP/1.1", "Content-Encoding: gzip\r\nConnection: close\r\n", "", false},
 		{"HEAD without length", http.MethodHead, "HTTP/1.1", "Connection: close\r\n", "", true},
 	} {
 		for _, contentType := range []string{"application/json", "text/event-stream"} {
@@ -215,7 +237,9 @@ func TestHandler_ResponseThatEndsWithTheConnectionIsNotStored(t *testing.T) {
 				for range 2 {
 					last = f.send(tt.method, "/v1/test", tokenString, nil)
 					require.Equal(t, http.StatusOK, last.Code)
-					if tt.method == http.MethodGet {
+					if tt.body == "" {
+						require.Empty(t, last.Body.String())
+					} else {
 						require.Equal(t, "answer", last.Body.String())
 					}
 				}

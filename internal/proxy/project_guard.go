@@ -126,7 +126,7 @@ func applyCORSResponseHeaders(h http.Header, r *http.Request) {
 
 	h.Set("Access-Control-Allow-Origin", origin)
 	h.Set("Access-Control-Expose-Headers", "X-Request-ID, X-Proxy-ID, X-LLM-Proxy-Remote-Duration, X-LLM-Proxy-Remote-Duration-Ms")
-	if !slices.Contains(varyNames(h), "Origin") {
+	if !slices.Contains(listedHeaderNames(h, "Vary"), "Origin") {
 		h.Add("Vary", "Origin")
 	}
 }

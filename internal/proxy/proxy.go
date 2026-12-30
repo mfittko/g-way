@@ -494,7 +494,9 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 					_ = res.Body.Close()
 					res.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 
-					if p.config.HTTPCacheMaxObjectBytes == 0 || int64(len(bodyBytes)) <= p.config.HTTPCacheMaxObjectBytes {
+					// An empty decompressed body can be a cut one.
+					cut := res.Uncompressed && len(bodyBytes) == 0
+					if !cut && (p.config.HTTPCacheMaxObjectBytes == 0 || int64(len(bodyBytes)) <= p.config.HTTPCacheMaxObjectBytes) {
 						headers := cloneHeadersForCache(res.Header)
 						if !fromResponse {
 							headers.Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(ttl.Seconds())))
@@ -891,7 +893,8 @@ func (p *TransparentProxy) Handler() http.Handler {
 				p.handleValidationError(w, r, err)
 				return
 			}
-			if r.Method != http.MethodPost || prepareBodyHashForCaching(r, p.getMaxBodyHashBytes(), p.logger) {
+			if !connectionNamesKeyHeader(r.Header) &&
+				(r.Method != http.MethodPost || prepareBodyHashForCaching(r, p.getMaxBodyHashBytes(), p.logger)) {
 				key = CacheKeyFromRequest(r, projectID)
 				cr, ok = p.cache.Get(key)
 				serveHit = ok && canServeCachedForRequest(r, cr.headers) && !wantsRevalidation(r)

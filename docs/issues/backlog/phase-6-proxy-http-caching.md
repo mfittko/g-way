@@ -71,8 +71,8 @@ Out of scope (for this phase):
 4) Policy details and caveats
 - Authorization never part of the cache key. Authenticated requests only use cache entries marked for shared caching (`public`/`s-maxage>0`)
 - POST caching is allowed only when client explicitly opts in via request `Cache-Control` and uses body hash in key; POST hits return 200 (not 304)
-- Conditional GET/HEAD: we respond 304 to client if validators match cached entry; if the client requests revalidation (e.g., `Cache-Control: no-cache` or `max-age=0`) and a cached entry exists, the proxy revalidates upstream using conditional headers (`If-None-Match`/`If-Modified-Since`). On upstream `304`, the cached body is served and the TTL is refreshed; on upstream `200`, the cache entry is replaced with the new response
-- Vary: current implementation uses a conservative request-header subset; full per-response `Vary` handling can be a follow-up
+- Conditional GET/HEAD: we respond 304 to client if validators match cached entry; if the client requests revalidation (e.g., `Cache-Control: no-cache` or `max-age=0`), the request goes to the upstream. The proxy adds no validators, and validators of the client stay. A `304` of the upstream goes to the client. A new cacheable answer replaces the entry
+- Vary: the key contains the values of `Accept`, `Accept-Encoding` and `Accept-Language`. A response that varies on another header is not cached. `Origin` is the one exception, because the proxy sets the CORS headers for each request
 
 5) Observability
 - Headers: `Cache-Status: hit|miss|bypass|stored|conditional-hit`, `X-PROXY-CACHE`, `X-PROXY-CACHE-KEY`
@@ -92,8 +92,8 @@ Out of scope (for this phase):
 - [x] Add `Cache-Status`, `X-PROXY-CACHE`, and `X-PROXY-CACHE-KEY` response headers
 - [x] Bypass event publishing for cache hits
 - [ ] Metrics for hits/misses/bypass/store
-- [ ] Full `Vary` header handling (per-response driven)
-- [x] Upstream conditional revalidation path (If-None-Match/If-Modified-Since)
+- [x] `Vary` handling: a response that varies on a header outside the key, except `Origin`, is not cached
+- [x] Revalidation path: the request goes to the upstream with only the validators of the client
 - [ ] (Optional) Purge endpoint + CLI
 
 ## Acceptance Criteria

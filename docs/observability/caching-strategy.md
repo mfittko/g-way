@@ -153,7 +153,12 @@ Streaming responses require special consideration:
 2. **Complete Streams Only**: A stream that the client aborts, or that the idle limit cuts, is not cached
 3. **Size Limit**: The client gets a stream above `HTTP_CACHE_MAX_OBJECT_BYTES` whole, and the proxy does not cache it
 
-The proxy also does not cache an HTTP/1 response, streamed or not, that has no length and ends only with the connection. A cut answer looks complete there.
+The proxy also does not cache an HTTP/1 response, streamed or not, that has no length and ends only with the connection. A cut answer looks complete there. There are two exceptions:
+
+- A gzip answer that the proxy decompresses is cached, because the proxy detects the cut. An empty one is not cached
+- An answer to `HEAD` is cached, because it has no body
+
+A request whose `Connection` header names `Accept`, `Accept-Encoding` or `Accept-Language` does not use the cache. The proxy removes the named header before the upstream call, so the answer does not belong to the value in the key.
 
 ### Cache Control Headers
 

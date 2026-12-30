@@ -355,10 +355,10 @@ DATABASE_URL=postgres://user:pass@host:5432/llm_proxy?sslmode=require
 - ✅ **Cache Invalidation**: Manual purge via API endpoint
 
 **Critical Implementation Details**:
-- Cache key: `hash(method|path|sorted_query)|project_id|hash(header values)`, then `|body=<hash>` for a POST and `|ttl=<lifetime>` when the client requests a lifetime. Redis adds `REDIS_CACHE_KEY_PREFIX` in front
+- Cache key: `hash(format_marker|method|path|sorted_query)|project_id|hash(header values)`, then `|body=<hash>` for a POST and `|ttl=<lifetime>` when the client requests a lifetime. Redis adds `REDIS_CACHE_KEY_PREFIX` in front
 - TTL precedence: `s-maxage` > `max-age` of the upstream > lifetime that the client requests. There is no default TTL
 - Size limit: 1MB default (larger responses not cached)
-- Vary handling: Conservative subset (Accept, Accept-Encoding, Accept-Language)
+- Vary handling: The key contains the values of `Accept`, `Accept-Encoding` and `Accept-Language`. A response that varies on another header, except `Origin`, is not cached
 
 **Performance Characteristics**:
 - Cache lookup: ~100-500µs (Redis), ~10-50µs (in-memory)

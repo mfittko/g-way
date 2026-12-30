@@ -2,8 +2,10 @@ package proxy
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -71,6 +73,43 @@ func TestHandler_VaryDecidesStore(t *testing.T) {
 					require.Equal(t, int32(4), f.upstream.Load())
 				})
 			}
+		}
+	}
+}
+
+// ReverseProxy removes the headers that Connection names, so the upstream answers without them.
+func TestHandler_NoCacheWhenConnectionNamesAKeyHeader(t *testing.T) {
+	for _, header := range cacheKeyHeaders {
+		for _, connection := range [][]string{{header}, {"keep-alive, " + strings.ToLower(header)}, {"keep-alive", header}} {
+			t.Run(fmt.Sprintf("%q", connection), func(t *testing.T) {
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", optIn)
+					_, _ = io.WriteString(w, r.Header.Get(header))
+				}))
+				defer upstream.Close()
+				f := newCacheFixture(t, nil, func(cfg *ProxyConfig) { cfg.TargetBaseURL = upstream.URL })
+				tokenString := f.newToken("a", 2)
+				send := func(connection ...string) *httptest.ResponseRecorder {
+					headers := []string{header, "value"}
+					for _, line := range connection {
+						headers = append(headers, "Connection", line)
+					}
+					return f.send(http.MethodGet, "/v1/test", tokenString, nil, headers...)
+				}
+
+				require.NotEqual(t, "value", send(connection...).Body.String())
+				require.Zero(t, f.cache.reads)
+				require.Zero(t, f.proxy.Metrics().CacheStores)
+
+				for _, want := range []string{"stored", "hit"} {
+					w := send()
+					require.Equal(t, "value", w.Body.String())
+					require.Equal(t, want, w.Header().Get("X-PROXY-CACHE"))
+				}
+
+				// Both upstream requests counted once, and the entry is not served.
+				require.Equal(t, http.StatusTooManyRequests, send(connection...).Code)
+			})
 		}
 	}
 }
