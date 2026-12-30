@@ -98,7 +98,7 @@ apis:
 `), 0o600))
 
 	for key, value := range map[string]string{
-		"MANAGEMENT_TOKEN":     "management",
+		"MANAGEMENT_TOKEN":     "invented-management-token",
 		"API_CONFIG_PATH":      configPath,
 		"DEFAULT_API_PROVIDER": "local",
 		"LLM_PROXY_EVENT_BUS":  "in-memory",
@@ -146,7 +146,7 @@ func (p *configuredProxy) send(method, path, token, body string) *httptest.Respo
 
 func (p *configuredProxy) manage(method, path, body string) []byte {
 	p.t.Helper()
-	rr := p.send(method, path, "management", body)
+	rr := p.send(method, path, "invented-management-token", body)
 	require.Less(p.t, rr.Code, 300, rr.Body.String())
 	return rr.Body.Bytes()
 }

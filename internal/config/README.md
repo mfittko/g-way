@@ -410,7 +410,7 @@ The `New()` function performs validation:
 
 | Field | Validation |
 |-------|------------|
-| `ManagementToken` | Must be non-empty |
+| `ManagementToken` | Must have at least 16 characters and differ from the example value of `.env.example` |
 | `EnrollmentKey` | Must differ from `ManagementToken` |
 | `EnrollmentProjectID` | Must be non-empty |
 | `EnrollmentTokenDurationMinutes` | Must be from 1 to 525600 |
@@ -487,7 +487,7 @@ timeout := config.EnvFloat64OrDefault("TIMEOUT_SECONDS", 30.0)
 ```go
 func TestWithCustomConfig(t *testing.T) {
     // Set environment variables
-    os.Setenv("MANAGEMENT_TOKEN", "test-token")
+    os.Setenv("MANAGEMENT_TOKEN", "invented-test-token")
     os.Setenv("LISTEN_ADDR", ":9999")
     os.Setenv("LOG_LEVEL", "debug")
     
@@ -519,6 +519,7 @@ func TestWithCustomConfig(t *testing.T) {
 | Error | Cause | Solution |
 |-------|-------|----------|
 | `MANAGEMENT_TOKEN environment variable is required` | Token not set | Set `MANAGEMENT_TOKEN` env var |
+| `MANAGEMENT_TOKEN must have at least 16 characters` or `MANAGEMENT_TOKEN is the public example value of .env.example` | Weak token | Generate a token with `openssl rand -base64 32` |
 | Config uses wrong defaults | Environment var typo | Check variable names (case-sensitive) |
 | Duration parse error | Invalid duration format | Use Go duration format (e.g., `30s`, `1h`) |
 | Boolean parse error | Invalid bool value | Use `true`, `false`, `1`, `0` |

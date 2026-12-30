@@ -10,6 +10,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Weak management tokens stop the start** ([#34](https://github.com/mfittko/g-way/issues/34)): The proxy and the admin service exit at the start if `MANAGEMENT_TOKEN` has fewer than 16 characters or is the example value of `.env.example`. `llm-proxy setup` refuses the same tokens and writes no file. The error names the reason and the command `openssl rand -base64 32`. Before the update, set a new value for both services if your token is weak. Scripts and CLI calls that use the old token need the new one.
 - **Cache and `Vary`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a response that varies on a request header other than `Accept`, `Accept-Encoding`, `Accept-Language` or `Origin`, also when the client asks for a lifetime.
 - **Cache entries** ([#29](https://github.com/mfittko/g-way/issues/29)): Entries from an earlier version are no longer used. In Redis, they end with their lifetime.
 

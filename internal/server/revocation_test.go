@@ -98,7 +98,7 @@ apis:
 		opts = append(opts, WithTokenHasher(hasher))
 	}
 	srv, err := NewWithDatabase(&config.Config{
-		ManagementToken:      "management",
+		ManagementToken:      "invented-management-token",
 		LogLevel:             "error",
 		EventBusBackend:      "in-memory",
 		APIConfigPath:        configPath,
@@ -137,7 +137,7 @@ func (p *revocationProxy) get(path string) *httptest.ResponseRecorder {
 // change sends a management request. The path can contain {token} and {project}.
 func (p *revocationProxy) change(method, path, body string) *httptest.ResponseRecorder {
 	path = strings.NewReplacer("{token}", p.tokenID, "{project}", p.project).Replace(path)
-	return p.send(method, path, "management", body)
+	return p.send(method, path, "invented-management-token", body)
 }
 
 func (p *revocationProxy) stored(id string) token.TokenData {
