@@ -130,6 +130,8 @@ llm-proxy setup \
 llm-proxy setup --openai-key sk-key --management-token token --skip-project
 ```
 
+**Existing configuration file:** If the configuration file exists, `setup` exits with an error in both modes and leaves the file unchanged. Interactive setup checks this before it asks for a secret. To change a value, edit the file. To create another file, give a new path with `--config`. A new file has mode 0600.
+
 **Note:** Migrations run automatically during setup. If migrations fail, you can run them manually with `llm-proxy migrate up`.
 
 ---

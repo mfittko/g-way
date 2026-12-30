@@ -101,9 +101,8 @@ llm-proxy setup --interactive
 # Non-interactive setup with custom configuration and automatic project/token creation
 llm-proxy setup --openai-key sk-your-api-key --db ./mydata/proxy.db --addr 0.0.0.0:9000 --project "ProductionProject" --duration 72
 
-# Setup with existing configuration values (will preserve existing settings)
-llm-proxy setup --interactive
-# Just press Enter to keep existing values
+# Setup refuses an existing configuration file. Edit that file, or give a new path
+llm-proxy setup --interactive --config new.env
 
 # Setup without project/token creation
 llm-proxy setup --openai-key sk-your-api-key --skip-project

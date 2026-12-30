@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,25 +132,6 @@ func runInteractiveSetup() {
 	fmt.Println("LLM Proxy Interactive Setup")
 	fmt.Println("===========================")
 
-	// Load existing config if present
-	existingConfig := make(map[string]string)
-	if _, err := os.Stat(configPath); err == nil {
-		content, err := os.ReadFile(configPath)
-		if err == nil {
-			lines := strings.Split(string(content), "\n")
-			for _, line := range lines {
-				if strings.Contains(line, "=") {
-					parts := strings.SplitN(line, "=", 2)
-					if len(parts) == 2 {
-						key := strings.TrimSpace(parts[0])
-						value := strings.TrimSpace(parts[1])
-						existingConfig[key] = value
-					}
-				}
-			}
-		}
-	}
-
 	// Get configuration file path
 	fmt.Printf("Configuration file path [%s]: ", configPath)
 	input, _ := reader.ReadString('\n')
@@ -160,24 +140,23 @@ func runInteractiveSetup() {
 		configPath = input
 	}
 
-	// Get OpenAI API Key
-	openAIHint := ""
-	if v, ok := existingConfig["OPENAI_API_KEY"]; ok && v != "" {
-		openAIHint = fmt.Sprintf(" [%s]", token.ObfuscateToken(v))
+	// Refuse before the operator types a secret
+	if err := setup.CheckConfigPath(configPath); err != nil {
+		fmt.Printf("Error during setup: %v\n", err)
+		osExit(1)
+		return
 	}
+
+	// Get OpenAI API Key
 	if openAIAPIKey == "" {
-		fmt.Printf("OpenAI API Key%s: ", openAIHint)
+		fmt.Print("OpenAI API Key: ")
 		input, _ := reader.ReadString('\n')
 		openAIAPIKey = strings.TrimSpace(input)
 	}
 
 	// Get management token
-	mgmtHint := ""
-	if v, ok := existingConfig["MANAGEMENT_TOKEN"]; ok && v != "" {
-		mgmtHint = fmt.Sprintf(" [%s]", token.ObfuscateToken(v))
-	}
 	if managementToken == "" {
-		fmt.Printf("Management Token (leave empty to generate)%s: ", mgmtHint)
+		fmt.Print("Management Token (leave empty to generate): ")
 		input, _ := reader.ReadString('\n')
 		managementToken = strings.TrimSpace(input)
 		if managementToken == "" {
@@ -188,11 +167,7 @@ func runInteractiveSetup() {
 	}
 
 	// Get database path
-	dbHint := ""
-	if v, ok := existingConfig["DATABASE_PATH"]; ok && v != "" {
-		dbHint = fmt.Sprintf(" [%s]", v)
-	}
-	fmt.Printf("Database path [%s]%s: ", databasePath, dbHint)
+	fmt.Printf("Database path [%s]: ", databasePath)
 	input, _ = reader.ReadString('\n')
 	input = strings.TrimSpace(input)
 	if input != "" {
@@ -200,11 +175,7 @@ func runInteractiveSetup() {
 	}
 
 	// Get listen address
-	listenHint := ""
-	if v, ok := existingConfig["LISTEN_ADDR"]; ok && v != "" {
-		listenHint = fmt.Sprintf(" [%s]", v)
-	}
-	fmt.Printf("Listen address [%s]%s: ", listenAddr, listenHint)
+	fmt.Printf("Listen address [%s]: ", listenAddr)
 	input, _ = reader.ReadString('\n')
 	input = strings.TrimSpace(input)
 	if input != "" {
@@ -242,7 +213,19 @@ func runInteractiveSetup() {
 	}
 
 	// Write configuration to file
-	writeConfig()
+	setupCfg := &setup.SetupConfig{
+		ConfigPath:      configPath,
+		OpenAIAPIKey:    openAIAPIKey,
+		ManagementToken: managementToken,
+		DatabasePath:    databasePath,
+		ListenAddr:      listenAddr,
+	}
+	if err := setupCfg.WriteConfigFile(); err != nil {
+		fmt.Printf("Error during setup: %v\n", err)
+		osExit(1)
+		return
+	}
+	fmt.Printf("Configuration written to %s\n", configPath)
 
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
@@ -286,6 +269,7 @@ func runNonInteractiveSetup() {
 	if err := setup.RunNonInteractiveSetup(setupCfg); err != nil {
 		fmt.Printf("Error during setup: %v\n", err)
 		osExit(1)
+		return
 	}
 
 	// Update global variables for compatibility
@@ -298,47 +282,6 @@ func runNonInteractiveSetup() {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
 		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
 	}
-}
-
-// writeConfig writes the configuration to a file
-func writeConfig() {
-	// Create the directory if it doesn't exist
-	dir := filepath.Dir(configPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		fmt.Printf("Error creating directory %s: %v\n", dir, err)
-		osExit(1)
-	}
-
-	// Check if file exists and read existing config
-	existingConfig := make(map[string]string)
-	if _, err := os.Stat(configPath); err == nil {
-		content, err := os.ReadFile(configPath)
-		if err == nil {
-			lines := strings.Split(string(content), "\n")
-			for _, line := range lines {
-				if strings.Contains(line, "=") {
-					parts := strings.SplitN(line, "=", 2)
-					if len(parts) == 2 {
-						key := strings.TrimSpace(parts[0])
-						value := strings.TrimSpace(parts[1])
-						existingConfig[key] = value
-					}
-				}
-			}
-		}
-	}
-
-	// Write new config
-	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "OPENAI_API_KEY=%s\n", openAIAPIKey)
-	fmt.Fprintf(&buf, "MANAGEMENT_TOKEN=%s\n", managementToken)
-	fmt.Fprintf(&buf, "DATABASE_PATH=%s\n", databasePath)
-	fmt.Fprintf(&buf, "LISTEN_ADDR=%s\n", listenAddr)
-	if err := os.WriteFile(configPath, buf.Bytes(), 0644); err != nil {
-		fmt.Printf("Error writing config file: %v\n", err)
-		osExit(1)
-	}
-	fmt.Printf("Configuration written to %s\n", configPath)
 }
 
 // generateSecureToken generates a secure random token of the given length

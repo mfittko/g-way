@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/api"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewBenchmarkHTTPClient_ConfiguresReusableTransport(t *testing.T) {
@@ -243,40 +246,180 @@ func TestServerCommandArgs(t *testing.T) {
 	}
 }
 
-// Helper to get a temp DB path for tests
-func tempDBPath(t *testing.T) string {
-	db, err := os.CreateTemp(os.TempDir(), "llm-proxy-test-*.db")
-	if err != nil {
-		t.Fatalf("Failed to create temp DB file: %v", err)
+// isolateSetup points setup at files in a new temporary directory, records the exit codes
+// and restores all globals after the test. It returns the directory.
+func isolateSetup(t *testing.T) (dir string, exitCodes *[]int) {
+	t.Helper()
+	origInteractive, origConfig, origOpenAI, origMgmt := interactiveSetup, configPath, openAIAPIKey, managementToken
+	origDB, origListen, origOsExit := databasePath, listenAddr, osExit
+	origProject, origDuration, origSkip := projectName, tokenDuration, skipProjectSetup
+	t.Cleanup(func() {
+		interactiveSetup, configPath, openAIAPIKey, managementToken = origInteractive, origConfig, origOpenAI, origMgmt
+		databasePath, listenAddr, osExit = origDB, origListen, origOsExit
+		projectName, tokenDuration, skipProjectSetup = origProject, origDuration, origSkip
+	})
+
+	dir = t.TempDir()
+	interactiveSetup = false
+	configPath = filepath.Join(dir, "test.env")
+	openAIAPIKey = "sk-invented-provider-key"
+	managementToken = "invented-management-token"
+	databasePath = filepath.Join(dir, "test.db")
+	listenAddr = "localhost:8080"
+	// The migrations of setup read these variables, not databasePath.
+	t.Setenv("DB_DRIVER", "sqlite")
+	t.Setenv("DATABASE_PATH", databasePath)
+
+	exitCodes = &[]int{}
+	osExit = func(code int) { *exitCodes = append(*exitCodes, code) }
+	return dir, exitCodes
+}
+
+// runSetupWithInput runs setup with the given standard input and returns its output.
+func runSetupWithInput(t *testing.T, input string) string {
+	t.Helper()
+	dir := t.TempDir()
+	inPath := filepath.Join(dir, "input")
+	require.NoError(t, os.WriteFile(inPath, []byte(input), 0600))
+	in, err := os.Open(inPath)
+	require.NoError(t, err)
+	defer func() { _ = in.Close() }()
+	out, err := os.Create(filepath.Join(dir, "output"))
+	require.NoError(t, err)
+	defer func() { _ = out.Close() }()
+
+	origStdin, origStdout := os.Stdin, os.Stdout
+	defer func() { os.Stdin, os.Stdout = origStdin, origStdout }()
+	os.Stdin, os.Stdout = in, out
+	runSetup(&cobra.Command{}, nil)
+
+	content, err := os.ReadFile(out.Name())
+	require.NoError(t, err)
+	return string(content)
+}
+
+func TestRunSetup_ConfigFile(t *testing.T) {
+	const oldContent = "# comment\nENCRYPTION_KEY=invented-old-key\n"
+	// Answers after the path question: provider key, management token, database, address, no project.
+	const answers = "sk-invented-typed-key\ninvented-typed-token\n\n\nn\n"
+
+	tests := []struct {
+		name        string
+		interactive bool
+		typedPath   bool // the path comes from the path question, not from --config
+		existing    string
+		noKey       bool
+		wantRefusal bool
+		wantError   string
+	}{
+		{name: "non-interactive, new file"},
+		{name: "non-interactive, existing file", existing: "file", wantRefusal: true},
+		{name: "non-interactive, existing file and no provider key", existing: "file", noKey: true, wantRefusal: true},
+		{name: "non-interactive, dangling symlink", existing: "symlink", wantRefusal: true},
+		{name: "interactive, new file", interactive: true},
+		{name: "interactive, new file at typed path", interactive: true, typedPath: true},
+		{name: "interactive, no provider key", interactive: true, noKey: true, wantError: "OpenAI API key is required"},
+		{name: "interactive, existing file", interactive: true, existing: "file", wantRefusal: true},
+		{name: "interactive, existing file at typed path", interactive: true, typedPath: true, existing: "file", wantRefusal: true},
+		{name: "interactive, dangling symlink", interactive: true, existing: "symlink", wantRefusal: true},
 	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("Failed to close temp DB file: %v", err)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, exitCodes := isolateSetup(t)
+			path := configPath
+			input := "\n" + answers
+			if tt.interactive {
+				interactiveSetup = true
+				openAIAPIKey, managementToken = "", ""
+			}
+			if tt.typedPath {
+				path = filepath.Join(dir, "typed.env")
+				input = path + "\n" + answers
+			}
+			if tt.noKey {
+				openAIAPIKey = ""
+				input = "\n"
+			}
+			symlinkTarget := filepath.Join(dir, "missing-target")
+			switch tt.existing {
+			case "file":
+				require.NoError(t, os.WriteFile(path, []byte(oldContent), 0600))
+				require.NoError(t, os.Chmod(path, 0640))
+			case "symlink":
+				require.NoError(t, os.Symlink(symlinkTarget, path))
+			}
+
+			out := runSetupWithInput(t, input)
+
+			if tt.wantRefusal || tt.wantError != "" {
+				assert.Equal(t, []int{1}, *exitCodes)
+				assert.NotContains(t, out, "Configuration written to")
+				assert.NotContains(t, out, "migrations")
+				assert.NoFileExists(t, databasePath)
+			}
+			if tt.wantError != "" {
+				assert.Contains(t, out, tt.wantError)
+				assert.NoFileExists(t, path)
+				return
+			}
+			if tt.wantRefusal {
+				assert.Contains(t, out, path+" already exists")
+				assert.Contains(t, out, "did not change it")
+				assert.Contains(t, out, "Edit the file, or give a new path with --config")
+				assert.NotContains(t, out, "OpenAI API Key")
+				assert.NotContains(t, out, "Management Token")
+				assert.NoFileExists(t, symlinkTarget)
+				if tt.existing == "file" {
+					content, err := os.ReadFile(path)
+					require.NoError(t, err)
+					assert.Equal(t, oldContent, string(content))
+					info, err := os.Stat(path)
+					require.NoError(t, err)
+					assert.Equal(t, os.FileMode(0640), info.Mode().Perm())
+				}
+				return
+			}
+
+			assert.Empty(t, *exitCodes)
+			assert.Contains(t, out, "Configuration written to "+path)
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
+			content, err := os.ReadFile(path)
+			require.NoError(t, err)
+			wantKey, wantToken := "sk-invented-provider-key", "invented-management-token"
+			if tt.interactive {
+				wantKey, wantToken = "sk-invented-typed-key", "invented-typed-token"
+			}
+			for _, line := range []string{
+				"OPENAI_API_KEY=" + wantKey,
+				"MANAGEMENT_TOKEN=" + wantToken,
+				"DATABASE_PATH=" + databasePath,
+				"LISTEN_ADDR=localhost:8080",
+			} {
+				assert.Contains(t, string(content), line+"\n")
+			}
+		})
 	}
-	if err := os.Remove(db.Name()); err != nil {
-		t.Fatalf("Failed to remove temp DB file: %v", err)
-	}
-	return db.Name()
 }
 
 // Additional tests for runSetup (non-interactive)
 func TestRunSetup_NonInteractive(t *testing.T) {
 	cases := []struct {
-		name            string
-		openAIAPIKey    string
-		managementToken string
-		configPath      string
-		shouldError     bool
+		name         string
+		openAIAPIKey string
+		configPath   string // empty: a new file in a temporary directory
+		shouldError  bool
 	}{
 		{
 			name:         "missing openai key",
 			openAIAPIKey: "",
-			configPath:   os.TempDir() + "/test.env",
 			shouldError:  true,
 		},
 		{
 			name:         "success",
 			openAIAPIKey: "sk-test",
-			configPath:   os.TempDir() + "/test.env",
 			shouldError:  false,
 		},
 		{
@@ -289,34 +432,15 @@ func TestRunSetup_NonInteractive(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Save and restore globals
-			origOpenAI := openAIAPIKey
-			origMgmt := managementToken
-			origConfig := configPath
-			origDB := databasePath
-			origOsExit := osExit
-			defer func() {
-				openAIAPIKey = origOpenAI
-				managementToken = origMgmt
-				configPath = origConfig
-				databasePath = origDB
-				osExit = origOsExit
-				if tc.configPath != "/dev/null/shouldfail.env" {
-					_ = os.Remove(tc.configPath)
-				}
-				_ = os.Remove(databasePath)
-			}()
-
+			_, exitCodes := isolateSetup(t)
 			openAIAPIKey = tc.openAIAPIKey
-			managementToken = "test-mgmt-token"
-			configPath = tc.configPath
-			databasePath = tempDBPath(t)
-
-			errored := false
-			osExit = func(code int) { errored = true }
+			if tc.configPath != "" {
+				configPath = tc.configPath
+			}
 
 			runNonInteractiveSetup()
 
+			errored := len(*exitCodes) > 0
 			if tc.shouldError && !errored {
 				t.Errorf("expected error, got none")
 			}
@@ -364,60 +488,8 @@ func Test_CLI_AllFunctions_Called(t *testing.T) {
 		}
 	})
 
-	t.Run("writeConfig", func(t *testing.T) {
-		// Use a temp file and override osExit
-		origConfig := configPath
-		origOpenAI := openAIAPIKey
-		origMgmt := managementToken
-		origDB := databasePath
-		origListen := listenAddr
-		origOsExit := osExit
-		configPath = os.TempDir() + "/test_write.env"
-		openAIAPIKey = "sk-test"
-		managementToken = "mgmt-test"
-		databasePath = tempDBPath(t)
-		listenAddr = "localhost:9999"
-		osExit = func(code int) { t.Errorf("osExit called unexpectedly") }
-		defer func() {
-			configPath = origConfig
-			openAIAPIKey = origOpenAI
-			managementToken = origMgmt
-			databasePath = origDB
-			listenAddr = origListen
-			osExit = origOsExit
-			_ = os.Remove(configPath)
-			_ = os.Remove(databasePath)
-		}()
-		writeConfig()
-		if _, err := os.Stat(configPath); err != nil {
-			t.Errorf("writeConfig did not create file: %v", err)
-		}
-	})
-
-	t.Run("runInteractiveSetup", func(t *testing.T) {
-		// This function is highly interactive; just call it to ensure coverage (will block on input if not stubbed)
-		// So we skip actual invocation, but mark as covered with a dummy
-		// t.Skip("runInteractiveSetup is interactive and not easily testable")
-	})
-
-	t.Run("runSetup_interactive", func(t *testing.T) {
-		// Skip this test as it would block waiting for user input
-		t.Skip("Interactive setup test would block waiting for input")
-	})
-
 	t.Run("runSetup_non_interactive", func(t *testing.T) {
-		origInteractive := interactiveSetup
-		origOsExit := osExit
-		defer func() {
-			interactiveSetup = origInteractive
-			osExit = origOsExit
-		}()
-		interactiveSetup = false
-
-		// Mock osExit to prevent actual exit
-		osExit = func(code int) {
-			// Do nothing instead of exiting
-		}
+		isolateSetup(t)
 
 		cmd := &cobra.Command{}
 		runSetup(cmd, []string{})
