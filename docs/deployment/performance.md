@@ -81,6 +81,7 @@ Check cache hit rates via response headers:
 ```bash
 # Test cache behavior
 curl -v -H "Authorization: Bearer $TOKEN" \
+  -H "Cache-Control: public, max-age=60" \
   http://localhost:8080/v1/models 2>&1 | grep -i cache
 
 # Expected first request: X-PROXY-CACHE: stored

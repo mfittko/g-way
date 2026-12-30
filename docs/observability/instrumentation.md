@@ -337,7 +337,7 @@ When caching is enabled (`HTTP_CACHE_ENABLED=true`), the proxy adds observabilit
 - **`Cache-Status`**: Standard HTTP cache status header
   - `hit`: Cache hit, response served from cache
   - `miss`: Cache miss, response fetched from upstream
-  - `bypass`: Caching bypassed (e.g., due to `Cache-Control: no-store`)
+  - `bypass`: A cached response exists, but its `Cache-Control` does not permit its use for this request
   - `stored`: Response was stored in cache after fetch
   - `conditional-hit`: Conditional request (e.g., `If-None-Match`) resulted in 304
 
@@ -347,7 +347,7 @@ The proxy keeps lightweight, provider-agnostic counters to assess cache effectiv
 
 - `cache_hits_total`: Number of requests served from cache (including conditional hits)
 - `cache_misses_total`: Number of requests that missed the cache
-- `cache_bypass_total`: Number of requests where caching was bypassed (e.g., `no-store`)
+- `cache_bypass_total`: Number of requests for which a cached response exists, but its `Cache-Control` does not permit its use
 - `cache_store_total`: Number of responses stored in cache after upstream fetch
 
 Notes:
