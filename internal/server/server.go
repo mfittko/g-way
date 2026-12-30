@@ -733,20 +733,6 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/manage/projects/" {
 		r.URL.Path = "/manage/projects"
 	}
-	// DEBUG: Log method and headers
-	for k, v := range r.Header {
-		if strings.EqualFold(k, "Authorization") {
-			s.logger.Debug("handleProjects: header", zap.String("key", k), zap.String("value", "******"))
-		} else {
-			s.logger.Debug("handleProjects: header", zap.String("key", k), zap.Any("value", v))
-		}
-	}
-	// Mask management token in logs
-	maskedToken := "******"
-	if len(s.config.ManagementToken) > 4 {
-		maskedToken = s.config.ManagementToken[:4] + "******"
-	}
-	s.logger.Debug("handleProjects: config.ManagementToken", zap.String("ManagementToken", maskedToken))
 	if !s.checkManagementAuth(w, r) {
 		s.logger.Debug("handleProjects: END (auth failed)")
 		return

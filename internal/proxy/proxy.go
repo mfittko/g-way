@@ -281,7 +281,8 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 				)
 			} else {
 				proxy.cache = newInMemoryCache()
-				logger.Warn("Failed to parse RedisCacheURL; falling back to in-memory cache", zap.Error(err))
+				// The parse error quotes the URL with its password.
+				logger.Warn("Failed to parse REDIS_CACHE_URL (or the URL built from REDIS_ADDR and REDIS_DB); falling back to in-memory cache")
 			}
 		} else {
 			proxy.cache = newInMemoryCache()
@@ -357,18 +358,6 @@ func (p *TransparentProxy) director(req *http.Request) {
 		zap.String("method", req.Method),
 		zap.String("path", req.URL.Path),
 		zap.String("project_id", req.Header.Get("X-Proxy-ID")),
-	)
-
-	// Verbose upstream request logging
-	headers := make(map[string][]string)
-	for k, v := range req.Header {
-		headers[k] = v
-	}
-	p.logger.Debug("Upstream request",
-		zap.String("request_id", requestID),
-		zap.String("method", req.Method),
-		zap.String("url", req.URL.String()),
-		zap.Any("headers", headers),
 	)
 }
 
@@ -650,14 +639,7 @@ func (p *TransparentProxy) errorHandler(w http.ResponseWriter, r *http.Request, 
 
 // handleValidationError handles errors specific to token validation
 func (p *TransparentProxy) handleValidationError(w http.ResponseWriter, r *http.Request, err error) {
-	// Get request ID and token directly from the request
 	requestID, _ := r.Context().Value(ctxKeyRequestID).(string)
-	var obfuscatedToken string
-	authHeader := r.Header.Get("Authorization")
-	if len(authHeader) > 7 && strings.HasPrefix(authHeader, "Bearer ") {
-		tok := strings.TrimSpace(authHeader[7:])
-		obfuscatedToken = token.ObfuscateToken(tok)
-	}
 
 	statusCode := http.StatusUnauthorized
 	errorResponse := ErrorResponse{
@@ -689,12 +671,12 @@ func (p *TransparentProxy) handleValidationError(w http.ResponseWriter, r *http.
 		errorResponse.Code = "invalid_token"
 	}
 
+	w.Header().Set("X-Request-ID", requestID)
 	writeErrorResponseForRequest(w, r, statusCode, errorResponse)
 
 	p.logger.Error("Validation error",
 		zap.String("request_id", requestID),
 		zap.Error(err),
-		zap.String("token", obfuscatedToken),
 	)
 }
 
@@ -911,7 +893,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		ctx = logging.WithRequestID(ctx, requestID)
 		r = r.WithContext(ctx)
 
-		// Set request header so observability/file logger can capture it (response header is still set in ModifyResponse only)
+		// Set request header so observability/file logger can capture it (modifyResponse and handleValidationError set the response header)
 		r.Header.Set("X-Request-ID", requestID)
 
 		// Record when proxy receives the request
