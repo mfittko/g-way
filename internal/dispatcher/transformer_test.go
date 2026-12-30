@@ -19,6 +19,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDefaultEventTransformer_Timestamp(t *testing.T) {
+	tests := []struct {
+		name, streamID string
+		want           time.Time // zero for the current time
+	}{
+		{"Redis message ID", "1700000000123-4", time.UnixMilli(1700000000123)},
+		{"in-memory bus", "", time.Time{}},
+		{"unreadable ID", "x-1", time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := time.Now()
+			payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{Method: "POST", StreamID: tt.streamID})
+			require.NoError(t, err)
+			if !tt.want.IsZero() {
+				assert.True(t, tt.want.Equal(payload.Timestamp), "got %v", payload.Timestamp)
+				return
+			}
+			assert.WithinRange(t, payload.Timestamp, before, time.Now())
+		})
+	}
+}
+
 const (
 	completionJSON = `{"id":"c1","model":"gpt-4o","choices":[{"message":{"role":"assistant","content":"hi"}}],` +
 		`"usage":{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13,"prompt_tokens_details":{"cached_tokens":8}}}`

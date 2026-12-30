@@ -289,7 +289,7 @@ LLM Proxy uses Redis for:
 - Optional distributed rate limiting
 
 **Important:** To use Redis, you must:
-1. Set `redis.external.addr` to your Redis server address
+1. Set `redis.external.addr` to your Redis server address. The dispatcher needs Redis 7.0 or newer.
 2. Set `env.LLM_PROXY_EVENT_BUS` to `redis-streams` or `redis` (the chart defaults to `in-memory` for single-instance deployments)
 
 To use an external Redis instance:
