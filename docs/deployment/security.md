@@ -135,8 +135,8 @@ The event file of the dispatcher and of `--file-event-log` (in-memory bus only) 
 This rule applies to the application log, the audit log, the event files, and the SQLite file with `-wal` and `-shm`:
 
 - A new file gets mode 0600. Only the owner can read it.
-- At each start, llm-proxy removes the rights of other users from an existing file. 0644 becomes 0640, and 0664 and 0666 become 0660. The content and the rights of the owner and the group stay.
-- If the mode cannot be changed, llm-proxy logs a warning with the path and continues.
+- At each start, gway removes the rights of other users from an existing file. 0644 becomes 0640, and 0664 and 0666 become 0660. The content and the rights of the owner and the group stay.
+- If the mode cannot be changed, gway logs a warning with the path and continues.
 - A device or a pipe keeps its mode. If `LOG_FILE` is `/dev/stdout` and the shell redirects the output to a file, the rule applies to that file.
 
 The members of the group of an existing file can still read it. On some systems, all local users share one group, for example `staff` on macOS. Run `chmod 600 <file>` there. The rule does not change directories, backups and rotated logs.
@@ -167,7 +167,7 @@ chgrp <group> <directory>
 chmod 2750 <directory>
 ```
 
-With log rotation, `copytruncate` keeps the file and its mode, and a `create` line has no effect. If you rotate without `copytruncate`, put the mode into the `create` line, for example `create 640 <owner> <group>`, and restart llm-proxy after the rotation, because it keeps the old file open.
+With log rotation, `copytruncate` keeps the file and its mode, and a `create` line has no effect. If you rotate without `copytruncate`, put the mode into the `create` line, for example `create 640 <owner> <group>`, and restart gway after the rotation, because it keeps the old file open.
 
 ### Audit Logging
 
@@ -389,7 +389,7 @@ grep '"project_id":"proj-123"' /data/audit.log
 
 ### SQLite Security
 
-- **File Permissions**: llm-proxy creates the database file with mode 0600 and removes the rights of other users from an existing file. [File Modes](#file-modes) has the rule, its limit for group members, and the commands that keep a reader
+- **File Permissions**: gway creates the database file with mode 0600 and removes the rights of other users from an existing file. [File Modes](#file-modes) has the rule, its limit for group members, and the commands that keep a reader
 - **Directory Permissions**: Secure the data directory
   ```bash
   chmod 700 ./data
