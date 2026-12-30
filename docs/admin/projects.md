@@ -113,6 +113,16 @@ When rotating your OpenAI API key:
 
 > **Note**: Existing tokens continue to work with the new API key. No token regeneration needed.
 
+### When a Change Applies
+
+A change applies at once on the proxy process that handles it. A request that already runs continues. On other proxy processes, a change applies within these times:
+
+| Change | Limit on other processes |
+|--------|--------------------------|
+| Provider API key | `LLM_PROXY_API_KEY_CACHE_TTL` (default 30 seconds) |
+| Project status | `LLM_PROXY_ACTIVE_CACHE_TTL` (default 5 seconds) |
+| Token revocation | 30 seconds |
+
 ## Activating and Deactivating Projects
 
 ### Deactivate a Project
@@ -156,7 +166,9 @@ This is useful when:
 - Security incident response
 - Project decommissioning
 
-> **Warning**: This action cannot be undone. All tokens will be immediately unusable.
+If a revocation fails, the page shows an error. The other tokens are then already revoked. Repeat the action.
+
+> **Warning**: This action cannot be undone. [When a Change Applies](#when-a-change-applies) gives the time until all proxy processes refuse the tokens.
 
 ## Project Lifecycle
 

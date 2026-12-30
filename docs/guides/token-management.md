@@ -260,6 +260,10 @@ curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
 
 ## Revoking Tokens
 
+A revocation or a new request limit applies at once on the proxy process that handles it. It applies within 30 seconds on other proxy processes. A request that already runs continues.
+
+A change of the provider key or of the project status also applies at once on the process that handles it. On other processes, `LLM_PROXY_API_KEY_CACHE_TTL` (default 30 seconds) sets the limit for provider keys, and `LLM_PROXY_ACTIVE_CACHE_TTL` (default 5 seconds) sets it for the project status.
+
 ### Individual Token Revocation
 
 #### Using the API
@@ -290,10 +294,15 @@ curl -X POST \
 
 # Response
 {
-  "message": "Revoked 5 tokens for project",
-  "revoked_count": 5
+  "revoked_count": 5,
+  "already_revoked_count": 2,
+  "total_tokens": 7
 }
 ```
+
+If a revocation fails, the server tries the other tokens and returns 500. The body then also contains `error` and `failed_count`. Repeat the request until it returns 200.
+
+`PATCH /manage/projects/<project-id>` with `{"is_active": false, "revoke_tokens": true}` deactivates the project and revokes all its tokens. It also works if the project is already inactive. If a revocation fails, it returns 500. The other changes are then already saved. Repeat the same request.
 
 > **Note**: Bulk revocation is useful when rotating API keys or decommissioning a project.
 
