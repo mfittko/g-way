@@ -19,7 +19,7 @@ flowchart TB
         P2[Proxy Instance 2]
     end
     
-    subgraph EventBus["Event Bus (In-Memory, Redis List, or Redis Streams)"]
+    subgraph EventBus["Event Bus (In-Memory or Redis Streams)"]
         Buffer[Event Buffer]
     end
     
@@ -195,5 +195,5 @@ sequenceDiagram
 
 | File | Description |
 |------|-------------|
-| `eventbus.go` | Core interfaces, Event struct, In-Memory and Redis List implementations |
+| `eventbus.go` | Core interfaces, Event struct, In-Memory implementation |
 | `redis_streams.go` | Redis Streams implementation with consumer groups |

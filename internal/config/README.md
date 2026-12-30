@@ -367,7 +367,7 @@ Complete mapping of environment variables to configuration fields:
 
 | Variable | Type | Field | Default |
 |----------|------|-------|---------|
-| `LLM_PROXY_EVENT_BUS` | string | `EventBusBackend` | `redis` |
+| `LLM_PROXY_EVENT_BUS` | string | `EventBusBackend` | `redis-streams` |
 | `REDIS_ADDR` | string | `RedisAddr` | `localhost:6379` |
 | `REDIS_DB` | int | `RedisDB` | `0` |
 

@@ -6,7 +6,7 @@ nav_order: 4
 
 # LLM Proxy - Technical Debt Register
 
-**Last Updated**: December 3, 2025  
+**Last Updated**: December 30, 2026  
 **Purpose**: Consolidated technical debt tracking for the LLM Proxy project
 
 > **Note**: This document consolidates technical debt from WIP.md, PLAN.md, code comments, and review feedback into a single source of truth.
@@ -26,38 +26,6 @@ This register tracks all known technical debt, workarounds, and future improveme
 ---
 
 ## Priority 2: Important (Should Fix Soon)
-
-### 1. Event Loss Risk on Redis Event Bus
-
-**Status**: 🟡 Documented warning, no mitigation  
-**Impact**: MEDIUM - Events can be lost if dispatcher lags  
-**Location**: `internal/eventbus/eventbus.go`  
-**GitHub Issue**: [#112](https://github.com/sofatutor/llm-proxy/issues/112)
-
-**Description**:
-- Redis event bus uses list with TTL and max-length
-- If dispatcher is down or lagging, events can expire before being read
-- No offset tracking or guaranteed delivery
-- Warning documented in `docs/observability/instrumentation.md`
-
-**Workaround**:
-- Size Redis retention generously (high TTL, large max-length)
-- Monitor dispatcher lag and alert on warnings
-- Keep dispatcher running with sufficient throughput
-- Use file dispatcher for critical event logging
-
-**Effort Estimate**: 1-2 weeks
-- Implement durable queue (Redis Streams with consumer groups or Kafka)
-- Add offset tracking and acknowledgment
-- Implement at-least-once delivery semantics
-- Add monitoring and alerting for lag
-- Update tests and documentation
-
-**References**:
-- `docs/observability/instrumentation.md` lines 363-375
-- Brownfield architecture: "Event Loss Risk" section
-
----
 
 ### 2. No Built-in HTTPS (Non-Issue for AWS Deployment)
 
@@ -267,6 +235,24 @@ This register tracks all known technical debt, workarounds, and future improveme
 
 ## Resolved Technical Debt
 
+### ✅ Event Loss Risk on Redis Event Bus (Completed December 30, 2026)
+
+**Status**: ✅ Fixed  
+**GitHub Issue**: [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/g-way/issues/36) (closed)
+
+**Description**:
+- The Redis event bus uses Redis Streams with consumer groups
+- An event stays pending until the backend accepts or refuses it
+- Another dispatcher takes over the pending events of a stopped or crashed one
+- The dispatcher logs a warning when the backlog reaches 80 percent of `REDIS_STREAM_MAX_LEN`. Above the limit, Redis deletes the oldest events
+- The [delivery guarantee](../observability/instrumentation.md#delivery-guarantee) lists what is lost and what is sent twice
+
+**Implementation**:
+- `internal/eventbus/redis_streams.go` - Event bus with Redis Streams
+- `internal/dispatcher/service.go` - Acknowledgment after the delivery
+
+---
+
 ### ✅ PostgreSQL Support (Completed December 2, 2025)
 
 **Status**: ✅ Fixed  
@@ -453,24 +439,23 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 ### By Priority
 
 - **Priority 1 (Critical)**: 0 items ✅ All resolved!
-- **Priority 2 (Important)**: 1 item (Event Loss Risk)
+- **Priority 2 (Important)**: 0 items (plus 1 non-issue via AWS)
 - **Priority 3 (Minor)**: 2 items
-- **Priority 4 (Deferred)**: 2 items (plus 2 non-issues via AWS)
-- **Resolved**: 7 items
+- **Priority 4 (Deferred)**: 3 items (plus 1 non-issue via AWS)
+- **Resolved**: 8 items
 - **Non-Issues (AWS handles)**: 2 items (HTTPS, Multi-port)
 
 ### By Effort
 
 - **< 1 week**: 2 items
-- **1-2 weeks**: 3 items
+- **1-2 weeks**: 1 item
 - **2-3 weeks**: 2 items
 
 ### Total Estimated Effort (Remaining)
 
-- **Priority 2**: ~1-2 weeks
 - **Priority 3**: ~1-2 weeks
 - **Priority 4**: ~5-8 weeks (if implemented)
-- **Total Active**: ~2-4 weeks
+- **Total Active**: ~1-2 weeks
 
 ---
 
@@ -490,7 +475,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 - Priorities shift based on business needs
 - Effort estimates are refined based on experience
 
-**Last Updated**: December 3, 2025
+**Last Updated**: December 30, 2026
 
 ---
 
@@ -499,9 +484,6 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 All technical debt items have been tracked as GitHub issues:
 
 ### Active Issues
-
-#### Priority 2 (Important)
-- [#112](https://github.com/sofatutor/llm-proxy/issues/112) - Durable Event Queue with Guaranteed Delivery
 
 #### Priority 3-4 (Minor/Deferred)
 - [#115](https://github.com/sofatutor/llm-proxy/issues/115) - Comprehensive Package Documentation
@@ -519,3 +501,4 @@ See [#174](https://github.com/sofatutor/llm-proxy/issues/174) (AWS ECS Epic) for
 - [#109](https://github.com/sofatutor/llm-proxy/issues/109) - Database Migration System ✅
 - [#110](https://github.com/sofatutor/llm-proxy/issues/110) - Distributed Rate Limiting ✅
 - [#111](https://github.com/sofatutor/llm-proxy/issues/111) - Cache Invalidation API ✅
+- [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/g-way/issues/36) - Durable Event Queue with Guaranteed Delivery ✅
