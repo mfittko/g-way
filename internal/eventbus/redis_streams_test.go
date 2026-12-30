@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -539,6 +540,7 @@ func TestRedisStreamsEventBus_WarnBacklog(t *testing.T) {
 		{name: "exactly 80 percent", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 5, Pending: 3}}, want: warning(8, 10)},
 		{name: "just below 80 percent", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 4, Pending: 3}}},
 		{name: "below 80 percent of a limit that 5 does not divide", maxLen: 11, groups: []redis.XInfoGroup{{Name: own, Lag: 8}}},
+		{name: "empty backlog with the largest limit", maxLen: math.MaxInt64, groups: []redis.XInfoGroup{{Name: own}}},
 		{name: "unread only", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 8}}, want: warning(8, 10)},
 		{name: "pending only", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Pending: 9}}, want: warning(9, 10)},
 		{name: "no limit, no Redis call", maxLen: 0, err: errors.New("called")},

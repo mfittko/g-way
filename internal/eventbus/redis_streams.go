@@ -389,7 +389,7 @@ func (b *RedisStreamsEventBus) warnBacklog(ctx context.Context) {
 		backlog := group.Lag + group.Pending
 		if group.Lag < 0 {
 			log.Printf("[eventbus] Warning: Redis cannot report the backlog of group %s", group.Name)
-		} else if backlog*5 >= b.config.MaxLen*4 {
+		} else if backlog >= b.config.MaxLen-b.config.MaxLen/5 {
 			log.Printf("[eventbus] Warning: %d unread and pending events of group %s reach 80 percent of the stream limit %d. Redis deletes the oldest events above the limit.",
 				backlog, group.Name, b.config.MaxLen)
 		}
