@@ -27,6 +27,8 @@ The format is based on [Common Changelog](https://common-changelog.org/).
   - In the container, the process has the name `gway`. A check such as `pgrep llm-proxy` needs the new name.
   - In the image and in `bin/`, `llm-proxy` is a symbolic link to `gway`. `cp` and `COPY --from` copy the program. `docker cp` copies only the link, so use `-L` or the path `/app/bin/gway`.
   - Images up to `v0.2.0` have no `gway`. Before a rollback, change scripts that call `gway` back to `llm-proxy`.
+- **Instances on PostgreSQL wait for a running migration** ([#82](https://github.com/mfittko/g-way/issues/82)): An instance or a command with a pending migration waits up to five minutes while another one migrates. Before, it stopped with an error after one second. An instance without a pending migration starts at once. During the update to this version, an instance of the earlier version that restarts while a migration runs still stops, and it starts again after the migration. The default liveness probe of the Helm chart stops a container that waits or migrates for more than about 70 to 100 seconds. The [troubleshooting guide](docs/database/postgresql-troubleshooting.md#failed-to-acquire-lock) gives the recovery for a lock that stays. The log now also shows the SQL statements of a migration.
+- **The program refuses a version table outside the current schema** ([#82](https://github.com/mfittko/g-way/issues/82)): On PostgreSQL, the server and the commands that open the database exit with an error if `goose_db_version` is in a schema of `search_path` that is not the current schema. The error names both schemas. Set `search_path` in `DATABASE_URL` to the schema of the table, for example `search_path=public`.
 
 ### Added
 
