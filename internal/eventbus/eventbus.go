@@ -138,4 +138,4 @@ func (b *InMemoryEventBus) Stats() (published, dropped int) {
 }
 
 // Note: Legacy Redis LIST backend has been removed. Use Redis Streams for production
-// deployments requiring durability and guaranteed delivery.
+// deployments requiring durability and at-least-once delivery.

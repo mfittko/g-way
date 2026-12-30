@@ -56,7 +56,7 @@ Audit events are stored in the database and written to audit log files for compl
 For complete system observability, both should be enabled in production environments.
 
 ## Persistent Event Logging
-- With Redis Streams, run the dispatcher CLI. It writes events to a file or sends them to other backends:
+- With Redis Streams, run the dispatcher CLI. It writes events to a file or sends them to other backends. Run it with its own `REDIS_CONSUMER_GROUP` if another dispatcher service runs, see [Multiple Dispatcher Services](#multiple-dispatcher-services-fan-out):
 
 ```sh
 llm-proxy dispatcher --service file --endpoint ./data/events.jsonl
@@ -615,7 +615,8 @@ An event can be sent twice. The `request_id` in the metadata identifies a duplic
 | Dispatcher stops or is replaced | Nothing. | Events that the backend accepted and the dispatcher did not acknowledge. |
 | Dispatcher crashes | Nothing. The next dispatcher takes over within two claim times plus one block time, 65 seconds by default. | At most the events that were being sent: 20 for Helicone and Lunary, one batch (100 by default) for the file service. |
 | Redis is unreachable and keeps its data | Nothing that is already in the stream. The proxy drops new events that it cannot write. | Events in progress, when the interruption is longer than the claim time. |
-| Redis loses its data | All undelivered events in Redis. Later events are delivered. | Nothing. |
+| Redis loses its data | All undelivered events in Redis. Later events are delivered. | Nothing after a total loss. After a restore of an older state, the events that were acknowledged since then. |
+| The dispatcher cannot read or convert an event | That event. It is logged with its message ID or its request ID. | Nothing. |
 | Only the consumer group is deleted | Nothing. | All events that are still in the stream and not in progress. |
 
 The in-memory bus has no such guarantee. A full buffer drops events, and a restart loses all waiting events.
@@ -682,7 +683,7 @@ REDIS_CONSUMER_NAME=dispatcher-1 llm-proxy dispatcher --service lunary
 REDIS_CONSUMER_NAME=dispatcher-2 llm-proxy dispatcher --service lunary
 ```
 
-Each message is delivered to exactly one consumer in the group. If a consumer fails, its pending messages are automatically reassigned.
+Redis assigns each message to one consumer of the group at a time. If a consumer fails, its pending messages are automatically reassigned.
 
 ### Multiple Dispatcher Services (Fan-out)
 

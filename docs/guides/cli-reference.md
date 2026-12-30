@@ -745,6 +745,7 @@ llm-proxy server
 
 # 3. Write the events to a file (in another terminal)
 # FILE_EVENT_LOG and --file-event-log work only with LLM_PROXY_EVENT_BUS=in-memory
+# Set its own REDIS_CONSUMER_GROUP if another dispatcher service runs
 llm-proxy dispatcher --service file --endpoint ./events.jsonl
 
 # 4. Create projects and tokens via API or CLI as needed

@@ -336,6 +336,12 @@ func streamDuration(logger *zap.Logger, name string, fallback time.Duration) tim
 	return d
 }
 
+// setStreamTimes sets the block time and the claim time from the environment. The values in config are the defaults.
+func setStreamTimes(logger *zap.Logger, config *eventbus.RedisStreamsConfig) {
+	config.BlockTimeout = streamDuration(logger, "REDIS_STREAM_BLOCK_TIME", config.BlockTimeout)
+	config.ClaimMinIdleTime = streamDuration(logger, "REDIS_STREAM_CLAIM_TIME", config.ClaimMinIdleTime)
+}
+
 // runDispatcher is the main function for the dispatcher command
 func runDispatcher(cmd *cobra.Command, args []string) {
 	ctx := context.Background()
@@ -407,8 +413,7 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 				config.MaxLen = maxLen
 			}
 		}
-		config.BlockTimeout = streamDuration(logger, "REDIS_STREAM_BLOCK_TIME", config.BlockTimeout)
-		config.ClaimMinIdleTime = streamDuration(logger, "REDIS_STREAM_CLAIM_TIME", config.ClaimMinIdleTime)
+		setStreamTimes(logger, &config)
 		if batchSizeStr := os.Getenv("REDIS_STREAM_BATCH_SIZE"); batchSizeStr != "" {
 			batchSize, err := strconv.ParseInt(batchSizeStr, 10, 64)
 			if err != nil {

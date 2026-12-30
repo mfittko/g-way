@@ -83,6 +83,7 @@ An event is lost in these cases:
 - The backend refuses it, or answers 500 to it on four attempts. The dispatcher logs the request ID.
 - The backlog exceeds `REDIS_STREAM_MAX_LEN`, so Redis deletes the oldest events.
 - Redis loses its data, or the proxy cannot write to Redis.
+- The dispatcher cannot read or convert it. It logs the message ID or the request ID.
 
 An event is sent twice in these cases:
 
@@ -90,6 +91,7 @@ An event is sent twice in these cases:
 - The dispatcher stopped or crashed before it acknowledged the event.
 - Redis was unreachable for longer than the claim time while the event was in progress.
 - Somebody deleted the consumer group, and the event is still in the stream.
+- Redis restored an older state, and the event was acknowledged since then.
 
 The [Instrumentation Guide](../../docs/observability/instrumentation.md#delivery-guarantee) lists each situation with its limits.
 

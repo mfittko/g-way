@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/api"
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,26 +59,34 @@ func TestNewDispatcherConfig_Batching(t *testing.T) {
 	}
 }
 
-func TestStreamDuration(t *testing.T) {
-	const name, fallback = "REDIS_STREAM_TEST_TIME", 30 * time.Second
+func TestSetStreamTimes(t *testing.T) {
+	const defaultBlock, defaultClaim = 5 * time.Second, 30 * time.Second
 	tests := []struct {
-		value    string
-		want     time.Duration
-		wantLogs int
+		block, claim         string
+		wantBlock, wantClaim time.Duration
+		wantWarnings         []string
 	}{
-		{"", fallback, 0},
-		{"2s", 2 * time.Second, 0},
-		{"0", fallback, 1},
-		{"0s", fallback, 1},
-		{"-1s", fallback, 1},
-		{"30", fallback, 1},
+		{"", "", defaultBlock, defaultClaim, nil},
+		{"2s", "7s", 2 * time.Second, 7 * time.Second, nil},
+		{"0", "7s", defaultBlock, 7 * time.Second, []string{"REDIS_STREAM_BLOCK_TIME"}},
+		{"2s", "0", 2 * time.Second, defaultClaim, []string{"REDIS_STREAM_CLAIM_TIME"}},
+		{"0s", "-1s", defaultBlock, defaultClaim, []string{"REDIS_STREAM_BLOCK_TIME", "REDIS_STREAM_CLAIM_TIME"}},
+		{"-1s", "30", defaultBlock, defaultClaim, []string{"REDIS_STREAM_BLOCK_TIME", "REDIS_STREAM_CLAIM_TIME"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.value, func(t *testing.T) {
-			t.Setenv(name, tt.value)
+		t.Run("block="+tt.block+" claim="+tt.claim, func(t *testing.T) {
+			t.Setenv("REDIS_STREAM_BLOCK_TIME", tt.block)
+			t.Setenv("REDIS_STREAM_CLAIM_TIME", tt.claim)
 			core, logs := observer.New(zap.WarnLevel)
-			assert.Equal(t, tt.want, streamDuration(zap.New(core), name, fallback))
-			assert.Equal(t, tt.wantLogs, logs.FilterMessage("Invalid "+name+" value; using default").Len(), "warnings")
+			config := eventbus.DefaultRedisStreamsConfig()
+			setStreamTimes(zap.New(core), &config)
+
+			assert.Equal(t, tt.wantBlock, config.BlockTimeout, "block time")
+			assert.Equal(t, tt.wantClaim, config.ClaimMinIdleTime, "claim time")
+			assert.Equal(t, len(tt.wantWarnings), logs.Len(), "warnings")
+			for _, name := range tt.wantWarnings {
+				assert.Equal(t, 1, logs.FilterMessage("Invalid "+name+" value; using default").Len(), "warnings for %s", name)
+			}
 		})
 	}
 }

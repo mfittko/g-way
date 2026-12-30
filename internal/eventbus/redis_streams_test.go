@@ -117,55 +117,33 @@ func (m *mockRedisStreamsClient) XReadGroup(ctx context.Context, args *redis.XRe
 		group.consumers[args.Consumer] = &mockConsumer{name: args.Consumer}
 	}
 
-	// Check if reading pending ("0") or new (">")
-	startID := args.Streams[1]
 	var messages []redis.XMessage
-
-	if startID == "0" {
-		// Reading pending messages for this consumer
-		pending := m.pendingMsgs[args.Group]
-		if pending != nil {
-			for _, msg := range m.stream {
-				if p, ok := pending[msg.ID]; ok && p.consumer == args.Consumer {
-					messages = append(messages, redis.XMessage{
-						ID:     msg.ID,
-						Values: msg.Values,
-					})
-					if args.Count > 0 && int64(len(messages)) >= args.Count {
-						break
-					}
-				}
-			}
+	for _, msg := range m.stream {
+		// Skip already delivered
+		if msg.ID <= group.lastDelivered {
+			continue
 		}
-	} else if startID == ">" {
-		// Reading new messages
-		for _, msg := range m.stream {
-			// Skip already delivered
-			if msg.ID <= group.lastDelivered {
-				continue
-			}
 
-			messages = append(messages, redis.XMessage{
-				ID:     msg.ID,
-				Values: msg.Values,
-			})
+		messages = append(messages, redis.XMessage{
+			ID:     msg.ID,
+			Values: msg.Values,
+		})
 
-			// Track as pending
-			if m.pendingMsgs[args.Group] == nil {
-				m.pendingMsgs[args.Group] = make(map[string]*mockPendingMessage)
-			}
-			m.pendingMsgs[args.Group][msg.ID] = &mockPendingMessage{
-				id:           msg.ID,
-				consumer:     args.Consumer,
-				deliveryTime: time.Now(),
-				deliverCount: 1,
-			}
+		// Track as pending
+		if m.pendingMsgs[args.Group] == nil {
+			m.pendingMsgs[args.Group] = make(map[string]*mockPendingMessage)
+		}
+		m.pendingMsgs[args.Group][msg.ID] = &mockPendingMessage{
+			id:           msg.ID,
+			consumer:     args.Consumer,
+			deliveryTime: time.Now(),
+			deliverCount: 1,
+		}
 
-			group.lastDelivered = msg.ID
+		group.lastDelivered = msg.ID
 
-			if args.Count > 0 && int64(len(messages)) >= args.Count {
-				break
-			}
+		if args.Count > 0 && int64(len(messages)) >= args.Count {
+			break
 		}
 	}
 
@@ -495,26 +473,6 @@ done:
 	}
 }
 
-func TestRedisStreamsEventBus_Subscribe_LeavesAcknowledgementToSubscriber(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		bus := NewRedisStreamsEventBus(newMockRedisStreamsClient(), DefaultRedisStreamsConfig())
-		defer bus.Stop()
-		ctx := context.Background()
-		bus.Publish(ctx, Event{RequestID: "ack-test"})
-
-		evt := <-bus.Subscribe()
-		time.Sleep(time.Hour)
-		pending, err := bus.PendingCount(ctx)
-		require.NoError(t, err)
-		assert.EqualValues(t, 1, pending, "pending before the acknowledgement")
-
-		require.NoError(t, bus.Acknowledge(ctx, evt.StreamID))
-		pending, err = bus.PendingCount(ctx)
-		require.NoError(t, err)
-		assert.Zero(t, pending, "pending after the acknowledgement")
-	})
-}
-
 // The clock of the test is virtual, so the limit is exact.
 func TestRedisStreamsEventBus_RecoveryTime(t *testing.T) {
 	config := DefaultRedisStreamsConfig()
@@ -555,6 +513,7 @@ func TestRedisStreamsEventBus_RenewalKeepsEventsFromSecondConsumer(t *testing.T)
 		return NewRedisStreamsEventBus(&RedisStreamsClientAdapter{Client: client}, config)
 	}
 	first, second := newBus("first"), newBus("second")
+	second.config.BatchSize = 1 // one claim must go through three pages
 	ctx := context.Background()
 	now := time.Now()
 	mr.SetTime(now)
@@ -686,34 +645,6 @@ func TestRedisStreamsEventBus_Client(t *testing.T) {
 
 	if bus.Client() != client {
 		t.Error("Client() did not return underlying client")
-	}
-}
-
-func TestRedisStreamsEventBus_Acknowledge(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	bus := NewRedisStreamsEventBus(client, config)
-
-	ctx := context.Background()
-
-	// Setup: create group and add pending message
-	_ = bus.EnsureConsumerGroup(ctx)
-	client.mu.Lock()
-	client.pendingMsgs[config.ConsumerGroup] = map[string]*mockPendingMessage{
-		"0-1": {id: "0-1", consumer: config.ConsumerName, deliveryTime: time.Now()},
-	}
-	client.mu.Unlock()
-
-	// Acknowledge
-	err := bus.Acknowledge(ctx, "0-1")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// Verify removed from pending
-	pendingCount, _ := bus.PendingCount(ctx)
-	if pendingCount != 0 {
-		t.Errorf("expected 0 pending after manual ack, got %d", pendingCount)
 	}
 }
 
@@ -959,53 +890,6 @@ func TestRedisStreamsClientAdapter_AllMethods(t *testing.T) {
 	}
 }
 
-// Test claiming pending messages
-func TestRedisStreamsEventBus_ClaimPendingMessages(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	config.BlockTimeout = 10 * time.Millisecond
-	config.ClaimMinIdleTime = 1 * time.Millisecond // Very short for test
-
-	// Setup: create group with a pending message from another consumer
-	client.groups[config.ConsumerGroup] = &mockConsumerGroup{
-		name:          config.ConsumerGroup,
-		lastDelivered: "0-1",
-		consumers:     make(map[string]*mockConsumer),
-	}
-	client.stream = []mockStreamMessage{
-		{ID: "0-1", Values: map[string]interface{}{"data": `{"RequestID":"claimed"}`}},
-	}
-	client.pendingMsgs[config.ConsumerGroup] = map[string]*mockPendingMessage{
-		"0-1": {
-			id:           "0-1",
-			consumer:     "other-consumer",           // Different consumer
-			deliveryTime: time.Now().Add(-time.Hour), // Old enough to claim
-			deliverCount: 1,
-		},
-	}
-
-	bus := NewRedisStreamsEventBus(client, config)
-
-	// Mark group as created
-	bus.groupCreated.Store(true)
-
-	ch := make(chan Event, 10)
-
-	// Call claimPendingMessages
-	ctx := context.Background()
-	require.NoError(t, bus.claimPendingMessages(ctx, ch))
-
-	// Should have claimed the message
-	select {
-	case evt := <-ch:
-		if evt.RequestID != "claimed" {
-			t.Errorf("expected RequestID 'claimed', got '%s'", evt.RequestID)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("expected to receive claimed message")
-	}
-}
-
 // Test consume loop handles XReadGroup errors
 func TestRedisStreamsEventBus_ConsumeLoop_HandlesErrors(t *testing.T) {
 	client := newMockRedisStreamsClient()
@@ -1057,47 +941,6 @@ func TestRedisStreamsEventBus_Publish_JSONMarshalCoverage(t *testing.T) {
 	pub, drop := bus.Stats()
 	if pub != 1 || drop != 0 {
 		t.Errorf("expected 1 published, 0 dropped, got pub=%d, drop=%d", pub, drop)
-	}
-}
-
-// Test XClaim with no eligible messages
-func TestRedisStreamsEventBus_ClaimPendingMessages_NoEligible(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	config.ClaimMinIdleTime = time.Hour // Very long, nothing should be claimed
-
-	// Setup: create group with a recent pending message
-	client.groups[config.ConsumerGroup] = &mockConsumerGroup{
-		name:          config.ConsumerGroup,
-		lastDelivered: "0-1",
-		consumers:     make(map[string]*mockConsumer),
-	}
-	client.stream = []mockStreamMessage{
-		{ID: "0-1", Values: map[string]interface{}{"data": `{"RequestID":"recent"}`}},
-	}
-	client.pendingMsgs[config.ConsumerGroup] = map[string]*mockPendingMessage{
-		"0-1": {
-			id:           "0-1",
-			consumer:     "other-consumer",
-			deliveryTime: time.Now(), // Recent, not eligible for claim
-			deliverCount: 1,
-		},
-	}
-
-	bus := NewRedisStreamsEventBus(client, config)
-	bus.groupCreated.Store(true)
-
-	ch := make(chan Event, 10)
-
-	ctx := context.Background()
-	require.NoError(t, bus.claimPendingMessages(ctx, ch))
-
-	// Should not receive any messages
-	select {
-	case <-ch:
-		t.Error("expected no message to be claimed")
-	default:
-		// Good, no message claimed
 	}
 }
 

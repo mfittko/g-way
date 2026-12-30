@@ -98,7 +98,7 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/llm-proxy
 - `AUDIT_CREATE_DIR`: Create audit log directories (default `true`)
 - `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is now always enabled
 - `OBSERVABILITY_BUFFER_SIZE`: Event buffer size for instrumentation events (default 1000)
-- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `llm-proxy dispatcher --service file` instead.
+- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `llm-proxy dispatcher --service file` instead, with its own `REDIS_CONSUMER_GROUP` if [another dispatcher service](docs/observability/instrumentation.md#multiple-dispatcher-services-fan-out) runs.
 
 ### Database Configuration
 The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
@@ -318,7 +318,7 @@ The dispatcher can be deployed in multiple ways:
 
 See [docs/observability/instrumentation.md](docs/observability/instrumentation.md) for detailed configuration and architecture.
 
-> Warning: With Redis Streams, an event is lost if the backend refuses it, if Redis loses its data, or if the backlog exceeds `REDIS_STREAM_MAX_LEN` (default 10000). Set this limit for the longest outage of the backend that you expect. An event can be sent twice after a restart of the dispatcher or an interruption of the network. The [delivery guarantee](docs/observability/instrumentation.md#delivery-guarantee) lists each situation.
+> Warning: With Redis Streams, an event is lost if the backend refuses it, if the proxy cannot write to Redis, if Redis loses its data, or if the backlog exceeds `REDIS_STREAM_MAX_LEN` (default 10000). Set this limit for the longest outage of the backend that you expect. An event can be sent twice after a restart of the dispatcher, an interruption of the network or a restore of older Redis data. The [delivery guarantee](docs/observability/instrumentation.md#delivery-guarantee) lists each situation.
 
 ## Using Redis for Distributed Event Bus (Local Development)
 

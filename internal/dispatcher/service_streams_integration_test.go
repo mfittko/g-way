@@ -161,9 +161,10 @@ func TestStreams_PendingUntilBackendAnswers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newStreamsEnv(t)
 			env.publish(postEvents(3)...)
-			started, release := make(chan struct{}), make(chan struct{})
+			// The flush interval can split the batch, so up to three sends can start.
+			started, release := make(chan struct{}, 3), make(chan struct{})
 			env.start(Config{BatchSize: 3, Plugin: sendFunc(func(context.Context, []EventPayload) error {
-				close(started)
+				started <- struct{}{}
 				<-release
 				return answer
 			})}, nil)
@@ -306,7 +307,8 @@ func TestStreams_RecoveryAfterFailedAcknowledgement(t *testing.T) {
 				}
 				return run()
 			})
-			require.Eventually(t, func() bool { return failures.Load() >= 3 }, waitLimit, pollTime, "XACK must be repeated")
+			// Ten failures take about 900 ms, so XAUTOCLAIM returns the entry at least once in this time.
+			require.Eventually(t, func() bool { return failures.Load() >= 10 }, waitLimit, pollTime, "XACK must be repeated")
 			assert.EqualValues(t, 1, env.pending(), "pending while XACK fails")
 			works.Store(true)
 			env.waitPending(0)
