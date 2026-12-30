@@ -326,16 +326,18 @@ The proxy includes HTTP response caching that integrates with the instrumentatio
 
 ### Cache Response Headers
 
-When caching is enabled (`HTTP_CACHE_ENABLED=true`), the proxy adds observability headers to all responses:
+When caching is enabled (`HTTP_CACHE_ENABLED=true`), the proxy adds observability headers to responses:
 
-- **`X-PROXY-CACHE`**: Indicates cache result
+- **`X-PROXY-CACHE`**: Indicates cache result. A miss has this header only when the proxy stores the response before it sends the headers, so a stream from the upstream has none
   - `hit`: Response served from cache
-  - `miss`: Response not in cache, fetched from upstream
-- **`X-PROXY-CACHE-KEY`**: The cache key used for the request (useful for debugging cache behavior)
+  - `conditional-hit`: Conditional request (e.g., `If-None-Match`) resulted in 304
+  - `bypass`: A cached response exists, but its `Cache-Control` does not permit its use for this request
+  - `stored`: Response fetched from upstream and stored
+- **`X-PROXY-CACHE-KEY`**: The cache key used for the request (useful for debugging cache behavior). Sent only together with `X-PROXY-CACHE`
 - **`Cache-Status`**: Standard HTTP cache status header
   - `hit`: Cache hit, response served from cache
   - `miss`: Cache miss, response fetched from upstream
-  - `bypass`: Caching bypassed (e.g., due to `Cache-Control: no-store`)
+  - `bypass`: A cached response exists, but its `Cache-Control` does not permit its use for this request
   - `stored`: Response was stored in cache after fetch
   - `conditional-hit`: Conditional request (e.g., `If-None-Match`) resulted in 304
 
@@ -345,7 +347,7 @@ The proxy keeps lightweight, provider-agnostic counters to assess cache effectiv
 
 - `cache_hits_total`: Number of requests served from cache (including conditional hits)
 - `cache_misses_total`: Number of requests that missed the cache
-- `cache_bypass_total`: Number of requests where caching was bypassed (e.g., `no-store`)
+- `cache_bypass_total`: Number of requests for which a cached response exists, but its `Cache-Control` does not permit its use
 - `cache_store_total`: Number of responses stored in cache after upstream fetch
 
 Notes:
@@ -370,14 +372,14 @@ This behavior ensures that:
 # Cache hit response
 HTTP/1.1 200 OK
 X-PROXY-CACHE: hit
-X-PROXY-CACHE-KEY: llmproxy:cache:proj123:GET:/v1/models:accept-application/json
+X-PROXY-CACHE-KEY: <hash>|<project ID>|<hash>
 Cache-Status: hit
 Content-Type: application/json
 
 # Cache miss response
 HTTP/1.1 200 OK
-X-PROXY-CACHE: miss
-X-PROXY-CACHE-KEY: llmproxy:cache:proj123:POST:/v1/chat/completions:accept-application/json:body-hash-abc123
+X-PROXY-CACHE: stored
+X-PROXY-CACHE-KEY: <hash>|<project ID>|<hash>|body=<hash>|ttl=max=<seconds>
 Cache-Status: stored
 Content-Type: application/json
 ```

@@ -276,11 +276,7 @@ psql "$DATABASE_URL" -c "SELECT * FROM pg_locks WHERE locktype = 'advisory';"
 
 **Causes & Solutions**:
 
-1. **TTL too short**
-   ```bash
-   # Increase default TTL
-   HTTP_CACHE_DEFAULT_TTL=600  # 10 minutes
-   ```
+1. **TTL too short or missing** - The lifetime comes from the `Cache-Control` header of the upstream. A client can ask for its own lifetime with `Cache-Control: public, max-age=600` on the request.
 
 2. **Cache disabled**
    ```bash
@@ -291,6 +287,8 @@ psql "$DATABASE_URL" -c "SELECT * FROM pg_locks WHERE locktype = 'advisory';"
 3. **Unique requests** - Each unique prompt creates a separate cache entry. This is expected behavior.
 
 4. **POST requests not opted-in** - POST requests require explicit `Cache-Control` header to be cached.
+
+5. **Separate entries** - Each project and each lifetime that a client asks for has its own entries.
 
 ### Cache Not Clearing
 
@@ -466,8 +464,9 @@ LOG_LEVEL=debug
 
 # Check cache headers
 curl -v -H "Authorization: Bearer $TOKEN" \
+  -H "Cache-Control: public, max-age=60" \
   http://localhost:8080/v1/models
-# Look for X-PROXY-CACHE: hit vs miss
+# Look for X-PROXY-CACHE: hit vs stored
 ```
 
 ### Memory Usage High

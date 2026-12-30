@@ -462,7 +462,9 @@ curl -X POST -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
 
 ##### `llm-proxy manage cache purge`
 
-Purge cache entries by exact key (method + URL) or by prefix.
+Purge cache entries by method and URL, or by key prefix.
+
+A purge by method and URL deletes all variants of the URL: every project, header value, request body and lifetime. The query string is part of the URL. With Redis, the purge scans the whole Redis database.
 
 **Usage:**
 ```bash
@@ -479,17 +481,17 @@ llm-proxy manage cache purge [flags]
 
 **Examples:**
 ```bash
-# Purge exact cache entry
+# Purge all variants of a URL
 llm-proxy manage cache purge \
   --method GET \
   --url "/v1/models" \
   --management-token your-token
 
-# Purge by prefix (bulk)
+# Purge by prefix (bulk). The value is the start of an X-PROXY-CACHE-KEY response header
 llm-proxy manage cache purge \
   --method GET \
   --url "/v1/models" \
-  --prefix "models:" \
+  --prefix "<hash>|<project ID>|" \
   --management-token your-token
 
 # JSON output
@@ -503,6 +505,7 @@ llm-proxy manage cache purge \
 **Responses:**
 - Exact purge: `{ "deleted": true|false }`
 - Prefix purge: `{ "deleted": <number_of_entries_deleted> }`
+- Redis error during the purge: HTTP 500 with `{ "error": "cache purge failed" }`. Some entries can already be deleted. Run the purge again
 
 Errors are returned with HTTP status and message. Use `--json` for machine-readable output.
 
@@ -631,7 +634,7 @@ The benchmark tool provides detailed timing information:
 
 **Cache Headers:**
 When testing cache behavior, look for these response headers:
-- `X-PROXY-CACHE`: `hit` or `miss`
+- `X-PROXY-CACHE`: `hit`, `conditional-hit`, `bypass` or `stored`. Other misses, including a stream from the upstream, have no such header
 - `X-PROXY-CACHE-KEY`: Cache key used for the request
 - `Cache-Status`: `hit`, `miss`, `bypass`, `stored`, or `conditional-hit`
 
