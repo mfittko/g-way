@@ -274,7 +274,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory if Redis unavaila
 - GET/HEAD: Cached by default when upstream permits
 - POST: Only cached when client sends `Cache-Control: public` (opt-in)
 - Streaming: Captured during stream, cached after completion
-- TTL: `s-maxage` > `max-age` > default (300s)
+- TTL: `s-maxage` > `max-age` of the upstream, then the lifetime that the client requests with `Cache-Control: public, max-age=N`. Without one of them, the response is not cached
 - Size limit: 1MB default (configurable)
 
 ### 4. Database Layer
@@ -355,8 +355,8 @@ DATABASE_URL=postgres://user:pass@host:5432/llm_proxy?sslmode=require
 - ✅ **Cache Invalidation**: Manual purge via API endpoint
 
 **Critical Implementation Details**:
-- Cache key: `{prefix}:{project_id}:{method}:{path}:{sorted_query}:{vary_headers}:{body_hash}`
-- TTL precedence: `s-maxage` > `max-age` > default (300s)
+- Cache key: `hash(method|path|sorted_query)|project_id|hash(header values)`, then `|body=<hash>` for a POST and `|ttl=<lifetime>` when the client requests a lifetime. Redis adds `REDIS_CACHE_KEY_PREFIX` in front
+- TTL precedence: `s-maxage` > `max-age` of the upstream > lifetime that the client requests. There is no default TTL
 - Size limit: 1MB default (larger responses not cached)
 - Vary handling: Conservative subset (Accept, Accept-Encoding, Accept-Language)
 

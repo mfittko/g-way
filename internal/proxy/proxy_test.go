@@ -334,6 +334,7 @@ func TestHTTPCache_VaryAcceptSeparatesEntries(t *testing.T) {
 	r2 := httptest.NewRequest("GET", "/v1/test", nil)
 	r2.Header.Set("Authorization", "Bearer test_token")
 	r2.Header.Set("Accept", "application/json")
+	r2.Header.Set("Cache-Control", "public, max-age=60") // Client opts in to caching
 	w2 := httptest.NewRecorder()
 	handler.ServeHTTP(w2, r2)
 	res2 := w2.Result()

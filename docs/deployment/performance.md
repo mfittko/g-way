@@ -41,17 +41,11 @@ HTTP_CACHE_BACKEND=in-memory  # Development
 
 ### TTL Tuning
 
-Configure Time-To-Live based on your data freshness requirements:
+The Time-To-Live comes from the `Cache-Control` header of the upstream response. If the upstream sends no lifetime, a client can ask for one on its request:
 
 ```bash
-# Default TTL when upstream doesn't specify (seconds)
-HTTP_CACHE_DEFAULT_TTL=300  # 5 minutes default
-
 # For mostly static content (e.g., model lists)
-HTTP_CACHE_DEFAULT_TTL=3600  # 1 hour
-
-# For dynamic content requiring freshness
-HTTP_CACHE_DEFAULT_TTL=60  # 1 minute
+Cache-Control: public, max-age=3600  # 1 hour
 ```
 
 ### Cache Size Limits
@@ -63,6 +57,8 @@ HTTP_CACHE_MAX_OBJECT_BYTES=1048576  # 1MB default
 # Increase for large responses
 HTTP_CACHE_MAX_OBJECT_BYTES=5242880  # 5MB
 ```
+
+The in-memory cache holds at most 64 MiB in total and evicts the least recently used entries first. Use Redis for a larger cache.
 
 ### Redis Cache Configuration
 
@@ -79,15 +75,16 @@ REDIS_CACHE_KEY_PREFIX=llmproxy:cache:
 
 Check cache hit rates via response headers:
 - `X-PROXY-CACHE: hit` - Served from cache
-- `X-PROXY-CACHE: miss` - Fetched from upstream
+- `X-PROXY-CACHE: stored` - Fetched from upstream and stored
 - `Cache-Status: stored` - Response was cached
 
 ```bash
 # Test cache behavior
 curl -v -H "Authorization: Bearer $TOKEN" \
+  -H "Cache-Control: public, max-age=60" \
   http://localhost:8080/v1/models 2>&1 | grep -i cache
 
-# Expected first request: X-PROXY-CACHE: miss
+# Expected first request: X-PROXY-CACHE: stored
 # Expected second request: X-PROXY-CACHE: hit
 ```
 
@@ -379,6 +376,7 @@ time curl -H "Authorization: Bearer $TOKEN" \
 
 # Check cache headers
 curl -v -H "Authorization: Bearer $TOKEN" \
+  -H "Cache-Control: public, max-age=60" \
   http://localhost:8080/v1/models 2>&1 | grep -E "(X-PROXY-CACHE|Cache-Status)"
 ```
 

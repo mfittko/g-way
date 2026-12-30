@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -79,35 +80,33 @@ func (r *redisCache) Set(key string, value cachedResponse) {
 	_ = r.client.Set(ctx, r.prefix+key, payload, ttl).Err()
 }
 
-// Purge removes a single cache entry by exact key. Returns true if deleted.
-func (r *redisCache) Purge(key string) bool {
-	ctx := context.Background()
-	res := r.client.Del(ctx, r.prefix+key)
-	n, _ := res.Result()
-	return n > 0
-}
+// globEscaper escapes the special characters of a Redis MATCH pattern.
+var globEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`)
 
 // PurgePrefix removes all cache entries whose keys start with the given prefix.
-// Returns number of deleted keys. Uses SCAN to avoid blocking Redis.
-func (r *redisCache) PurgePrefix(prefix string) int {
+// It stops at the first Redis error and returns it with the number of keys deleted so far.
+// Uses SCAN to avoid blocking Redis.
+func (r *redisCache) PurgePrefix(prefix string) (int, error) {
 	ctx := context.Background()
-	fullPrefix := r.prefix + prefix
+	fullPrefix := globEscaper.Replace(r.prefix) + prefix
 	var cursor uint64
 	total := 0
 	for {
 		keys, next, err := r.client.Scan(ctx, cursor, fullPrefix+"*", int64(r.scanCount)).Result()
 		if err != nil {
-			// Abort on scan error to avoid infinite loop; return what we deleted so far
-			return total
+			return total, err
 		}
 		cursor = next
 		if len(keys) > 0 {
-			delCount, _ := r.client.Del(ctx, keys...).Result()
+			delCount, err := r.client.Del(ctx, keys...).Result()
 			total += int(delCount)
+			if err != nil {
+				return total, err
+			}
 		}
 		if cursor == 0 {
 			break
 		}
 	}
-	return total
+	return total, nil
 }
