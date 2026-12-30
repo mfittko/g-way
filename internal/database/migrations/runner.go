@@ -2,14 +2,21 @@
 package migrations
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
+
+// postgresLockID identifies the migration lock. Earlier versions use the same ID,
+// so an earlier and a later version exclude each other during an update.
+const postgresLockID = 3141592653
 
 // MigrationRunner manages database migrations using goose.
 type MigrationRunner struct {
@@ -28,7 +35,8 @@ func NewMigrationRunner(db *sql.DB, migrationsPath string) *MigrationRunner {
 
 // Up applies all pending migrations.
 // Each migration runs in a transaction and will be rolled back if it fails.
-// Advisory locking is used to prevent concurrent migrations in distributed systems.
+// A lock prevents concurrent migrations in distributed systems.
+// On PostgreSQL, Up waits up to five minutes for the lock, and only if a migration is pending.
 func (m *MigrationRunner) Up() error {
 	if m.db == nil {
 		return fmt.Errorf("database connection is nil")
@@ -37,18 +45,28 @@ func (m *MigrationRunner) Up() error {
 		return fmt.Errorf("migrations path is empty")
 	}
 
-	// Acquire advisory lock to prevent concurrent migrations
+	driverName, err := m.detectDriver()
+	if err != nil {
+		return fmt.Errorf("failed to detect database driver: %w", err)
+	}
+
+	if driverName == "postgres" {
+		provider, err := m.postgresProvider()
+		if err != nil {
+			return err
+		}
+		if _, err := provider.Up(context.Background()); err != nil {
+			return fmt.Errorf("failed to apply migrations: %w", err)
+		}
+		return nil
+	}
+
+	// Acquire the lock to prevent concurrent migrations
 	release, err := m.acquireMigrationLock()
 	if err != nil {
 		return fmt.Errorf("failed to acquire migration lock: %w", err)
 	}
 	defer release()
-
-	// Detect database driver and set goose dialect
-	driverName, err := m.detectDriver()
-	if err != nil {
-		return fmt.Errorf("failed to detect database driver: %w", err)
-	}
 
 	if err := goose.SetDialect(driverName); err != nil {
 		return fmt.Errorf("failed to set goose dialect: %w", err)
@@ -72,18 +90,33 @@ func (m *MigrationRunner) Down() error {
 		return fmt.Errorf("migrations path is empty")
 	}
 
+	driverName, err := m.detectDriver()
+	if err != nil {
+		return fmt.Errorf("failed to detect database driver: %w", err)
+	}
+
+	if driverName == "postgres" {
+		provider, err := m.postgresProvider()
+		if err != nil {
+			return err
+		}
+		_, err = provider.Down(context.Background())
+		if errors.Is(err, goose.ErrNoNextVersion) {
+			// The provider reports "no next version", which misleads for a rollback.
+			err = goose.ErrNoCurrentVersion
+		}
+		if err != nil {
+			return fmt.Errorf("failed to roll back migration: %w", err)
+		}
+		return nil
+	}
+
 	// Acquire migration lock to prevent concurrent operations
 	release, err := m.acquireMigrationLock()
 	if err != nil {
 		return fmt.Errorf("failed to acquire migration lock: %w", err)
 	}
 	defer release()
-
-	// Detect database driver and set goose dialect
-	driverName, err := m.detectDriver()
-	if err != nil {
-		return fmt.Errorf("failed to detect database driver: %w", err)
-	}
 
 	if err := goose.SetDialect(driverName); err != nil {
 		return fmt.Errorf("failed to set goose dialect: %w", err)
@@ -95,6 +128,38 @@ func (m *MigrationRunner) Down() error {
 	}
 
 	return nil
+}
+
+// postgresProvider returns a goose provider that holds the lock on the connection that migrates.
+// PostgreSQL binds the lock to one session, so a lock through the pool does not protect the migration.
+func (m *MigrationRunner) postgresProvider() (*goose.Provider, error) {
+	// The provider looks for its version table only in the current schema. If the table is in another
+	// schema of the search_path, the provider would create a second one and run all migrations again.
+	var tableSchema, searchPath, currentSchema string
+	err := m.db.QueryRow(`
+		SELECT n.nspname, quote_ident(n.nspname), current_schema()
+		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.oid = to_regclass($1) AND n.nspname <> current_schema()
+	`, goose.DefaultTablename).Scan(&tableSchema, &searchPath, &currentSchema)
+	if err == nil {
+		return nil, fmt.Errorf("the version table %s is in schema %q, but the current schema is %q; set search_path=%s in DATABASE_URL",
+			goose.DefaultTablename, tableSchema, currentSchema, searchPath)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to find the schema of the version table: %w", err)
+	}
+
+	// Try once per second for five minutes.
+	locker, err := lock.NewPostgresSessionLocker(lock.WithLockID(postgresLockID), lock.WithLockTimeout(1, 300))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create the migration lock: %w", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, m.db, os.DirFS(m.migrationsPath),
+		goose.WithSessionLocker(locker), goose.WithVerbose(true))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the migrations in %s: %w", m.migrationsPath, err)
+	}
+	return provider, nil
 }
 
 // Status returns the current migration version.
@@ -191,7 +256,7 @@ func (m *MigrationRunner) detectDriver() (string, error) {
 	return "sqlite3", nil
 }
 
-// acquireMigrationLock acquires an advisory lock to prevent concurrent migrations.
+// acquireMigrationLock acquires a lock to prevent concurrent migrations on SQLite and MySQL.
 // Returns a release function that must be called to release the lock.
 func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
 	driverName, err := m.detectDriver()
@@ -202,8 +267,6 @@ func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
 	switch driverName {
 	case "sqlite3":
 		return m.acquireSQLiteLock()
-	case "postgres":
-		return m.acquirePostgresLock()
 	case "mysql":
 		return m.acquireMySQLLock()
 	default:
@@ -307,7 +370,5 @@ func (m *MigrationRunner) acquireSQLiteLock() (func(), error) {
 	return nil, fmt.Errorf("failed to acquire migration lock after %d retries", maxRetries)
 }
 
-// NOTE: acquirePostgresLock is defined in postgres_lock.go (with postgres build tag)
-// and postgres_lock_stub.go (without postgres build tag). This allows PostgreSQL-specific
-// code to be excluded from default coverage calculations. PostgreSQL integration tests
-// will be added via Docker Compose in issue #139.
+// NOTE: acquireMySQLLock is defined in mysql_lock.go (with mysql build tag)
+// and mysql_lock_stub.go (without mysql build tag).
