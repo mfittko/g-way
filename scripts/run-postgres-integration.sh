@@ -114,7 +114,8 @@ run_tests() {
     
     # Run integration tests with postgres build tag
     # The -tags=postgres,integration enables both PostgreSQL code and integration tests
-    go test -v -race -tags=postgres,integration \
+    # -p 1: the test binaries share one database and its migration lock, so they must not run at the same time
+    go test -v -race -p 1 -tags=postgres,integration \
         -timeout=5m \
         ./internal/database/... \
         ./test/... \

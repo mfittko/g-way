@@ -101,7 +101,8 @@ jobs:
           done
       
       - name: Run PostgreSQL integration tests with coverage
-        run: go test -v -race -tags=postgres,integration -timeout=5m -coverprofile=coverage-postgres.txt -covermode=atomic -coverpkg=./internal/... ./internal/database/...
+        # -p 1: the test binaries share one database and its migration lock, so they must not run at the same time
+        run: go test -v -race -p 1 -tags=postgres,integration -timeout=5m -coverprofile=coverage-postgres.txt -covermode=atomic -coverpkg=./internal/... ./internal/database/...
         env:
           CGO_ENABLED: 1
           TEST_POSTGRES_URL: postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
