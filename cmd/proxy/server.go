@@ -150,7 +150,7 @@ func checkFileEventLog() error {
 	}
 	return fmt.Errorf("--file-event-log and FILE_EVENT_LOG work only with the in-memory event bus, but the event bus is %q. "+
 		"Set LLM_PROXY_EVENT_BUS=in-memory. Or remove the setting and run "+
-		"\"llm-proxy dispatcher --service file --endpoint <path>\" with its own REDIS_CONSUMER_GROUP", bus)
+		"\"gway dispatcher --service file --endpoint <path>\" with its own REDIS_CONSUMER_GROUP", bus)
 }
 
 // runServer is the main function for the server command
