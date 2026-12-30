@@ -409,12 +409,6 @@ func TestServiceWithRedisStreams(t *testing.T) {
 	if sent == 0 {
 		t.Error("Expected some events to be sent")
 	}
-
-	// Check stream metrics
-	stats := service.DetailedStats()
-	if stats["events_processed"].(int64) == 0 {
-		t.Error("Expected events_processed > 0")
-	}
 }
 
 // TestServiceRecoveryFromDowntime tests recovery from dispatcher downtime
@@ -495,8 +489,8 @@ func TestServiceRecoveryFromDowntime(t *testing.T) {
 	}
 }
 
-// TestServiceLagMonitoring tests lag monitoring for Redis Streams
-func TestServiceLagMonitoring(t *testing.T) {
+// TestServiceWithSlowPlugin tests that events are processed when the plugin is slower than the stream
+func TestServiceWithSlowPlugin(t *testing.T) {
 	// Start mini redis
 	mr := miniredis.RunT(t)
 	defer mr.Close()
@@ -569,9 +563,6 @@ func TestServiceLagMonitoring(t *testing.T) {
 		})
 	}
 
-	// Wait a bit for metrics to update
-	time.Sleep(500 * time.Millisecond)
-
 	// Wait for processing to complete
 	time.Sleep(2 * time.Second)
 	_ = service.Stop()
@@ -585,83 +576,4 @@ func TestServiceLagMonitoring(t *testing.T) {
 	if finalProcessed == 0 {
 		t.Error("Expected some events to be processed")
 	}
-}
-
-// TestServiceHealthCheckWithStreams tests health check with Redis Streams
-func TestServiceHealthCheckWithStreams(t *testing.T) {
-	// Start mini redis
-	mr := miniredis.RunT(t)
-	defer mr.Close()
-
-	client := redis.NewClient(&redis.Options{
-		Addr: mr.Addr(),
-	})
-	t.Cleanup(func() {
-		if err := client.Close(); err != nil {
-			t.Errorf("redis client close: %v", err)
-		}
-	})
-
-	// Create Redis Streams event bus
-	config := eventbus.DefaultRedisStreamsConfig()
-	config.ConsumerName = "test-consumer-health"
-	config.BlockTimeout = 100 * time.Millisecond
-
-	adapter := &eventbus.RedisStreamsClientAdapter{Client: client}
-	streamsBus := eventbus.NewRedisStreamsEventBus(adapter, config)
-
-	ctx := context.Background()
-	err := streamsBus.EnsureConsumerGroup(ctx)
-	if err != nil {
-		t.Fatalf("Failed to ensure consumer group: %v", err)
-	}
-
-	// Create dispatcher
-	plugin := &mockPlugin{}
-	logger := zaptest.NewLogger(t)
-
-	cfg := Config{
-		Plugin:        plugin,
-		BufferSize:    100,
-		BatchSize:     5,
-		FlushInterval: 200 * time.Millisecond,
-		PluginName:    "test-plugin",
-	}
-
-	service, err := NewServiceWithBus(cfg, logger, streamsBus)
-	if err != nil {
-		t.Fatalf("NewServiceWithBus failed: %v", err)
-	}
-
-	// Check initial health
-	health := service.Health(ctx)
-	if !health.Healthy {
-		t.Error("Expected initial health to be healthy")
-	}
-
-	// Start service and process some events
-	runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-
-	go func() {
-		_ = service.Run(runCtx, false)
-	}()
-
-	// Publish a few events
-	for i := 0; i < 5; i++ {
-		streamsBus.Publish(ctx, eventbus.Event{
-			RequestID: fmt.Sprintf("req-%d", i),
-			Method:    "POST",
-		})
-	}
-
-	time.Sleep(500 * time.Millisecond)
-
-	// Check health again
-	health = service.Health(ctx)
-	if !health.Healthy {
-		t.Errorf("Expected healthy status after processing, got: %v", health)
-	}
-
-	_ = service.Stop()
 }

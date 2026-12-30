@@ -367,6 +367,30 @@ else
 fi
 echo ""
 
+# Test that the dispatcher gets the stream limit of the proxy, also 0 (unlimited), and none without a value
+echo "Running helm template with dispatcher (stream limit)..."
+for limit in 50000 0 ""; do
+    # The proxy also holds the variable, so render only the dispatcher.
+    if ! TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
+        --show-only templates/dispatcher-deployment.yaml \
+        --set secrets.managementToken.existingSecret.name=test-secret \
+        --set dispatcher.enabled=true \
+        --set redis.external.addr="redis.example.com:6379" \
+        --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
+        ${limit:+--set env.REDIS_STREAM_MAX_LEN="$limit"} 2>&1); then
+        echo "✗ helm template with dispatcher (stream limit '${limit}') failed" >&2
+        echo "$TEMPLATE_OUTPUT" >&2
+        exit 1
+    fi
+    ACTUAL=$(echo "$TEMPLATE_OUTPUT" | awk '/name: REDIS_STREAM_MAX_LEN$/ { getline; print $1, $2 }')
+    if [ "$ACTUAL" != "${limit:+value: \"$limit\"}" ]; then
+        echo "✗ Dispatcher has the wrong REDIS_STREAM_MAX_LEN for '${limit}': '${ACTUAL}'" >&2
+        exit 1
+    fi
+done
+echo "✓ helm template with dispatcher (stream limit) rendered successfully"
+echo ""
+
 # Test validation: dispatcher with in-memory event bus (should fail)
 echo "Testing validation: dispatcher with in-memory event bus..."
 if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
