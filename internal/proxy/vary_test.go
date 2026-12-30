@@ -1,229 +1,186 @@
 package proxy
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestVaryHandling_PerResponse(t *testing.T) {
-	tests := []struct {
-		name            string
-		varyHeader      string
-		request1Headers map[string]string
-		request2Headers map[string]string
-		expectSameKey   bool
-		description     string
+const (
+	originA = "https://a.example"
+	originB = "https://b.example"
+)
+
+func TestHandler_VaryDecidesStore(t *testing.T) {
+	for _, tt := range []struct {
+		vary   []string
+		stored bool
 	}{
-		{
-			name:       "no_vary_header",
-			varyHeader: "",
-			request1Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			request2Headers: map[string]string{
-				"Accept": "text/plain",
-			},
-			expectSameKey: true,
-			description:   "Without Vary header, different Accept values should generate same key",
-		},
-		{
-			name:       "vary_accept",
-			varyHeader: "Accept",
-			request1Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			request2Headers: map[string]string{
-				"Accept": "text/plain",
-			},
-			expectSameKey: false,
-			description:   "With Vary: Accept, different Accept values should generate different keys",
-		},
-		{
-			name:       "vary_accept_same_values",
-			varyHeader: "Accept",
-			request1Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			request2Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			expectSameKey: true,
-			description:   "With Vary: Accept, same Accept values should generate same key",
-		},
-		{
-			name:       "vary_multiple_headers",
-			varyHeader: "Accept, Accept-Language",
-			request1Headers: map[string]string{
-				"Accept":          "application/json",
-				"Accept-Language": "en-US",
-			},
-			request2Headers: map[string]string{
-				"Accept":          "application/json",
-				"Accept-Language": "de-DE",
-			},
-			expectSameKey: false,
-			description:   "With multiple Vary headers, different language should generate different keys",
-		},
-		{
-			name:       "vary_missing_header",
-			varyHeader: "Accept-Language",
-			request1Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			request2Headers: map[string]string{
-				"Accept":          "application/json",
-				"Accept-Language": "en-US",
-			},
-			expectSameKey: false,
-			description:   "With Vary header, missing vs present header should generate different keys",
-		},
-		{
-			name:       "vary_star",
-			varyHeader: "*",
-			request1Headers: map[string]string{
-				"Accept": "application/json",
-			},
-			request2Headers: map[string]string{
-				"Accept": "text/plain",
-			},
-			expectSameKey: true,
-			description:   "Vary: * indicates variation on unspecified parameters; for key generation, treat as no vary (keys same)",
-		},
-	}
+		{nil, true},
+		{[]string{""}, true},
+		{[]string{"Accept"}, true},
+		{[]string{"Accept-Encoding"}, true},
+		{[]string{"Accept-Language"}, true},
+		{[]string{"Origin"}, true},
+		{[]string{"accept, ACCEPT-ENCODING,Accept-Language , origin"}, true},
+		{[]string{"Accept", "Origin, Accept-Language"}, true},
+		{[]string{"*"}, false},
+		{[]string{"Accept", "*"}, false},
+		{[]string{"Authorization"}, false},
+		{[]string{"Accept, X-Other"}, false},
+		{[]string{"Accept", "X-Other"}, false},
+	} {
+		for _, contentType := range []string{"application/json", "text/event-stream"} {
+			for _, forced := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%q %s forced=%v", tt.vary, contentType, forced), func(t *testing.T) {
+					headers := []string{"Accept", "text/plain", "Origin", originA}
+					upstreamCC := optIn
+					if forced {
+						headers = append(headers, "Cache-Control", optIn)
+						upstreamCC = "no-cache"
+					}
+					f := newCacheFixture(t, func(w http.ResponseWriter) {
+						upstreamHeader("Content-Type", contentType, "Cache-Control", upstreamCC)(w)
+						for _, v := range tt.vary {
+							w.Header().Add("Vary", v)
+						}
+					}, func(cfg *ProxyConfig) { cfg.HTTPCacheStreamResponses = true })
+					tokenString := f.newToken("a", 0)
+					send := func(headers ...string) string {
+						w := f.send(http.MethodGet, "/v1/test", tokenString, nil, headers...)
+						require.Equal(t, "Bearer key-a:", w.Body.String())
+						return w.Header().Get("X-PROXY-CACHE")
+					}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Create requests with different headers
-			req1 := httptest.NewRequest("GET", "/v1/models", nil)
-			for k, v := range tt.request1Headers {
-				req1.Header.Set(k, v)
+					send(headers...)
+					second := send(headers...)
+					if !tt.stored {
+						require.Zero(t, f.proxy.Metrics().CacheStores)
+						require.Equal(t, int32(2), f.upstream.Load())
+						return
+					}
+					require.Equal(t, "hit", second)
+					require.Equal(t, int32(1), f.upstream.Load())
+
+					require.NotEqual(t, "hit", send(append([]string{"Accept", "text/html"}, headers[2:]...)...), "another Accept value")
+					require.NotEqual(t, "hit", send(append([]string{"Accept", "text/html"}, headers...)...), "another first Accept line")
+					require.NotEqual(t, "hit", send(append(headers, "Accept", "text/html")...), "another second Accept line")
+					require.Equal(t, int32(4), f.upstream.Load())
+				})
 			}
-
-			req2 := httptest.NewRequest("GET", "/v1/models", nil)
-			for k, v := range tt.request2Headers {
-				req2.Header.Set(k, v)
-			}
-
-			// Generate cache keys using per-response Vary
-			key1 := CacheKeyFromRequestWithVary(req1, "p", tt.varyHeader)
-			key2 := CacheKeyFromRequestWithVary(req2, "p", tt.varyHeader)
-
-			if tt.expectSameKey {
-				assert.Equal(t, key1, key2, tt.description)
-			} else {
-				assert.NotEqual(t, key1, key2, tt.description)
-			}
-		})
+		}
 	}
 }
 
-func TestVaryHandling_BackwardCompatibility(t *testing.T) {
-	// Test that old cache entries (without Vary) still work
-	req := httptest.NewRequest("GET", "/v1/models", nil)
-	req.Header.Set("Accept", "application/json")
+func TestHandler_HitHasCORSHeadersOfTheRequest(t *testing.T) {
+	for _, upstreamVary := range []string{"", "Origin"} {
+		for _, storedBy := range []string{"", originA} {
+			for _, origin := range []string{"", originB} {
+				for _, result := range []string{"hit", "conditional-hit"} {
+					t.Run(fmt.Sprintf("%s Vary=%q stored by %q read by %q", result, upstreamVary, storedBy, origin), func(t *testing.T) {
+						f := newCacheFixture(t, func(w http.ResponseWriter) {
+							upstreamHeader("Cache-Control", optIn, "ETag", `"v1"`,
+								"Access-Control-Allow-Origin", "https://upstream.example", "Access-Control-Allow-Credentials", "true")(w)
+							if upstreamVary != "" {
+								w.Header().Set("Vary", upstreamVary)
+							}
+						})
+						tokenString := f.newToken("a", 0)
+						send := func(origin string, headers ...string) http.Header {
+							if origin != "" {
+								headers = append(headers, "Origin", origin)
+							}
+							return f.send(http.MethodGet, "/v1/test", tokenString, nil, headers...).Header()
+						}
+						require.Equal(t, "stored", send(storedBy).Get("X-PROXY-CACHE"))
 
-	// Old key generation (conservative approach)
-	oldKey := CacheKeyFromRequest(req, "p")
-
-	// New key generation with empty Vary (backward compatibility)
-	newKey := CacheKeyFromRequestWithVary(req, "p", "")
-
-	// Keys should be different because the conservative approach includes Accept
-	// but empty Vary should not include any headers
-	assert.NotEqual(t, oldKey, newKey, "Old and new key generation should produce different keys")
-
-	// However, when no Vary is specified, the new approach should be consistent
-	newKey2 := CacheKeyFromRequestWithVary(req, "p", "")
-	assert.Equal(t, newKey, newKey2, "New key generation should be consistent for empty Vary")
+						var conditional []string
+						if result == "conditional-hit" {
+							conditional = []string{"If-None-Match", `"v1"`}
+						}
+						h := send(origin, conditional...)
+						require.Equal(t, result, h.Get("X-PROXY-CACHE"))
+						require.Empty(t, h.Values("Access-Control-Allow-Credentials"))
+						if origin == "" {
+							require.Empty(t, h.Values("Access-Control-Allow-Origin"))
+							require.Empty(t, h.Values("Access-Control-Expose-Headers"))
+							require.Equal(t, upstreamVary, h.Get("Vary"), "the stored copy has only the Vary header of the upstream")
+							return
+						}
+						require.Equal(t, []string{origin}, h.Values("Access-Control-Allow-Origin"))
+						require.Len(t, h.Values("Access-Control-Expose-Headers"), 1)
+						require.Equal(t, []string{"Origin"}, h.Values("Vary"))
+					})
+				}
+			}
+		}
+	}
 }
 
-func TestParseVaryHeader(t *testing.T) {
-	tests := []struct {
+func TestHandler_EveryUpstreamAnswerHasCORSHeaders(t *testing.T) {
+	for _, tt := range []struct {
 		name     string
-		vary     string
-		expected []string
+		method   string
+		upstream func(http.ResponseWriter)
 	}{
-		{
-			name:     "empty",
-			vary:     "",
-			expected: nil,
-		},
-		{
-			name:     "star",
-			vary:     "*",
-			expected: nil,
-		},
-		{
-			name:     "single_header",
-			vary:     "Accept",
-			expected: []string{"Accept"},
-		},
-		{
-			name:     "multiple_headers",
-			vary:     "Accept, Accept-Language",
-			expected: []string{"Accept", "Accept-Language"},
-		},
-		{
-			name:     "multiple_headers_with_spaces",
-			vary:     "Accept,Accept-Language, Content-Type",
-			expected: []string{"Accept", "Accept-Language", "Content-Type"},
-		},
-		{
-			name:     "case_normalization",
-			vary:     "accept, accept-language",
-			expected: []string{"Accept", "Accept-Language"},
-		},
-	}
-
-	for _, tt := range tests {
+		{"stored", http.MethodGet, upstreamHeader("Cache-Control", optIn)},
+		{"no lifetime", http.MethodGet, upstreamHeader()},
+		{"error status", http.MethodGet, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) }},
+		{"stream without stream cache", http.MethodGet, upstreamHeader("Content-Type", "text/event-stream")},
+		{"no cache key", http.MethodPost, upstreamHeader("Cache-Control", "public, max-age=60")},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			result := parseVaryHeader(tt.vary)
-			assert.Equal(t, tt.expected, result)
+			f := newCacheFixture(t, tt.upstream)
+			h := f.send(tt.method, "/v1/test", f.newToken("a", 0), nil, "Origin", originA).Header()
+			require.Equal(t, []string{originA}, h.Values("Access-Control-Allow-Origin"))
+			require.Equal(t, []string{"Origin"}, h.Values("Vary"))
 		})
 	}
 }
 
-func TestVaryHandling_CacheValidation(t *testing.T) {
-	// Test that cached responses with Vary are validated correctly
-	cache := newInMemoryCache()
-
-	// Store a response with Vary: Accept
-	req := httptest.NewRequest("GET", "/v1/models", nil)
-	req.Header.Set("Accept", "application/json")
-
-	key := CacheKeyFromRequestWithVary(req, "p", "Accept")
-	t.Logf("Storage key: %s", key)
-	cr := cachedResponse{
-		statusCode: 200,
-		headers:    http.Header{"Content-Type": []string{"application/json"}},
-		body:       []byte(`{"models": []}`),
-		vary:       "Accept",
-		expiresAt:  time.Now().Add(time.Hour), // Set expiry time
+func TestHandler_RevalidationForwardsOnlyClientValidators(t *testing.T) {
+	const date = "Mon, 02 Jan 2006 15:04:05 GMT"
+	var received http.Header
+	var version int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received = r.Header.Clone()
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		version++
+		upstreamHeader("Cache-Control", optIn, "ETag", `"v1"`, "Last-Modified", date)(w)
+		_, _ = fmt.Fprintf(w, "answer %d", version)
+	}))
+	defer upstream.Close()
+	f := newCacheFixture(t, nil, func(cfg *ProxyConfig) { cfg.TargetBaseURL = upstream.URL })
+	tokenString := f.newToken("a", 0)
+	send := func(headers ...string) *httptest.ResponseRecorder {
+		return f.send(http.MethodGet, "/v1/test", tokenString, nil, headers...)
 	}
-	cache.Set(key, cr)
+	require.Equal(t, "answer 1", send().Body.String())
 
-	// Test 1: Same Accept header should hit
-	req1 := httptest.NewRequest("GET", "/v1/models", nil)
-	req1.Header.Set("Accept", "application/json")
-	key1 := CacheKeyFromRequestWithVary(req1, "p", "Accept")
-	t.Logf("Lookup key: %s", key1)
-	if cached, ok := cache.Get(key1); ok {
-		assert.Equal(t, "Accept", cached.vary)
-		assert.Equal(t, 200, cached.statusCode)
-	} else {
-		t.Error("Expected cache hit for same Accept header")
+	for i, cc := range []string{"no-cache", "max-age=0"} {
+		w := send("Cache-Control", cc)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, fmt.Sprintf("answer %d", i+2), w.Body.String())
+		require.Empty(t, received.Values("If-None-Match"))
+		require.Empty(t, received.Values("If-Modified-Since"))
 	}
+	hit := send()
+	require.Equal(t, "hit", hit.Header().Get("X-PROXY-CACHE"))
+	require.Equal(t, "answer 3", hit.Body.String(), "a revalidation replaces the entry")
 
-	// Test 2: Different Accept header should miss
-	req2 := httptest.NewRequest("GET", "/v1/models", nil)
-	req2.Header.Set("Accept", "text/plain")
-	key2 := CacheKeyFromRequestWithVary(req2, "p", "Accept")
-	t.Logf("Different Accept key: %s", key2)
-	if _, ok := cache.Get(key2); ok {
-		t.Error("Expected cache miss for different Accept header")
-	}
+	w := send("Cache-Control", "no-cache", "If-None-Match", `"v1"`, "If-Modified-Since", date)
+	require.Equal(t, http.StatusNotModified, w.Code)
+	require.Equal(t, []string{`"v1"`}, received.Values("If-None-Match"))
+	require.Equal(t, []string{date}, received.Values("If-Modified-Since"))
+
+	w = send("Cache-Control", "no-cache", "If-None-Match", `"v0"`)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, []string{`"v0"`}, received.Values("If-None-Match"))
+	require.Equal(t, int64(1), f.proxy.Metrics().CacheMisses, "a revalidation is no miss")
 }

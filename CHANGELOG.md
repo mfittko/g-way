@@ -6,6 +6,20 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ---
 
+## December 30, 2026
+
+### Changed
+
+- **Cache and `Vary`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a response that varies on a request header other than `Accept`, `Accept-Encoding`, `Accept-Language` or `Origin`, also when the client asks for a lifetime.
+- **Cache entries** ([#29](https://github.com/mfittko/g-way/issues/29)): Entries from an earlier version are no longer used. In Redis, they end with their lifetime.
+
+### Fixed
+
+- **Only complete answers in the cache** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a stream that the client aborts or that the idle limit cuts. A stream above `HTTP_CACHE_MAX_OBJECT_BYTES` is no longer stored cut. The client gets the whole stream, and the cache stores nothing. The proxy also no longer caches an HTTP/1 response that has no length and ends only with the connection, because a cut answer looks complete there.
+- **Cache hits for responses with `Vary` and for browsers** ([#29](https://github.com/mfittko/g-way/issues/29)): A repeated request is now a hit when the upstream sends one of the four `Vary` headers above, or when the client sends `Origin`. Before, the entry was stored and often not found.
+- **CORS headers of a cache hit** ([#29](https://github.com/mfittko/g-way/issues/29)): A cache hit now has the `Access-Control-Allow-Origin` of the current request, so a browser no longer blocks it.
+- **Requests with `Cache-Control: no-cache`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer adds its own `If-None-Match` and `If-Modified-Since`. Before, a client without a copy could get a 304 without a body.
+
 ## December 29, 2026
 
 ### Changed

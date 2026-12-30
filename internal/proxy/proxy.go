@@ -122,33 +122,8 @@ func (p *TransparentProxy) SetCacheStatsAggregator(agg *CacheStatsAggregator) {
 	p.cacheStatsAggregator = agg
 }
 
-// isVaryCompatible reports whether a cached response with a given Vary header
-// is valid for the current request and lookup key.
-func isVaryCompatible(r *http.Request, projectID string, cr cachedResponse, lookupKey string) bool {
-	if cr.vary == "" || cr.vary == "*" {
-		return true
-	}
-	varyKey := CacheKeyFromRequestWithVary(r, projectID, cr.vary)
-	return varyKey == lookupKey
-}
-
-// storageKeyForResponse returns the cache storage key to use for a response,
-// based on the upstream Vary header. Falls back to the lookup key when Vary is empty or '*'.
-func storageKeyForResponse(r *http.Request, projectID, varyHeader, lookupKey string) string {
-	if varyHeader != "" && varyHeader != "*" {
-		return CacheKeyFromRequestWithVary(r, projectID, varyHeader)
-	}
-	return lookupKey
-}
-
-// cacheLookup carries the lookup of a request to modifyResponse, which stores nothing without a key.
-type cacheLookup struct {
-	key       string
-	projectID string
-	bodyHash  string
-}
-
-const ctxKeyCacheLookup contextKey = "cache_lookup"
+// ctxKeyCacheKey carries the lookup key of a request to modifyResponse, which stores nothing without a key.
+const ctxKeyCacheKey contextKey = "cache_key"
 
 // incrementCacheMetric safely increments the specified cache metric counter.
 func (p *TransparentProxy) incrementCacheMetric(metric CacheMetricType) {
@@ -412,7 +387,7 @@ func (p *TransparentProxy) processRequestHeaders(req *http.Request) {
 // otherwise falls back to client-forced TTL from the request. It returns the
 // chosen TTL and whether it came from the response headers.
 func calculateCacheTTL(res *http.Response, req *http.Request, defaultTTL time.Duration, allowStreaming bool) (time.Duration, bool) {
-	if res == nil || req == nil {
+	if res == nil || req == nil || variesOutsideCacheKey(res.Header) {
 		return 0, false
 	}
 	respTTL := cacheTTLFromHeaders(res, defaultTTL)
@@ -425,8 +400,7 @@ func calculateCacheTTL(res *http.Response, req *http.Request, defaultTTL time.Du
 	forcedTTL := requestForcedCacheTTL(req)
 	if forcedTTL > 0 {
 		cc := responseCacheControl(res.Header)
-		if cc.noStore || cc.privateCache || res.StatusCode != http.StatusOK ||
-			strings.Contains(strings.Join(res.Header.Values("Vary"), ","), "*") {
+		if cc.noStore || cc.privateCache || res.StatusCode != http.StatusOK {
 			return 0, false
 		}
 		if isStreaming(res) && !allowStreaming {
@@ -438,6 +412,9 @@ func calculateCacheTTL(res *http.Response, req *http.Request, defaultTTL time.Du
 }
 
 func (p *TransparentProxy) modifyResponse(res *http.Response) error {
+	// Deferred, so that every answer has the CORS headers of its request and the cached copy has none.
+	defer applyCORSResponseHeaders(res.Header, res.Request)
+
 	// Set proxy headers (always)
 	res.Header.Set("X-Proxy", "llm-proxy")
 
@@ -453,12 +430,6 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 
 		if requestID, ok := res.Request.Context().Value(ctxKeyRequestID).(string); ok && requestID != "" {
 			res.Header.Set("X-Request-ID", requestID)
-		}
-
-		if origin := res.Request.Header.Get("Origin"); origin != "" {
-			res.Header.Set("Access-Control-Allow-Origin", origin)
-			res.Header.Set("Access-Control-Expose-Headers", "X-Request-ID, X-Proxy-ID, X-LLM-Proxy-Remote-Duration, X-LLM-Proxy-Remote-Duration-Ms")
-			res.Header.Add("Vary", "Origin")
 		}
 	}
 
@@ -512,16 +483,10 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 				res.Header.Set("Cache-Status", "llm-proxy; miss")
 			}
 
-			lookup, _ := req.Context().Value(ctxKeyCacheLookup).(cacheLookup)
-			if lookup.key == "" {
+			key, _ := req.Context().Value(ctxKeyCacheKey).(string)
+			if key == "" || endsWithConnection(res) {
 				return nil
 			}
-			// ReverseProxy drops the hash when the client names X-Body-Hash in its Connection header.
-			if lookup.bodyHash != "" {
-				req.Header.Set("X-Body-Hash", lookup.bodyHash)
-			}
-			// Compute storage key via helper to respect Vary
-			storageKey := storageKeyForResponse(req, lookup.projectID, res.Header.Get("Vary"), lookup.key)
 
 			if !isStreaming(res) {
 				bodyBytes, err := io.ReadAll(res.Body)
@@ -534,18 +499,15 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 						if !fromResponse {
 							headers.Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(ttl.Seconds())))
 						}
-						// Store the Vary header for per-response cache key generation
-						varyValue := res.Header.Get("Vary")
 						cr := cachedResponse{
 							statusCode: res.StatusCode,
 							headers:    headers,
 							body:       bodyBytes,
 							expiresAt:  time.Now().Add(ttl),
-							vary:       varyValue,
 						}
-						p.cache.Set(storageKey, cr)
+						p.cache.Set(key, cr)
 						res.Header.Set("X-PROXY-CACHE", "stored")
-						res.Header.Set("X-PROXY-CACHE-KEY", storageKey)
+						res.Header.Set("X-PROXY-CACHE-KEY", key)
 						p.incrementCacheMetric(CacheMetricStore)
 						if !fromResponse {
 							res.Header.Set("Cache-Status", "llm-proxy; stored (forced)")
@@ -566,23 +528,17 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 				if !fromResponse {
 					headers.Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(ttl.Seconds())))
 				}
-				// Store the Vary header for per-response cache key generation
-				varyValue := res.Header.Get("Vary")
 				expiresAt := time.Now().Add(ttl)
 				orig := res.Body
 				res.Body = newStreamingCapture(orig, maxBytes, func(buf []byte) {
 					if len(buf) == 0 {
 						return
 					}
-					if int64(len(buf)) > maxBytes {
-						return
-					}
-					p.cache.Set(storageKey, cachedResponse{
+					p.cache.Set(key, cachedResponse{
 						statusCode: res.StatusCode,
 						headers:    headers,
 						body:       append([]byte(nil), buf...),
 						expiresAt:  expiresAt,
-						vary:       varyValue,
 					})
 					p.incrementCacheMetric(CacheMetricStore)
 				})
@@ -938,7 +894,6 @@ func (p *TransparentProxy) Handler() http.Handler {
 			if r.Method != http.MethodPost || prepareBodyHashForCaching(r, p.getMaxBodyHashBytes(), p.logger) {
 				key = CacheKeyFromRequest(r, projectID)
 				cr, ok = p.cache.Get(key)
-				ok = ok && isVaryCompatible(r, projectID, cr, key)
 				serveHit = ok && canServeCachedForRequest(r, cr.headers) && !wantsRevalidation(r)
 			}
 		}
@@ -951,7 +906,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		}
 		ctx = context.WithValue(r.Context(), ctxKeyProjectID, projectID)
 		ctx = context.WithValue(ctx, ctxKeyTokenID, tokenStr)
-		ctx = context.WithValue(ctx, ctxKeyCacheLookup, cacheLookup{key: key, projectID: projectID, bodyHash: r.Header.Get("X-Body-Hash")})
+		ctx = context.WithValue(ctx, ctxKeyCacheKey, key)
 		r = r.WithContext(ctx)
 		middleware.SetCallerIdentity(ctx, projectID, tokenStr)
 		// Defer upstream API key lookup until we actually need to proxy upstream.
@@ -1004,37 +959,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 
 		// Use the result of the lookup with conditional handling (ETag/Last-Modified)
 		if p.cache != nil {
-			if ok {
-				if !canServeCachedForRequest(r, cr.headers) {
-					// Authorization present but cached response not explicitly shared-cacheable
-					w.Header().Set("Cache-Status", "llm-proxy; bypass")
-					w.Header().Set("X-PROXY-CACHE", "bypass")
-					w.Header().Set("X-PROXY-CACHE-KEY", key)
-					p.incrementCacheMetric(CacheMetricBypass)
-					if !ensureUpstreamAuthorization(r) {
-						return
-					}
-					p.proxy.ServeHTTP(rw, r)
-					return
-				}
-				// Origin revalidation path: if client requests revalidation (no-cache/max-age=0),
-				// send conditional request upstream using cached validators (ETag/Last-Modified).
-				if wantsRevalidation(r) {
-					condReq := r.Clone(r.Context())
-					if etag := cr.headers.Get("ETag"); etag != "" {
-						condReq.Header.Set("If-None-Match", etag)
-					}
-					if lm := cr.headers.Get("Last-Modified"); lm != "" {
-						condReq.Header.Set("If-Modified-Since", lm)
-					}
-					if !ensureUpstreamAuthorization(condReq) {
-						return
-					}
-					// Forward conditionally to upstream; let modifyResponse handle store/refresh
-					// Don't increment miss here since this is a conditional revalidation
-					p.proxy.ServeHTTP(rw, condReq)
-					return
-				}
+			if serveHit {
 				// If the client provided conditionals, respond 304 when validators match
 				if r.Method == http.MethodGet || r.Method == http.MethodHead {
 					if conditionalRequestMatches(r, cr.headers) {
@@ -1043,6 +968,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 								w.Header().Add(hk, v)
 							}
 						}
+						applyCORSResponseHeaders(w.Header(), r)
 						// Set fresh timing headers for conditional cache hit
 						setFreshCacheTimingHeaders(w, time.Now())
 						w.Header().Set("Cache-Status", "llm-proxy; conditional-hit")
@@ -1058,6 +984,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 						w.Header().Add(hk, v)
 					}
 				}
+				applyCORSResponseHeaders(w.Header(), r)
 				// Set fresh timing headers for cache hit
 				setFreshCacheTimingHeaders(w, time.Now())
 				w.Header().Set("Cache-Status", "llm-proxy; hit")
@@ -1070,8 +997,18 @@ func (p *TransparentProxy) Handler() http.Handler {
 				}
 				return
 			}
-			// No usable entry, or a request that must not use the cache - count as miss
-			p.recordCacheMiss()
+			if !ok {
+				// No usable entry, or a request that must not use the cache - count as miss
+				p.recordCacheMiss()
+			} else if !canServeCachedForRequest(r, cr.headers) {
+				// Authorization present but cached response not explicitly shared-cacheable
+				w.Header().Set("Cache-Status", "llm-proxy; bypass")
+				w.Header().Set("X-PROXY-CACHE", "bypass")
+				w.Header().Set("X-PROXY-CACHE-KEY", key)
+				p.incrementCacheMetric(CacheMetricBypass)
+			}
+			// Otherwise the client asks for revalidation. Its request goes to the upstream unchanged,
+			// and modifyResponse stores a new answer. This is no miss.
 			// Note: don't set miss status here; let modifyResponse handle cache status
 			// w.Header().Set("Cache-Status", "llm-proxy; miss")
 			// Do not set X-PROXY-CACHE(-KEY) on miss; only set definitive headers on hit/bypass/conditional-hit or store path

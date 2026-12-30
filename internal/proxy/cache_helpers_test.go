@@ -137,12 +137,6 @@ func TestIsResponseCacheable_Policy(t *testing.T) {
 	if !isResponseCacheable(mk(200, "public, max-age=10", "text/event-stream", false), true) {
 		t.Fatalf("SSE should be cacheable when explicitly enabled")
 	}
-	// Non-cacheable: Vary: *
-	r := mk(200, "public, max-age=10", "application/json", false)
-	r.Header.Set("Vary", "*")
-	if isResponseCacheable(r, false) {
-		t.Fatalf("Vary * should not be cacheable")
-	}
 	// Cacheable status variants
 	for _, st := range []int{200, 203, 301, 308, 404, 410} {
 		if !isResponseCacheable(mk(st, "public, max-age=1", "application/json", false), false) {

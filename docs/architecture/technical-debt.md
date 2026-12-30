@@ -149,35 +149,6 @@ This register tracks all known technical debt, workarounds, and future improveme
 
 ---
 
-### 5. Vary Header Parsing Is Conservative
-
-**Status**: 🟢 Low priority, optimization opportunity  
-**Impact**: LOW - Lower cache hit rate, higher memory usage  
-**Location**: `internal/proxy/cache_helpers.go`  
-**GitHub Issue**: [#116](https://github.com/sofatutor/llm-proxy/issues/116) (included in optimizations)
-
-**Description**:
-- Cache key generation uses conservative Vary subset
-- Uses Accept, Accept-Encoding, Accept-Language by default
-- Doesn't parse per-response Vary header from upstream
-- May cache separately when upstream doesn't vary on those headers
-
-**Workaround**:
-- Accept lower cache hit rate
-- This is a safe default (over-caching is better than under-caching)
-
-**Effort Estimate**: 3-5 days
-- Implement per-response Vary header parsing
-- Generate cache key based on actual Vary header
-- Fall back to conservative subset if no Vary header
-- Update tests and documentation
-
-**References**:
-- Brownfield architecture: "Vary Header Parsing" section
-- `docs/caching-strategy.md` lines 230-233
-
----
-
 ## Priority 4: Deferred (Future Considerations)
 
 ### 6. Admin UI on Separate Port (Non-Issue for AWS Deployment)
@@ -483,14 +454,14 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 
 - **Priority 1 (Critical)**: 0 items ✅ All resolved!
 - **Priority 2 (Important)**: 1 item (Event Loss Risk)
-- **Priority 3 (Minor)**: 3 items
+- **Priority 3 (Minor)**: 2 items
 - **Priority 4 (Deferred)**: 2 items (plus 2 non-issues via AWS)
 - **Resolved**: 7 items
 - **Non-Issues (AWS handles)**: 2 items (HTTPS, Multi-port)
 
 ### By Effort
 
-- **< 1 week**: 2 items
+- **< 1 week**: 1 item
 - **1-2 weeks**: 3 items
 - **2-3 weeks**: 2 items
 
