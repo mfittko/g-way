@@ -432,6 +432,16 @@ func TestIncrementTokenUsage_EnforcesMaxRequests(t *testing.T) {
 	require.Equal(t, 3, got.RequestCount)
 }
 
+func TestIncrementTokenUsage_InactiveTokenWithLimitAbove32Bit(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	require.NoError(t, db.CreateProject(ctx, proxy.Project{ID: "p", Name: "p", APIKey: "invented-key"}))
+	require.NoError(t, db.CreateToken(ctx, Token{Token: "invented-token", ProjectID: "p", MaxRequests: new(2147483648)}))
+
+	require.ErrorIs(t, db.IncrementTokenUsage(ctx, "invented-token"), token.ErrTokenInactive)
+}
+
 // The proxy logs these errors, so they must not contain any part of the token.
 func TestIncrementTokenUsage_ErrorContainsNoTokenPart(t *testing.T) {
 	const secretToken = "sk-FIRSTmiddle-of-the-tokenLAST"
