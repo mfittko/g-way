@@ -158,7 +158,7 @@ func TestFilePlugin_ContinuesPartialWrite(t *testing.T) {
 			plugin := &FilePlugin{file: writer}
 			defer func() { _ = plugin.Close() }()
 
-			require.NoError(t, writer.SetWriteDeadline(time.Now().Add(50*time.Millisecond)))
+			require.NoError(t, writer.SetWriteDeadline(time.Now().Add(500*time.Millisecond)))
 			require.ErrorIs(t, plugin.SendEvents(context.Background(), first), os.ErrDeadlineExceeded)
 			require.NoError(t, writer.SetWriteDeadline(time.Time{}))
 

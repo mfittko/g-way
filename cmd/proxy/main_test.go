@@ -38,7 +38,7 @@ func TestNewBenchmarkHTTPClient_ConfiguresReusableTransport(t *testing.T) {
 	}
 }
 
-func TestDispatcherBatching(t *testing.T) {
+func TestNewDispatcherConfig_Batching(t *testing.T) {
 	tests := []struct {
 		service                string
 		wantBatch, wantWorkers int
@@ -49,9 +49,9 @@ func TestDispatcherBatching(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.service, func(t *testing.T) {
-			batch, workers := dispatcherBatching(tt.service, 250)
-			assert.Equal(t, tt.wantBatch, batch, "batch size")
-			assert.Equal(t, tt.wantWorkers, workers, "workers")
+			cfg := newDispatcherConfig(tt.service, 250)
+			assert.Equal(t, tt.wantBatch, cfg.BatchSize, "batch size")
+			assert.Equal(t, tt.wantWorkers, cfg.Workers, "workers")
 		})
 	}
 }

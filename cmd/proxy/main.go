@@ -304,13 +304,21 @@ var dispatcherCmd = &cobra.Command{
 	Run:   runDispatcher,
 }
 
-// dispatcherBatching returns the batch size and the number of parallel sends for a dispatcher service.
+// newDispatcherConfig returns the configuration for a dispatcher service. The caller sets the plugin and the runtime values.
 // Helicone and Lunary get one event in each request, so a refused event does not affect other events.
-func dispatcherBatching(service string, batchSize int) (batch, workers int) {
+func newDispatcherConfig(service string, batchSize int) dispatcher.Config {
+	workers := 1
 	if service == "helicone" || service == "lunary" {
-		return 1, 20
+		batchSize, workers = 1, 20
 	}
-	return batchSize, 1
+	return dispatcher.Config{
+		BatchSize:     batchSize,
+		Workers:       workers,
+		FlushInterval: 5 * time.Second,
+		RetryAttempts: 3,
+		RetryBackoff:  time.Second,
+		PluginName:    service,
+	}
 }
 
 // runDispatcher is the main function for the dispatcher command
@@ -467,18 +475,10 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 		dispatcherVerbose = true
 	}
 
-	batchSize, workers := dispatcherBatching(dispatcherService, dispatcherBatch)
-	dispatcherConfig := dispatcher.Config{
-		BufferSize:    dispatcherBuffer,
-		BatchSize:     batchSize,
-		Workers:       workers,
-		FlushInterval: 5 * time.Second,
-		RetryAttempts: 3,
-		RetryBackoff:  time.Second,
-		Plugin:        plugin,
-		PluginName:    dispatcherService,
-		Verbose:       dispatcherVerbose,
-	}
+	dispatcherConfig := newDispatcherConfig(dispatcherService, dispatcherBatch)
+	dispatcherConfig.BufferSize = dispatcherBuffer
+	dispatcherConfig.Plugin = plugin
+	dispatcherConfig.Verbose = dispatcherVerbose
 
 	service, err := dispatcher.NewServiceWithBus(dispatcherConfig, logger, eventBus)
 	if err != nil {
