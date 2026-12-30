@@ -3,19 +3,16 @@ package proxy
 import (
 	"bytes"
 	"io"
-	"sync/atomic"
 )
 
 // streamingCaptureReadCloser wraps an io.ReadCloser and captures the bytes
-// read into an internal buffer. Once EOF or Close is reached, it invokes
-// the provided finalize callback with the captured bytes (if any).
+// read into an internal buffer. At io.EOF it calls onDone once with all bytes.
+// It does not call onDone after an earlier Close, a read error or a body above maxBytes.
 type streamingCaptureReadCloser struct {
-	rc        io.ReadCloser
-	buf       *bytes.Buffer
-	maxBytes  int64
-	written   int64
-	finalized int32
-	onDone    func([]byte)
+	rc       io.ReadCloser
+	buf      *bytes.Buffer // nil when the capture has ended
+	maxBytes int64         // 0 means no limit
+	onDone   func([]byte)
 }
 
 func newStreamingCapture(rc io.ReadCloser, maxBytes int64, onDone func([]byte)) *streamingCaptureReadCloser {
@@ -29,31 +26,24 @@ func newStreamingCapture(rc io.ReadCloser, maxBytes int64, onDone func([]byte)) 
 
 func (s *streamingCaptureReadCloser) Read(p []byte) (int, error) {
 	n, err := s.rc.Read(p)
-	if n > 0 && (s.maxBytes == 0 || s.written < s.maxBytes) {
-		limit := n
-		remaining := s.maxBytes - s.written
-		if s.maxBytes > 0 && int64(limit) > remaining {
-			limit = int(remaining)
-		}
-		_, _ = s.buf.Write(p[:limit])
-		s.written += int64(limit)
+	if s.buf == nil {
+		return n, err
 	}
+	if s.maxBytes > 0 && int64(s.buf.Len()+n) > s.maxBytes {
+		s.buf = nil
+		return n, err
+	}
+	s.buf.Write(p[:n])
 	if err == io.EOF {
-		s.finalize()
+		s.onDone(s.buf.Bytes())
+	}
+	if err != nil {
+		s.buf = nil
 	}
 	return n, err
 }
 
 func (s *streamingCaptureReadCloser) Close() error {
-	// Ensure finalize happens once even if Close is called before EOF
-	s.finalize()
+	s.buf = nil
 	return s.rc.Close()
-}
-
-func (s *streamingCaptureReadCloser) finalize() {
-	if atomic.CompareAndSwapInt32(&s.finalized, 0, 1) {
-		if s.onDone != nil {
-			s.onDone(s.buf.Bytes())
-		}
-	}
 }
