@@ -1466,7 +1466,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor strin
 	dbToken := token.TokenData{
 		ID:           tokenID,
 		Token:        tokenStr,
-		ProjectID:    projectID,
+		ProjectID:    project.ID, // the project caches use this ID as key; MySQL also finds a project by a case variant
 		ExpiresAt:    expiresAt,
 		IsActive:     true,
 		RequestCount: 0,
