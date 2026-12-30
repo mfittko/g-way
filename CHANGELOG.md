@@ -8,8 +8,6 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ## December 30, 2026
 
-## December 30, 2026
-
 ### Changed
 
 - **Breaking: the server refuses `--file-event-log` with Redis Streams** ([#36](https://github.com/mfittko/g-way/issues/36)): If `--file-event-log` or `FILE_EVENT_LOG` is set and `LLM_PROXY_EVENT_BUS` is not `in-memory`, the server exits with an error. `redis-streams` is the default. Before, the server took events from the dispatcher. Set `LLM_PROXY_EVENT_BUS=in-memory`, or remove the setting and run `llm-proxy dispatcher --service file --endpoint <path>` with its own `REDIS_CONSUMER_GROUP`. The dispatcher writes a [different JSON format](docs/observability/instrumentation.md#event-format) than the server flag, so change programs that read the file.
