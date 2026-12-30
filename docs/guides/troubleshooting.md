@@ -149,7 +149,7 @@ make fmt
 
 **Symptom**: `{"error": "Project is inactive", "code": "project_inactive"}`
 
-**Solution**: Activate the project. Its requests succeed when `LLM_PROXY_ACTIVE_CACHE_TTL` (default 5 seconds) has passed, without a restart:
+**Solution**: Activate the project. Its requests succeed at once on the process that handles the change. On other processes, they succeed when `LLM_PROXY_ACTIVE_CACHE_TTL` (default 5 seconds) has passed. No restart is necessary:
 ```bash
 curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
   -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
