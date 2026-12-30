@@ -405,6 +405,8 @@ ingress:
         - api.example.com
 ```
 
+With `metrics.enabled=true`, the chart refuses the path `/`, because it publishes the metrics page. See [Project Metrics and the Ingress Check](#project-metrics-and-the-ingress-check).
+
 ### Autoscaling Configuration
 
 The chart supports Horizontal Pod Autoscaler (HPA) for automatic scaling based on CPU and memory metrics.
@@ -468,7 +470,41 @@ The chart supports optional Prometheus metrics scraping in two modes:
 | `metrics.serviceMonitor.interval` | Scrape interval | `30s` |
 | `metrics.serviceMonitor.scrapeTimeout` | Scrape timeout | `10s` |
 
-**Note:** The application metrics endpoint is enabled by default via `ENABLE_METRICS=true` in the base `values.yaml`. The `metrics.*` values in this chart only configure Prometheus scraping of that existing endpoint.
+**Note:** The application metrics endpoint is enabled by default via `ENABLE_METRICS=true` in the base `values.yaml`. The `metrics.*` values in this chart configure Prometheus scraping of that existing endpoint. `metrics.enabled` also turns on the project metrics.
+
+#### Project Metrics and the Ingress Check
+
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+
+The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
+
+| Path type | Refused |
+|-----------|---------|
+| `Exact` | The path equals the page. |
+| `Prefix`, or no type | The path is `/`, or it is a prefix of the page in whole segments, such as `/metrics`. `/met` is allowed. |
+| `ImplementationSpecific` | As `Prefix`. |
+
+There are two ways out:
+
+1. Publish only the needed paths, for example `/v1` and `/health`:
+
+   ```yaml
+   metrics:
+     enabled: true
+   ingress:
+     enabled: true
+     hosts:
+       - host: api.example.com
+         paths:
+           - path: /v1
+             pathType: Prefix
+           - path: /health
+             pathType: Exact
+   ```
+
+2. Set `env.ENABLE_PROJECT_METRICS` to `"false"`. The page then keeps only the totals.
+
+The check does not see an ingress outside this chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`. Keep the page private yourself in these cases.
 
 #### Grafana Dashboard
 
@@ -583,6 +619,12 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_cache_misses_total` - Cache misses
 - `llm_proxy_cache_bypass_total` - Cache bypasses
 - `llm_proxy_cache_stores_total` - Cache stores
+
+**Project Metrics** (with `ENABLE_PROJECT_METRICS`):
+- `llm_proxy_api_requests_total` - Requests by `project`, `model`, `route`, `status` and `source`
+- `llm_proxy_request_duration_seconds` - Histogram of the duration of provider answers by `model` and `route`
+- `llm_proxy_time_to_first_byte_seconds` - Histogram of the time to the first byte of provider answers by `model` and `route`
+- `llm_proxy_requests_running` - Requests in progress
 
 **Go Runtime Metrics:**
 - `llm_proxy_goroutines` - Number of goroutines

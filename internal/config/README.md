@@ -189,6 +189,7 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `EnableMetrics` | `bool` | Enable metrics endpoint | `true` |
 | `MetricsPath` | `string` | Metrics endpoint path | `/metrics` |
+| `EnableProjectMetrics` | `bool` | Add request metrics by project and model to the Prometheus page | `false` |
 
 ### Cleanup
 
@@ -339,6 +340,7 @@ Complete mapping of environment variables to configuration fields:
 |----------|------|-------|---------|
 | `ENABLE_METRICS` | bool | `EnableMetrics` | `true` |
 | `METRICS_PATH` | string | `MetricsPath` | `/metrics` |
+| `ENABLE_PROJECT_METRICS` | bool | `EnableProjectMetrics` | `false` |
 
 ### Cleanup
 

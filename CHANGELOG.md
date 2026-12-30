@@ -10,8 +10,14 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Breaking: the chart refuses a published metrics page** ([#57](https://github.com/mfittko/g-way/issues/57)): `helm upgrade` fails with `metrics.enabled` when a path in `ingress.hosts` publishes the metrics page, for example the default path `/`. This also applies to an installation that uses only the totals. The running release stays. Publish only the needed paths, for example `/v1` and `/health`, or set `env.ENABLE_PROJECT_METRICS` to `"false"`. The [chart README](deploy/helm/llm-proxy/README.md#project-metrics-and-the-ingress-check) lists the refused paths.
+- **Totals count every request** ([#57](https://github.com/mfittko/g-way/issues/57)): `llm_proxy_requests_total`, `llm_proxy_errors_total` and `/metrics` now also count streams, cache hits, denied requests and failed connections. The values rise. Check alerts with fixed limits.
 - **Cache and `Vary`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a response that varies on a request header other than `Accept`, `Accept-Encoding`, `Accept-Language` or `Origin`, also when the client asks for a lifetime.
 - **Cache entries** ([#29](https://github.com/mfittko/g-way/issues/29)): Entries from an earlier version are no longer used. In Redis, they end with their lifetime.
+
+### Added
+
+- **Request metrics by project and model** ([#57](https://github.com/mfittko/g-way/issues/57)): `ENABLE_PROJECT_METRICS=true` adds the number of requests, their duration, the time to the first byte and the running requests to `/metrics/prometheus`. The default is `false`. The Helm chart sets `true` with `metrics.enabled`, so the page then shows project IDs and model names. The [instrumentation guide](docs/observability/instrumentation.md#request-metrics-by-project-and-model) describes each metric and label.
 
 ### Fixed
 

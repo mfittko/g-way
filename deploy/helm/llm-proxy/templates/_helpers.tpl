@@ -159,6 +159,29 @@ Validate ENCRYPTION_KEY configuration
 {{- end }}
 
 {{/*
+Refuse an ingress path that publishes the metrics page while the project metrics are on
+*/}}
+{{- define "llm-proxy.validateMetricsIngress" -}}
+{{- $switch := ternary (get .Values.env "ENABLE_PROJECT_METRICS") .Values.metrics.enabled (hasKey .Values.env "ENABLE_PROJECT_METRICS") | toString }}
+{{- /* The values that strconv.ParseBool reads as true */}}
+{{- if and .Values.ingress.enabled (has $switch (list "1" "t" "T" "true" "TRUE" "True")) }}
+  {{- $page := printf "%s/prometheus" (.Values.env.METRICS_PATH | default "/metrics") }}
+  {{- range .Values.ingress.hosts }}
+    {{- range .paths }}
+      {{- $path := .path | default "/" }}
+      {{- $published := hasPrefix (printf "%s/" (trimSuffix "/" $path)) (printf "%s/" $page) }}
+      {{- if eq (.pathType | default "Prefix") "Exact" }}
+        {{- $published = eq $path $page }}
+      {{- end }}
+      {{- if $published }}
+        {{- fail (printf "Configuration error: The ingress path \"%s\" publishes the metrics page %s. The page has no login and shows projects and models. Publish only the needed paths, for example /v1 and /health, or set env.ENABLE_PROJECT_METRICS to \"false\", so that the page keeps only the totals." $path $page) }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Get PostgreSQL hostname
 */}}
 {{- define "llm-proxy.postgresql.host" -}}

@@ -1327,22 +1327,6 @@ func TestTransparentProxy_AddsCORSHeadersToActualResponses(t *testing.T) {
 	assert.Contains(t, resp.Header.Values("Vary"), "Origin")
 }
 
-func TestModifyResponse_NonStreamingErrorIncrementsErrorCount(t *testing.T) {
-	p := &TransparentProxy{metrics: &ProxyMetrics{}, logger: zap.NewNop()}
-	res := &http.Response{
-		StatusCode: 500,
-		Header:     make(http.Header),
-		Body:       io.NopCloser(strings.NewReader("error")),
-	}
-	// Not streaming
-	res.Header.Set("Content-Type", "application/json")
-	res.Request = httptest.NewRequest("POST", "/v1/completions", nil)
-	err := p.modifyResponse(res)
-	assert.NoError(t, err)
-	assert.Equal(t, int64(1), p.metrics.RequestCount)
-	assert.Equal(t, int64(1), p.metrics.ErrorCount)
-}
-
 func TestModifyResponse_StreamingReturnsEarly(t *testing.T) {
 	p := &TransparentProxy{metrics: &ProxyMetrics{}, logger: zap.NewNop()}
 	res := &http.Response{

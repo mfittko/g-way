@@ -88,8 +88,9 @@ type Config struct {
 	DistributedRateLimitFallback  bool          // Enable fallback to in-memory when Redis unavailable
 
 	// Monitoring
-	EnableMetrics bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
-	MetricsPath   string // Path for metrics endpoint
+	EnableMetrics        bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
+	MetricsPath          string // Path for metrics endpoint
+	EnableProjectMetrics bool   // Whether the Prometheus page has the request metrics with projects and models
 
 	// Cleanup
 	TokenCleanupInterval time.Duration // Interval for cleaning up expired tokens
@@ -215,8 +216,9 @@ func New() (*Config, error) {
 		DistributedRateLimitFallback:  getEnvBool("DISTRIBUTED_RATE_LIMIT_FALLBACK", true),
 
 		// Monitoring defaults
-		EnableMetrics: getEnvBool("ENABLE_METRICS", true),
-		MetricsPath:   getEnvString("METRICS_PATH", "/metrics"),
+		EnableMetrics:        getEnvBool("ENABLE_METRICS", true),
+		MetricsPath:          getEnvString("METRICS_PATH", "/metrics"),
+		EnableProjectMetrics: getEnvBool("ENABLE_PROJECT_METRICS", false),
 
 		// Cleanup defaults
 		TokenCleanupInterval: getEnvDuration("TOKEN_CLEANUP_INTERVAL", time.Hour),

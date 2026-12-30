@@ -109,6 +109,9 @@ type ProxyConfig struct {
 	// Project active guard configuration
 	EnforceProjectActive bool // Whether to enforce project active status
 
+	// ProjectMetrics adds the request metrics with the labels project, model, route, status and source
+	ProjectMetrics bool
+
 	// --- HTTP cache (global, opt-in; set programmatically, not via YAML) ---
 	// HTTPCacheEnabled toggles the proxy cache for GET/HEAD based on HTTP semantics
 	HTTPCacheEnabled bool
@@ -175,8 +178,6 @@ const (
 	ctxKeyProxySentBackendAt contextKey = "proxy_sent_backend_at"
 	ctxKeyProxyFirstRespAt   contextKey = "proxy_first_resp_at"
 	ctxKeyProxyFinalRespAt   contextKey = "proxy_final_resp_at"
-	// ctxKeyRequestStart marks the time when a handler started processing
-	ctxKeyRequestStart contextKey = "request_start"
 )
 
 // Project represents a project for the management API and proxy

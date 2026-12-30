@@ -439,6 +439,8 @@ dispatcher:
 # The application exposes metrics at /metrics/prometheus when ENABLE_METRICS=true
 metrics:
   # Enable Prometheus metrics scraping support (opt-in)
+  # This also sets ENABLE_PROJECT_METRICS=true, unless env.ENABLE_PROJECT_METRICS has a value.
+  # The page then shows projects and models, and the chart refuses an ingress path that publishes it.
   enabled: false
   
   # Metrics endpoint path (must match METRICS_PATH + "/prometheus" in env)

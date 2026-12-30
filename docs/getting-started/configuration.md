@@ -339,6 +339,7 @@ See [API Configuration Guide](../guides/api-configuration.md) for detailed provi
 |----------|------|---------|-------------|
 | `ENABLE_METRICS` | bool | `true` | Enable metrics endpoints |
 | `METRICS_PATH` | string | `/metrics` | Base path for metrics endpoints (JSON at base, Prometheus at `<base>/prometheus`) |
+| `ENABLE_PROJECT_METRICS` | bool | `false` | Add the request metrics by project, model, route, status and source to the Prometheus page |
 
 ### Available Metrics Endpoints
 
@@ -346,6 +347,8 @@ See [API Configuration Guide](../guides/api-configuration.md) for detailed provi
 - **`/metrics/prometheus`**: Prometheus text exposition format
 
 Both endpoints expose the same core metrics (uptime, requests, errors, cache statistics) in different formats. The Prometheus endpoint is registered at `METRICS_PATH + "/prometheus"`. See [Instrumentation Guide](../observability/instrumentation.md#prometheus-metrics-endpoint) for Prometheus scraping configuration.
+
+`ENABLE_PROJECT_METRICS=true` adds `llm_proxy_api_requests_total`, `llm_proxy_request_duration_seconds`, `llm_proxy_time_to_first_byte_seconds` and `llm_proxy_requests_running` to the Prometheus page. The [Instrumentation Guide](../observability/instrumentation.md#request-metrics-by-project-and-model) describes each metric and label. The page has no login and then shows project IDs and model names, so do not publish it. The Helm chart sets the variable to `true` when `metrics.enabled` is true, and it [refuses an ingress path that publishes the page](../../deploy/helm/llm-proxy/README.md#project-metrics-and-the-ingress-check).
 
 ## Example Configuration Files
 
