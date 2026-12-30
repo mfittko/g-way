@@ -376,6 +376,7 @@ time curl -H "Authorization: Bearer $TOKEN" \
 
 # Check cache headers
 curl -v -H "Authorization: Bearer $TOKEN" \
+  -H "Cache-Control: public, max-age=60" \
   http://localhost:8080/v1/models 2>&1 | grep -E "(X-PROXY-CACHE|Cache-Status)"
 ```
 
