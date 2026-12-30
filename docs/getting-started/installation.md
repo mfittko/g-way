@@ -407,7 +407,7 @@ Open http://localhost:8080/admin/ in your browser.
 - **Docker Desktop**: Use WSL 2 backend for best performance
 - **PowerShell**: Use PowerShell for environment variable commands
   ```powershell
-  $env:MANAGEMENT_TOKEN = "your-token"
+  $env:MANAGEMENT_TOKEN = "your-secure-management-token"
   .\llm-proxy.exe server
   ```
 - **Paths**: Use forward slashes in Docker volume paths

@@ -146,7 +146,7 @@ func TestHandleCachePurge_RedisErrorIsAFailure(t *testing.T) {
 		"prefix": `{"method":"GET","url":"/v1/test","prefix":"a"}`,
 	} {
 		t.Run(purgeType, func(t *testing.T) {
-			rr := p.send(http.MethodPost, "/manage/cache/purge", "management", body)
+			rr := p.send(http.MethodPost, "/manage/cache/purge", "invented-management-token", body)
 			require.Equal(t, http.StatusInternalServerError, rr.Code)
 			require.JSONEq(t, `{"error":"cache purge failed"}`, rr.Body.String())
 

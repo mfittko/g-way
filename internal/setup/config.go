@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/utils"
 )
 
@@ -34,7 +35,7 @@ func (sc *SetupConfig) ValidateConfig() error {
 	if sc.ListenAddr == "" {
 		return fmt.Errorf("listen address is required")
 	}
-	return nil
+	return config.ValidateManagementToken(sc.ManagementToken)
 }
 
 // GenerateManagementToken generates a management token if not provided

@@ -27,7 +27,7 @@ llm-proxy setup --openai-key YOUR_OPENAI_API_KEY
 Options:
 - `--config`: Path to the configuration file (default: `.env`)
 - `--openai-key`: OpenAI API Key
-- `--management-token`: Management token for the proxy (generated if not provided)
+- `--management-token`: Management token for the proxy (default: `MANAGEMENT_TOKEN` from the environment; if both are empty, interactive setup asks for a token, and setup generates one when none is entered)
 - `--db`: Path to SQLite database (default: `data/proxy.db`)
 - `--addr`: Address to listen on (default: `localhost:8080`)
 - `--interactive`: Run interactive setup

@@ -71,6 +71,10 @@ func runAdmin(cmd *cobra.Command, args []string) {
 		}
 	}
 
+	if err := config.ValidateManagementToken(cfg.AdminUI.ManagementToken); err != nil {
+		log.Fatalf("Failed to load configuration: %v", err)
+	}
+
 	// Create admin server
 	adminServer, err := admin.NewServer(cfg)
 	if err != nil {

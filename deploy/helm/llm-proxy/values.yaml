@@ -187,7 +187,7 @@ secrets:
   
   # Chart-managed secret values (only used when secrets.create=true)
   # SECURITY WARNING: These values should be overridden via --set-string or --set-file
-  # Example: helm install --set-string secrets.data.managementToken="your-token"
+  # Example: helm install --set-string secrets.data.managementToken="$(openssl rand -base64 32)"
   data:
     managementToken: ""
     databaseUrl: ""

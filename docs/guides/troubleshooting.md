@@ -41,8 +41,18 @@ docker logs llm-proxy
    # Error: MANAGEMENT_TOKEN environment variable is required
    
    # Solution: Set the environment variable
-   docker run -e MANAGEMENT_TOKEN=your-token ...
+   export MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
+   docker run -e MANAGEMENT_TOKEN ...
    ```
+
+   **Weak MANAGEMENT_TOKEN**: The proxy also refuses a token below 16 characters and the example value of `.env.example`. The log says `Failed to load configuration`, the reason and the command that generates a token:
+   ```text
+   Failed to load configuration: MANAGEMENT_TOKEN must have at least 16 characters. Generate a token with: openssl rand -base64 32
+   Failed to load configuration: MANAGEMENT_TOKEN is the public example value of .env.example. Generate a token with: openssl rand -base64 32
+   ```
+   With compose, the container restarts in a loop, and each start logs the message again. In Kubernetes, the new pod fails with the message in its log. The admin service exits with the same reason. `llm-proxy server -d` does not show the message, so start the server without `-d` to see it.
+
+   Set a new value for the proxy and the admin service, and restart both. With compose, change the value in `.env` and run `docker compose up -d`. `docker compose restart` keeps the old value in the proxy container. The database does not store the management token. Scripts and CLI calls that use the old token need the new one.
 
 2. **Port already in use**
    ```bash
