@@ -7,7 +7,7 @@ if [ "$(id -u)" = "0" ] && [ -d /app/logs ]; then
   chown -R appuser:appgroup /app/logs /app/data /app/config /app/certs 2>/dev/null || true
 fi
 
-CMD=${CMD:-"/app/bin/llm-proxy"}
+CMD=${CMD:-"/app/bin/gway"}
 
-# Exec llm-proxy with all arguments
+# Exec gway with all arguments
 exec "$CMD" "$@"

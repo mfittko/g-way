@@ -41,13 +41,13 @@ export ADMIN_BASE_URL="http://localhost:$ADMIN_PORT"
 echo "Starting LLM Proxy management API server on port $MGMT_PORT..."
 DB_PATH="./tmp/e2e-db-$$.sqlite"
 export DATABASE_PATH="$DB_PATH"
-LOG_LEVEL="$LOG_LEVEL" MANAGEMENT_TOKEN="$MANAGEMENT_TOKEN" LLM_PROXY_EVENT_BUS="in-memory" ./bin/llm-proxy server --addr ":$MGMT_PORT" &
+LOG_LEVEL="$LOG_LEVEL" MANAGEMENT_TOKEN="$MANAGEMENT_TOKEN" LLM_PROXY_EVENT_BUS="in-memory" ./bin/gway server --addr ":$MGMT_PORT" &
 MGMT_PID=$!
 
 sleep 3
 
 echo "Starting Admin UI server on port $ADMIN_PORT..."
-./bin/llm-proxy admin --listen ":$ADMIN_PORT" --api-base-url "http://localhost:$MGMT_PORT" --management-token "$MANAGEMENT_TOKEN" &
+./bin/gway admin --listen ":$ADMIN_PORT" --api-base-url "http://localhost:$MGMT_PORT" --management-token "$MANAGEMENT_TOKEN" &
 ADMIN_PID=$!
 
 # Function to cleanup on exit
