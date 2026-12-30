@@ -165,13 +165,8 @@ func TestEncryptionIntegration_UsageStatsWithHashedTokens(t *testing.T) {
 			srv.usageStatsAgg.RecordTokenUsage(rawTokenString)
 		}
 
-		// Wait for flush
-		time.Sleep(200 * time.Millisecond)
-
 		// Force a flush by stopping the aggregator
-		stopCtx, cancel := context.WithTimeout(ctx, time.Second)
-		defer cancel()
-		err = srv.usageStatsAgg.Stop(stopCtx)
+		err = srv.usageStatsAgg.Stop(ctx)
 		require.NoError(t, err)
 
 		// Step 5: Verify the database has the correct counts for the hashed token
@@ -270,13 +265,8 @@ func TestEncryptionIntegration_CacheStatsWithHashedTokens(t *testing.T) {
 			srv.cacheStatsAgg.RecordCacheHit(rawTokenString)
 		}
 
-		// Wait for flush
-		time.Sleep(200 * time.Millisecond)
-
 		// Force a flush by stopping the aggregator
-		stopCtx, cancel := context.WithTimeout(ctx, time.Second)
-		defer cancel()
-		err = srv.cacheStatsAgg.Stop(stopCtx)
+		err = srv.cacheStatsAgg.Stop(ctx)
 		require.NoError(t, err)
 
 		// Step 4: Verify the database has the correct cache hit count for the hashed token
@@ -447,24 +437,12 @@ func TestEncryptionIntegration_MixedOperations(t *testing.T) {
 			srv.usageStatsAgg.RecordTokenUsage(tokens[2])
 		}
 
-		// Wait for aggregator to process buffered items before stopping
-		// CI environments may be slower, so give more time
-		time.Sleep(500 * time.Millisecond)
-
-		// Stop aggregators with generous timeout to ensure complete flush
-		// Using separate contexts to ensure both stop operations complete
-		usageStopCtx, usageCancel := context.WithTimeout(ctx, 2*time.Second)
-		defer usageCancel()
-		stopErr := srv.usageStatsAgg.Stop(usageStopCtx)
+		// Force a flush by stopping the aggregators
+		stopErr := srv.usageStatsAgg.Stop(ctx)
 		require.NoError(t, stopErr, "usageStatsAgg.Stop() failed")
 
-		cacheStopCtx, cacheCancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cacheCancel()
-		stopErr = srv.cacheStatsAgg.Stop(cacheStopCtx)
+		stopErr = srv.cacheStatsAgg.Stop(ctx)
 		require.NoError(t, stopErr, "cacheStatsAgg.Stop() failed")
-
-		// Small delay to ensure DB writes are committed
-		time.Sleep(100 * time.Millisecond)
 
 		// Verify all counts
 		expectedUsage := []int{10, 5, 2}
