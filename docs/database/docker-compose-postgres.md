@@ -206,7 +206,7 @@ docker compose --profile postgres exec postgres pg_isready -U llmproxy -d llmpro
 
 # Run tests with postgres and integration tags
 export TEST_POSTGRES_URL="postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable"
-go test -v -race -tags=postgres,integration ./internal/database/...
+go test -v -race -p 1 -tags=postgres,integration ./internal/database/...
 
 # Clean up
 docker compose --profile postgres down -v
