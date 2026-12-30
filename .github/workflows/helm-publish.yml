@@ -39,9 +39,9 @@ jobs:
       - name: Update Chart.yaml
         run: |
           # For version tags, use the version as both chart version and appVersion
-          # appVersion should match the Docker image tag (e.g., v1.2.3)
+          # appVersion should match the Docker image tag (e.g., 1.2.3)
           VERSION="${{ steps.version.outputs.version }}"
-          ./.github/scripts/helm-publish.sh update-chart "$VERSION" "v$VERSION"
+          ./.github/scripts/helm-publish.sh update-chart "$VERSION" "$VERSION"
 
       - name: Lint Helm chart
         run: |
