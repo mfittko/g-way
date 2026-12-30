@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -30,8 +31,9 @@ const (
 type Config struct {
 	BufferSize       int
 	BatchSize        int
+	Workers          int // Number of batches that are sent at the same time, default 1
 	FlushInterval    time.Duration
-	RetryAttempts    int
+	RetryAttempts    int // Retries after a PermanentBackendError with Retry. Other errors are retried without a limit.
 	RetryBackoff     time.Duration
 	Plugin           BackendPlugin
 	EventTransformer EventTransformer
@@ -238,17 +240,47 @@ func (s *Service) EventBus() eventbus.EventBus {
 	return s.eventBus
 }
 
-// processEvents handles the main event processing loop
+// processEvents starts the workers on one subscription and waits for them
 func (s *Service) processEvents(ctx context.Context) {
 	defer s.wg.Done()
 
 	sub := s.eventBus.Subscribe()
+	var workers sync.WaitGroup
+	for range max(1, s.config.Workers) {
+		workers.Go(func() { s.processBatches(ctx, sub) })
+	}
+	workers.Wait()
+}
+
+// stopped reports whether the service must not take another event
+func (s *Service) stopped(ctx context.Context) bool {
+	select {
+	case <-s.stopCh:
+		return true
+	case <-ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// processBatches collects events in its own batch and sends the batch
+func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event) {
 	batch := make([]EventPayload, 0, s.config.BatchSize)
 	ticker := time.NewTicker(s.config.FlushInterval)
 	defer ticker.Stop()
 
 	// Channel-based event bus (in-memory or Redis Streams)
 	for {
+		// The select below picks at random when an event and the stop are both ready.
+		if s.stopped(ctx) {
+			// Flush remaining batch and exit
+			if len(batch) > 0 {
+				s.sendBatch(ctx, batch)
+			}
+			return
+		}
+
 		select {
 		case evt, ok := <-sub:
 			if !ok {
@@ -297,11 +329,7 @@ func (s *Service) processEvents(ctx context.Context) {
 			}
 
 		case <-s.stopCh:
-			// Flush remaining batch and exit
-			if len(batch) > 0 {
-				s.sendBatch(ctx, batch)
-			}
-			return
+		case <-ctx.Done():
 		}
 	}
 }
@@ -327,9 +355,11 @@ func (s *Service) transform(evt eventbus.Event) (payload *EventPayload, err erro
 	return payload, nil
 }
 
-// sendBatch sends a batch of events to the configured backend with exponential backoff retry logic
+// sendBatch sends a batch until the backend accepts or refuses it, or until the service stops.
+// A batch that a stop interrupts counts neither as sent nor as dropped.
 func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
-	for attempt := 0; attempt <= s.config.RetryAttempts; attempt++ {
+	refusals := 0 // answers with Retry, the only ones that count toward RetryAttempts
+	for attempt := 0; ; attempt++ {
 		err := s.config.Plugin.SendEvents(ctx, batch)
 		if err == nil {
 			s.mu.Lock()
@@ -341,95 +371,54 @@ func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
 			return
 		}
 
-		// Check for permanent errors that should not be retried
-		if _, ok := err.(*PermanentBackendError); ok {
-			s.logger.Warn("Permanent backend error, skipping batch", zap.Error(err), zap.Int("batch_size", len(batch)))
-			s.mu.Lock()
-			s.eventsDropped += int64(len(batch))
-			s.mu.Unlock()
-			return
+		var permanent *PermanentBackendError
+		if errors.As(err, &permanent) {
+			refusals++
+			if !permanent.Retry || refusals > s.config.RetryAttempts {
+				s.dropBatch(batch, attempt+1, err)
+				return
+			}
 		}
 
-		if attempt < s.config.RetryAttempts {
-			// Exponential backoff: 2^attempt * base backoff
-			backoff := time.Duration(1<<uint(attempt)) * s.config.RetryBackoff
-			// Cap at 30 seconds
-			if backoff > maxBackoffDuration {
-				backoff = maxBackoffDuration
-			}
-			s.logger.Warn("Failed to send batch, retrying with exponential backoff",
-				zap.Error(err),
-				zap.Int("attempt", attempt+1),
-				zap.Duration("backoff", backoff))
+		backoff := retryWait(s.config.RetryBackoff, attempt)
+		s.logger.Warn("Failed to send batch, retrying with exponential backoff",
+			zap.Error(err),
+			zap.Int("attempt", attempt+1),
+			zap.Duration("backoff", backoff))
 
-			select {
-			case <-time.After(backoff):
-			case <-ctx.Done():
-				return
-			case <-s.stopCh:
-				return
-			}
-		} else {
-			s.logger.Error("Failed to send batch after all retries",
-				zap.Error(err),
-				zap.Int("batch_size", len(batch)))
-			s.mu.Lock()
-			s.eventsDropped += int64(len(batch))
-			s.mu.Unlock()
+		select {
+		case <-time.After(backoff):
+		case <-ctx.Done():
+			return
+		case <-s.stopCh:
+			return
 		}
 	}
 }
 
-// sendBatchWithResult sends a batch of events to the configured backend with exponential backoff retry logic and returns the result
-func (s *Service) sendBatchWithResult(ctx context.Context, batch []EventPayload) error {
-	for attempt := 0; attempt <= s.config.RetryAttempts; attempt++ {
-		err := s.config.Plugin.SendEvents(ctx, batch)
-		if err == nil {
-			s.mu.Lock()
-			s.eventsSent += int64(len(batch))
-			s.mu.Unlock()
-			s.logger.Debug("Successfully sent batch",
-				zap.Int("batch_size", len(batch)),
-				zap.Int("attempt", attempt+1))
-			return nil
-		}
-		// If PermanentBackendError, treat as delivered and do not retry
-		if _, ok := err.(*PermanentBackendError); ok {
-			s.logger.Warn("Permanent backend error, skipping batch", zap.Error(err), zap.Int("batch_size", len(batch)))
-			s.mu.Lock()
-			s.eventsDropped += int64(len(batch))
-			s.mu.Unlock()
-			return nil // treat as delivered
-		}
-		if attempt < s.config.RetryAttempts {
-			// Exponential backoff: 2^attempt * base backoff
-			backoff := time.Duration(1<<uint(attempt)) * s.config.RetryBackoff
-			// Cap at 30 seconds
-			if backoff > maxBackoffDuration {
-				backoff = maxBackoffDuration
-			}
-			s.logger.Warn("Failed to send batch, retrying with exponential backoff",
-				zap.Error(err),
-				zap.Int("attempt", attempt+1),
-				zap.Duration("backoff", backoff))
-			select {
-			case <-time.After(backoff):
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-s.stopCh:
-				return fmt.Errorf("stopped")
-			}
-		} else {
-			s.logger.Error("Failed to send batch after all retries",
-				zap.Error(err),
-				zap.Int("batch_size", len(batch)))
-			s.mu.Lock()
-			s.eventsDropped += int64(len(batch))
-			s.mu.Unlock()
-			return err
-		}
+// dropBatch counts the events of a batch as dropped and logs their request IDs
+func (s *Service) dropBatch(batch []EventPayload, attempts int, err error) {
+	s.mu.Lock()
+	s.eventsDropped += int64(len(batch))
+	s.mu.Unlock()
+
+	requestIDs := make([]string, len(batch))
+	for i, payload := range batch {
+		requestIDs[i], _ = payload.Metadata["request_id"].(string)
 	}
-	return fmt.Errorf("unreachable")
+	s.logger.Error("Dropping events that the backend does not accept",
+		zap.Error(err),
+		zap.Int("attempts", attempts),
+		zap.Strings("request_ids", requestIDs))
+}
+
+// retryWait doubles base for each earlier attempt, up to maxBackoffDuration
+func retryWait(base time.Duration, attempt int) time.Duration {
+	// Compare before the shift, because the shift overflows after about 34 attempts.
+	if base > maxBackoffDuration>>attempt {
+		return maxBackoffDuration
+	}
+	return base << attempt
 }
 
 // trackMetrics periodically updates metrics like processing rate and Redis Streams lag.

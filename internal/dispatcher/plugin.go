@@ -43,7 +43,15 @@ type BackendPlugin interface {
 	// Init initializes the plugin with configuration
 	Init(cfg map[string]string) error
 
-	// SendEvents sends a batch of events to the backend
+	// SendEvents sends a batch of events to the backend.
+	//
+	// nil means that the backend accepted the whole batch. A PermanentBackendError means that the
+	// backend does not accept it: the service drops the batch, with Retry after RetryAttempts retries.
+	// After any other error, the service calls again with the same batch until it is accepted,
+	// refused or the service stops.
+	//
+	// The service logs the errors, so an error must not contain content of an event or of an answer.
+	// The service calls from Workers goroutines at the same time.
 	SendEvents(ctx context.Context, events []EventPayload) error
 
 	// Close cleans up any resources used by the plugin

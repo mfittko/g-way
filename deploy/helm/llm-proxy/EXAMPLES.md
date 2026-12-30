@@ -606,7 +606,6 @@ dispatcher:
       key: "LUNARY_API_KEY"
   config:
     bufferSize: 2000
-    batchSize: 200
   resources:
     limits:
       cpu: 1000m

@@ -60,7 +60,7 @@ func (p *HeliconePlugin) SendEvents(ctx context.Context, events []dispatcher.Eve
 		}
 		payload, err := heliconePayloadFromEvent(event)
 		if err != nil {
-			return err
+			return &dispatcher.PermanentBackendError{Msg: "failed to build the helicone payload"}
 		}
 		if err := p.sendHeliconeEvent(ctx, payload); err != nil {
 			log.Printf("[helicone] Error sending event: RunID=%s: %v", event.RunID, err)
@@ -197,7 +197,7 @@ func heliconePayloadFromEvent(event dispatcher.EventPayload) (map[string]interfa
 func (p *HeliconePlugin) sendHeliconeEvent(ctx context.Context, payload map[string]interface{}) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return &dispatcher.PermanentBackendError{Msg: "failed to encode the helicone payload"}
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, bytes.NewReader(data))
 	if err != nil {
@@ -210,14 +210,7 @@ func (p *HeliconePlugin) sendHeliconeEvent(ctx context.Context, payload map[stri
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	// The errors do not hold the response body, because it can repeat the prompt and the dispatcher logs the errors.
-	if resp.StatusCode == http.StatusInternalServerError || resp.StatusCode == http.StatusBadRequest { // 400: payload/schema issue
-		return &dispatcher.PermanentBackendError{Msg: fmt.Sprintf("helicone API returned status %d", resp.StatusCode)}
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("helicone API returned status %d", resp.StatusCode)
-	}
-	return nil
+	return statusError("helicone", resp.StatusCode)
 }
 
 // Close cleans up the plugin resources
