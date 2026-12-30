@@ -202,13 +202,16 @@ curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
    ```bash
    # Ensure data directory exists and is writable
    mkdir -p ./data
-   chmod 755 ./data
+   chmod 750 ./data
    ```
 
 2. **Check file permissions**
+
+   The user that runs gway must be able to read and write the database file. New files have mode 0600, so only their owner has access.
    ```bash
-   chmod 644 ./data/llm-proxy.db
+   ls -l ./data/llm-proxy.db*
    ```
+   If another program can no longer read a database or log file after an update, see [File Modes](../deployment/security.md#file-modes).
 
 3. **Docker volume issues**
    ```bash

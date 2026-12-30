@@ -3,6 +3,7 @@
 {{- include "llm-proxy.validatePostgresConfig" . }}
 {{- include "llm-proxy.validateMysqlConfig" . }}
 {{- include "llm-proxy.validateEncryptionKeyConfig" . }}
+{{- include "llm-proxy.validateMetricsIngress" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -65,6 +66,10 @@ spec:
         - name: {{ $key }}
           value: {{ index $.Values.env $key | quote }}
         {{- end }}
+        {{- end }}
+        {{- if and .Values.metrics.enabled (not (hasKey .Values.env "ENABLE_PROJECT_METRICS")) }}
+        - name: ENABLE_PROJECT_METRICS
+          value: "true"
         {{- end }}
         {{- if $managementTokenSecret }}
         - name: MANAGEMENT_TOKEN

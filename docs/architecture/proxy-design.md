@@ -73,10 +73,10 @@ The core proxy component that orchestrates request/response handling:
 
 Middleware functions that process requests before they reach the proxy:
 
-1. **TimeoutMiddleware**: Outermost middleware. Ends a call when the client gets no response data for the time of `timeouts.request`
-2. **LoggingMiddleware**: Logs request details with timing information
-3. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
-4. **MetricsMiddleware**: Collects performance metrics on requests
+1. **MetricsMiddleware**: Outermost middleware. Counts each request once, including streams, cache hits, denied requests and aborted answers
+2. **TimeoutMiddleware**: Directly inside MetricsMiddleware. Ends a call when the client gets no response data for the time of `timeouts.request`
+3. **LoggingMiddleware**: Logs request details with timing information
+4. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
 
 ### Request Processing Flow
 

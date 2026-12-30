@@ -89,8 +89,9 @@ type Config struct {
 	DistributedRateLimitFallback  bool          // Enable fallback to in-memory when Redis unavailable
 
 	// Monitoring
-	EnableMetrics bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
-	MetricsPath   string // Path for metrics endpoint
+	EnableMetrics        bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
+	MetricsPath          string // Path for metrics endpoint
+	EnableProjectMetrics bool   // Whether the Prometheus page has the request metrics with projects and models
 
 	// Cleanup
 	TokenCleanupInterval time.Duration // Interval for cleaning up expired tokens
@@ -216,8 +217,9 @@ func New() (*Config, error) {
 		DistributedRateLimitFallback:  getEnvBool("DISTRIBUTED_RATE_LIMIT_FALLBACK", true),
 
 		// Monitoring defaults
-		EnableMetrics: getEnvBool("ENABLE_METRICS", true),
-		MetricsPath:   getEnvString("METRICS_PATH", "/metrics"),
+		EnableMetrics:        getEnvBool("ENABLE_METRICS", true),
+		MetricsPath:          getEnvString("METRICS_PATH", "/metrics"),
+		EnableProjectMetrics: getEnvBool("ENABLE_PROJECT_METRICS", false),
 
 		// Cleanup defaults
 		TokenCleanupInterval: getEnvDuration("TOKEN_CLEANUP_INTERVAL", time.Hour),
@@ -293,7 +295,7 @@ func (c *Config) validateEnrollment() error {
 		return fmt.Errorf("ENROLLMENT_PROJECT_ID is required when ENROLLMENT_KEY is set")
 	case c.EnrollmentTokenDurationMinutes < 1 || c.EnrollmentTokenDurationMinutes > 525600: // 365 days, the maximum of /manage/tokens
 		return fmt.Errorf("ENROLLMENT_TOKEN_DURATION_MINUTES must be between 1 and 525600")
-	case c.EnrollmentTokenMaxRequests < 1 || c.EnrollmentTokenMaxRequests > math.MaxInt32: // the database layer reads max_requests as int32
+	case c.EnrollmentTokenMaxRequests < 1 || c.EnrollmentTokenMaxRequests > math.MaxInt32: // max_requests is a 32-bit column in PostgreSQL and MySQL
 		return fmt.Errorf("ENROLLMENT_TOKEN_MAX_REQUESTS must be set to an integer between 1 and 2147483647 when ENROLLMENT_KEY is set")
 	case c.EnrollmentMaxPerHour < 1:
 		return fmt.Errorf("ENROLLMENT_MAX_PER_HOUR must be at least 1")

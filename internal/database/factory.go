@@ -141,6 +141,8 @@ func newSQLiteDB(config FullConfig) (*DB, error) {
 		}
 	}
 
+	restrictSQLiteFiles(config.Path)
+
 	// Open connection
 	// NOTE: We persist and interpret timestamps in UTC to avoid timezone drift.
 	// SQLite stores timestamps without timezone info; `_loc=UTC` forces parsing as UTC.

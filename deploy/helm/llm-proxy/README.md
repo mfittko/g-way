@@ -405,6 +405,8 @@ ingress:
         - api.example.com
 ```
 
+With `metrics.enabled=true`, the chart refuses the path `/`, because it publishes the metrics page. See [Project Metrics and the Ingress Check](#project-metrics-and-the-ingress-check).
+
 ### Autoscaling Configuration
 
 The chart supports Horizontal Pod Autoscaler (HPA) for automatic scaling based on CPU and memory metrics.
@@ -468,7 +470,41 @@ The chart supports optional Prometheus metrics scraping in two modes:
 | `metrics.serviceMonitor.interval` | Scrape interval | `30s` |
 | `metrics.serviceMonitor.scrapeTimeout` | Scrape timeout | `10s` |
 
-**Note:** The application metrics endpoint is enabled by default via `ENABLE_METRICS=true` in the base `values.yaml`. The `metrics.*` values in this chart only configure Prometheus scraping of that existing endpoint.
+**Note:** The application metrics endpoint is enabled by default via `ENABLE_METRICS=true` in the base `values.yaml`. The `metrics.*` values in this chart configure Prometheus scraping of that existing endpoint. `metrics.enabled` also turns on the project metrics.
+
+#### Project Metrics and the Ingress Check
+
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+
+The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
+
+| Path type | Refused |
+|-----------|---------|
+| `Exact` | The path equals the page. |
+| `Prefix`, or no type | The path is `/`, or it is a prefix of the page in whole segments, such as `/metrics`. `/met` is allowed. |
+| `ImplementationSpecific` | As `Prefix`. |
+
+There are two ways out:
+
+1. Publish only the needed paths, for example `/v1` and `/health`:
+
+   ```yaml
+   metrics:
+     enabled: true
+   ingress:
+     enabled: true
+     hosts:
+       - host: api.example.com
+         paths:
+           - path: /v1
+             pathType: Prefix
+           - path: /health
+             pathType: Exact
+   ```
+
+2. Set `env.ENABLE_PROJECT_METRICS` to `"false"`. The page then keeps only the totals.
+
+The check does not see a regular expression or a wildcard such as `/*` in a path. It also does not see an ingress outside this chart or a service of the type `LoadBalancer` or `NodePort`. Keep the page private yourself in these cases.
 
 #### Grafana Dashboard
 
@@ -583,6 +619,12 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_cache_misses_total` - Cache misses
 - `llm_proxy_cache_bypass_total` - Cache bypasses
 - `llm_proxy_cache_stores_total` - Cache stores
+
+**Project Metrics** (with `ENABLE_PROJECT_METRICS`):
+- `llm_proxy_api_requests_total` - Requests by `project`, `model`, `route`, `status` and `source`
+- `llm_proxy_request_duration_seconds` - Histogram of the duration of provider answers by `model` and `route`
+- `llm_proxy_time_to_first_byte_seconds` - Histogram of the time to the first byte of provider answers by `model` and `route`
+- `llm_proxy_requests_running` - Requests in progress
 
 **Go Runtime Metrics:**
 - `llm_proxy_goroutines` - Number of goroutines
@@ -791,6 +833,7 @@ The dispatcher supports three backend services:
 - Creates PersistentVolumeClaim when `dispatcher.service=file` and `dispatcher.persistence.enabled=true` (enabled by default)
 - Default endpoint: `/app/data/events.jsonl`
 - No API key required
+- Creates the file with mode 0600. An added container that reads the file must run with the user ID of the chart (100). With another user ID and the same `fsGroup`, it can still read an existing file, but it cannot read a new one. [File Modes](../../../docs/deployment/security.md#file-modes) gives the commands that keep a reader.
 
 **Lunary Backend**:
 - Forwards events to [Lunary.ai](https://lunary.ai) for LLM observability
@@ -866,6 +909,10 @@ openssl rand -base64 32
 # Using /dev/urandom (Linux)
 head -c 32 /dev/urandom | base64
 ```
+
+### File Modes of the Proxy
+
+The proxy writes its audit log to `/app/data/audit.log` by default, and its SQLite file is in the same directory. The default `/app/data` volume of the proxy is an `emptyDir`, so each new pod creates new files with mode 0600. An added container in the proxy pod that reads these files must run with user ID 100. [File Modes](../../../docs/deployment/security.md#file-modes) has the full rule.
 
 ### PostgreSQL Connection Security
 

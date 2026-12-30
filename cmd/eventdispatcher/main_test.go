@@ -1,10 +1,59 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"flag"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestRun_FileMode(t *testing.T) {
+	const childMarker = "EVENTDISPATCHER_TEST_CHILD"
+	if os.Getenv(childMarker) == "1" {
+		os.Exit(run())
+	}
+
+	defer syscall.Umask(syscall.Umask(0022)) // the child inherits it
+	execPath, err := os.Executable()
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	start := func() os.FileMode {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel() // stops the child if the test fails early
+		child := exec.CommandContext(ctx, execPath, "-test.run=^TestRun_FileMode$")
+		child.Env = []string{childMarker + "=1", "EVENTDISPATCHER_FILE=" + path}
+		stderr, err := child.StderrPipe()
+		require.NoError(t, err)
+		require.NoError(t, child.Start())
+
+		lines := bufio.NewScanner(stderr)
+		require.True(t, lines.Scan(), "the child printed nothing")
+		require.Contains(t, lines.Text(), "File event dispatcher started")
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+
+		require.NoError(t, child.Process.Signal(syscall.SIGTERM))
+		require.NoError(t, child.Wait())
+		return info.Mode()
+	}
+
+	assert.Equal(t, os.FileMode(0600), start(), "new file")
+	require.NoError(t, os.WriteFile(path, []byte("old\n"), 0600))
+	require.NoError(t, os.Chmod(path, 0644))
+	assert.Equal(t, os.FileMode(0640), start(), "existing file")
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "old\n", string(data))
+}
 
 func TestEnvHelpers(t *testing.T) {
 	if err := os.Setenv("X", "val"); err != nil {

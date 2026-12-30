@@ -11,13 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 	"github.com/sofatutor/llm-proxy/internal/audit"
 	"github.com/sofatutor/llm-proxy/internal/config"
@@ -51,6 +51,8 @@ type Server struct {
 	tokenHasher   encryption.TokenHasherInterface // Optional hasher for encryption support
 	enrollLimiter *token.MemoryRateLimiter        // Global /enroll limit, nil when enrollment is disabled
 	tokenCache    *token.CachedValidator          // Token cache of the proxy, nil until initializeAPIRoutes runs
+
+	metricsRegistry *prometheus.Registry // Own registry, so that the page has only the metrics of this program
 }
 
 // ServerOption is a functional option for configuring the server.
@@ -197,7 +199,9 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 			WriteTimeout: cfg.RequestTimeout,
 			IdleTimeout:  cfg.RequestTimeout * 2,
 		},
+		metricsRegistry: prometheus.NewRegistry(),
 	}
+	s.metricsRegistry.MustRegister(totalsCollector{s})
 
 	// Apply options
 	for _, opt := range opts {
@@ -351,6 +355,7 @@ func (s *Server) initializeAPIRoutes() error {
 
 	proxyConfig.EnforceProjectActive = s.config.EnforceProjectActive
 	proxyConfig.MaxRequestSize = s.config.MaxRequestSize
+	proxyConfig.ProjectMetrics = s.config.EnableProjectMetrics
 
 	// Apply HTTP cache env overrides (simple toggle + backend selection)
 	if v := os.Getenv("HTTP_CACHE_ENABLED"); v != "" {
@@ -458,6 +463,9 @@ func (s *Server) initializeAPIRoutes() error {
 		return fmt.Errorf("failed to initialize proxy: %w", err)
 	}
 	s.proxy = proxyHandler
+	if err := s.metricsRegistry.Register(proxyHandler); err != nil {
+		return fmt.Errorf("failed to register the proxy metrics: %w", err)
+	}
 
 	// Initialize cache stats aggregator for per-token cache hit tracking.
 	// NOTE: Cache stats tracking is only enabled when HTTP caching is enabled (HTTPCacheEnabled=true).
@@ -587,123 +595,6 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("Failed to encode metrics", zap.Error(err))
 		http.Error(w, "Failed to encode metrics", http.StatusInternalServerError)
 	}
-}
-
-// handleMetricsPrometheus returns metrics in Prometheus text exposition format.
-func (s *Server) handleMetricsPrometheus(w http.ResponseWriter, r *http.Request) {
-	var buf strings.Builder
-
-	// Uptime gauge
-	uptimeSeconds := time.Since(s.metrics.StartTime).Seconds()
-	buf.WriteString("# HELP llm_proxy_uptime_seconds Time since the server started\n")
-	buf.WriteString("# TYPE llm_proxy_uptime_seconds gauge\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_uptime_seconds %g\n", uptimeSeconds)
-
-	// Get proxy metrics or use zero values
-	var requestCount, errorCount, cacheHits, cacheMisses, cacheBypass, cacheStores int64
-	if s.proxy != nil {
-		pm := s.proxy.Metrics()
-		requestCount = pm.RequestCount
-		errorCount = pm.ErrorCount
-		cacheHits = pm.CacheHits
-		cacheMisses = pm.CacheMisses
-		cacheBypass = pm.CacheBypass
-		cacheStores = pm.CacheStores
-	}
-
-	// Write metrics in Prometheus format
-	buf.WriteString("# HELP llm_proxy_requests_total Total number of proxy requests\n")
-	buf.WriteString("# TYPE llm_proxy_requests_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_requests_total %d\n", requestCount)
-
-	buf.WriteString("# HELP llm_proxy_errors_total Total number of proxy errors\n")
-	buf.WriteString("# TYPE llm_proxy_errors_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_errors_total %d\n", errorCount)
-
-	buf.WriteString("# HELP llm_proxy_cache_hits_total Total number of cache hits\n")
-	buf.WriteString("# TYPE llm_proxy_cache_hits_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_cache_hits_total %d\n", cacheHits)
-
-	buf.WriteString("# HELP llm_proxy_cache_misses_total Total number of cache misses\n")
-	buf.WriteString("# TYPE llm_proxy_cache_misses_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_cache_misses_total %d\n", cacheMisses)
-
-	buf.WriteString("# HELP llm_proxy_cache_bypass_total Total number of cache bypasses\n")
-	buf.WriteString("# TYPE llm_proxy_cache_bypass_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_cache_bypass_total %d\n", cacheBypass)
-
-	buf.WriteString("# HELP llm_proxy_cache_stores_total Total number of cache stores\n")
-	buf.WriteString("# TYPE llm_proxy_cache_stores_total counter\n")
-	_, _ = fmt.Fprintf(&buf, "llm_proxy_cache_stores_total %d\n", cacheStores)
-
-	// Go runtime metrics
-	s.writeGoRuntimeMetrics(&buf)
-
-	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	if _, err := w.Write([]byte(buf.String())); err != nil {
-		s.logger.Error("Failed to write Prometheus metrics", zap.Error(err))
-	}
-}
-
-// writeGoRuntimeMetrics writes Go runtime metrics to the buffer in Prometheus format.
-func (s *Server) writeGoRuntimeMetrics(buf *strings.Builder) {
-	var memStats runtime.MemStats
-	runtime.ReadMemStats(&memStats)
-
-	// Goroutines
-	buf.WriteString("# HELP llm_proxy_goroutines Number of goroutines currently running\n")
-	buf.WriteString("# TYPE llm_proxy_goroutines gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_goroutines %d\n", runtime.NumGoroutine())
-
-	// Memory metrics
-	buf.WriteString("# HELP llm_proxy_memory_heap_alloc_bytes Number of heap bytes allocated and currently in use\n")
-	buf.WriteString("# TYPE llm_proxy_memory_heap_alloc_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_heap_alloc_bytes %d\n", memStats.Alloc)
-
-	buf.WriteString("# HELP llm_proxy_memory_heap_sys_bytes Number of heap bytes obtained from the OS\n")
-	buf.WriteString("# TYPE llm_proxy_memory_heap_sys_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_heap_sys_bytes %d\n", memStats.HeapSys)
-
-	buf.WriteString("# HELP llm_proxy_memory_heap_idle_bytes Number of heap bytes waiting to be used\n")
-	buf.WriteString("# TYPE llm_proxy_memory_heap_idle_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_heap_idle_bytes %d\n", memStats.HeapIdle)
-
-	buf.WriteString("# HELP llm_proxy_memory_heap_inuse_bytes Number of heap bytes that are in use\n")
-	buf.WriteString("# TYPE llm_proxy_memory_heap_inuse_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_heap_inuse_bytes %d\n", memStats.HeapInuse)
-
-	buf.WriteString("# HELP llm_proxy_memory_heap_released_bytes Number of heap bytes released to the OS\n")
-	buf.WriteString("# TYPE llm_proxy_memory_heap_released_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_heap_released_bytes %d\n", memStats.HeapReleased)
-
-	buf.WriteString("# HELP llm_proxy_memory_total_alloc_bytes Total number of bytes allocated (cumulative)\n")
-	buf.WriteString("# TYPE llm_proxy_memory_total_alloc_bytes counter\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_total_alloc_bytes %d\n", memStats.TotalAlloc)
-
-	buf.WriteString("# HELP llm_proxy_memory_sys_bytes Total number of bytes obtained from the OS\n")
-	buf.WriteString("# TYPE llm_proxy_memory_sys_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_sys_bytes %d\n", memStats.Sys)
-
-	buf.WriteString("# HELP llm_proxy_memory_mallocs_total Total number of malloc operations\n")
-	buf.WriteString("# TYPE llm_proxy_memory_mallocs_total counter\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_mallocs_total %d\n", memStats.Mallocs)
-
-	buf.WriteString("# HELP llm_proxy_memory_frees_total Total number of free operations\n")
-	buf.WriteString("# TYPE llm_proxy_memory_frees_total counter\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_memory_frees_total %d\n", memStats.Frees)
-
-	// GC metrics
-	buf.WriteString("# HELP llm_proxy_gc_runs_total Total number of GC runs\n")
-	buf.WriteString("# TYPE llm_proxy_gc_runs_total counter\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_gc_runs_total %d\n", memStats.NumGC)
-
-	buf.WriteString("# HELP llm_proxy_gc_pause_total_seconds Total GC pause time in seconds\n")
-	buf.WriteString("# TYPE llm_proxy_gc_pause_total_seconds counter\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_gc_pause_total_seconds %g\n", float64(memStats.PauseTotalNs)/1e9)
-
-	buf.WriteString("# HELP llm_proxy_gc_next_bytes Target heap size for next GC cycle\n")
-	buf.WriteString("# TYPE llm_proxy_gc_next_bytes gauge\n")
-	_, _ = fmt.Fprintf(buf, "llm_proxy_gc_next_bytes %d\n", memStats.NextGC)
 }
 
 // managementAuthMiddleware checks the management token in the Authorization header

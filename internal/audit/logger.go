@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/sofatutor/llm-proxy/internal/utils"
 )
 
 // Logger handles writing audit events to multiple backends (file and database)
@@ -56,9 +59,12 @@ func NewLogger(config LoggerConfig) (*Logger, error) {
 	}
 
 	// Open file for appending with appropriate permissions
-	file, err := os.OpenFile(config.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	file, modeErr, err := utils.OpenAppend(config.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open audit log file: %w", err)
+	}
+	if modeErr != nil {
+		log.Printf("Warning: failed to remove the rights of other users from the audit log file: %v", modeErr)
 	}
 
 	return &Logger{

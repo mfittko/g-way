@@ -53,6 +53,11 @@ spec:
         - name: LLM_PROXY_EVENT_BUS
           value: {{ .Values.env.LLM_PROXY_EVENT_BUS | quote }}
         {{- end }}
+        {{- /* hasKey, because 0 is a valid value (unlimited) */}}
+        {{- if hasKey .Values.env "REDIS_STREAM_MAX_LEN" }}
+        - name: REDIS_STREAM_MAX_LEN
+          value: {{ .Values.env.REDIS_STREAM_MAX_LEN | quote }}
+        {{- end }}
         {{- if .Values.redis.external.addr }}
         - name: REDIS_ADDR
           value: {{ .Values.redis.external.addr | quote }}

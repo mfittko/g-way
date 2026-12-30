@@ -880,6 +880,8 @@ Deploy with values file:
 helm install llm-proxy deploy/helm/llm-proxy -f monitoring-values.yaml
 ```
 
+If you also enable the ingress, publish only the needed paths, for example `/v1` and `/health`. The chart [refuses a path that publishes the metrics page](README.md#project-metrics-and-the-ingress-check), such as the default path `/`.
+
 ### Step 3: Verify Prometheus Integration
 
 ```bash
