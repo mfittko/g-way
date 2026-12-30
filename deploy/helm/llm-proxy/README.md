@@ -130,7 +130,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=ghcr.io/sofatutor/llm-proxy \
   --set image.tag=latest \
   --set secrets.create=true \
-  --set-string secrets.data.managementToken="your-token"
+  --set-string secrets.data.managementToken="$(openssl rand -base64 32)"
 ```
 
 **WARNING:** This approach stores the secret in Helm release history. Use only for development.

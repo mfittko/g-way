@@ -35,7 +35,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
    # Install dependencies
    go mod download
    
-   # Copy environment configuration and update values as needed
+   # Copy the environment configuration, then set a new MANAGEMENT_TOKEN in .env (openssl rand -base64 32)
    cp .env.example .env
    
    # Run development server

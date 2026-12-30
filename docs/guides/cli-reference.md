@@ -83,7 +83,8 @@ All server configuration can be set via environment variables. See [Configuratio
 **Examples:**
 ```bash
 # Start with default settings
-MANAGEMENT_TOKEN=your-token llm-proxy server
+export MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
+llm-proxy server
 
 # Start on custom port with custom database
 llm-proxy server --addr :9000 --db /path/to/db.sqlite
@@ -107,7 +108,7 @@ llm-proxy setup [flags]
 - `--config string`: Path to configuration file (default: ".env")
 - `--interactive`: Run interactive setup
 - `--openai-key string`: OpenAI API Key
-- `--management-token string`: Management token for the proxy
+- `--management-token string`: Management token for the proxy, at least 16 characters and different from the example value of `.env.example` (default: `MANAGEMENT_TOKEN` from the environment; if both are empty, interactive setup asks for a token, and setup generates one when none is entered)
 - `--project string`: Name of the project to create (default: "DefaultProject")
 - `--duration int`: Duration of the token in hours (default: 24)
 - `--skip-project`: Skip project and token setup
@@ -122,13 +123,13 @@ llm-proxy setup --interactive
 # Non-interactive setup with all parameters
 llm-proxy setup \
   --openai-key sk-your-openai-key \
-  --management-token your-secure-token \
+  --management-token "$(openssl rand -base64 32)" \
   --project "My Project" \
   --duration 168 \
   --config /path/to/.env
 
 # Setup without creating a project
-llm-proxy setup --openai-key sk-key --management-token token --skip-project
+llm-proxy setup --openai-key sk-key --management-token "$(openssl rand -base64 32)" --skip-project
 ```
 
 **Existing configuration file:** If the configuration file exists, `setup` exits with an error in both modes and leaves the file unchanged. Interactive setup checks this before it asks for a secret. To change a value, edit the file. To create another file, give a new path with `--config`. The server loads `.env` by default (or the path in the `ENV` variable), and `llm-proxy server --env <path>` loads the new file. A new file has mode 0600.
@@ -738,7 +739,7 @@ llm-proxy openai chat --token <generated-token>
 ### Production Deployment Workflow
 ```bash
 # 1. Non-interactive setup
-llm-proxy setup --openai-key sk-... --management-token secure-token --skip-project
+llm-proxy setup --openai-key sk-... --management-token "$(openssl rand -base64 32)" --skip-project
 
 # 2. Start the server, which publishes events to Redis
 llm-proxy server
