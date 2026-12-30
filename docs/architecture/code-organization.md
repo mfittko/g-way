@@ -13,7 +13,7 @@ This document provides a comprehensive overview of the LLM Proxy codebase organi
 ```
 llm-proxy/
 ├── cmd/                    # Command-line applications
-│   ├── proxy/             # Main CLI application (llm-proxy)
+│   ├── proxy/             # Main CLI application (gway)
 │   └── eventdispatcher/   # Standalone event dispatcher CLI
 ├── internal/              # Internal packages (not for external import)
 │   ├── server/            # HTTP server and lifecycle management [README](../../internal/server/README.md)

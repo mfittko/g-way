@@ -50,7 +50,7 @@ docker logs llm-proxy
    Failed to load configuration: MANAGEMENT_TOKEN must have at least 16 characters. Generate a token with: openssl rand -base64 32
    Failed to load configuration: MANAGEMENT_TOKEN is the public example value of .env.example. Generate a token with: openssl rand -base64 32
    ```
-   With compose, the container restarts in a loop, and each start logs the message again. In Kubernetes, the new pod fails with the message in its log. The admin service exits with the same reason. `llm-proxy server -d` does not show the message, so start the server without `-d` to see it.
+   With compose, the container restarts in a loop, and each start logs the message again. In Kubernetes, the new pod fails with the message in its log. The admin service exits with the same reason. `gway server -d` does not show the message, so start the server without `-d` to see it.
 
    Set a new value for the proxy and the admin service, and restart both. With compose, change the value in `.env` and run `docker compose up -d`. `docker compose restart` keeps the old value in the proxy container. The database does not store the management token. Scripts and CLI calls that use the old token need the new one.
 
@@ -243,10 +243,10 @@ psql "$DATABASE_URL" -c "SELECT 1"
 
 ```bash
 # Check migration status
-llm-proxy migrate status
+gway migrate status
 
 # Run pending migrations
-llm-proxy migrate up
+gway migrate up
 ```
 
 If a migration on PostgreSQL is stuck, see ["failed to acquire lock"](../database/postgresql-troubleshooting.md#failed-to-acquire-lock).
@@ -307,7 +307,7 @@ If a migration on PostgreSQL is stuck, see ["failed to acquire lock"](../databas
 
 **Solution**: Purge cache manually:
 ```bash
-llm-proxy manage cache purge \
+gway manage cache purge \
   --method GET \
   --url "/v1/models" \
   --management-token $MANAGEMENT_TOKEN

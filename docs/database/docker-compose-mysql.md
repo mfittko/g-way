@@ -21,7 +21,7 @@ By default, the binary is built without MySQL support:
 go build ./cmd/proxy
 
 # Or with explicit flags
-go build -o llm-proxy ./cmd/proxy
+go build -o gway ./cmd/proxy
 ```
 
 ### Build with MySQL Support
@@ -33,7 +33,7 @@ To enable MySQL support, use the `mysql` build tag:
 go build -tags mysql ./cmd/proxy
 
 # Or with explicit flags
-go build -tags mysql -o llm-proxy ./cmd/proxy
+go build -tags mysql -o gway ./cmd/proxy
 ```
 
 ### Docker Build Variants
@@ -190,7 +190,7 @@ The MySQL test instance (with `mysql-test` profile).
 
 ### llm-proxy-mysql
 
-The llm-proxy server configured to use MySQL.
+The gway server configured to use MySQL.
 
 - **Port:** `8082` (to avoid conflict with SQLite version on `8080`)
 - **Depends on:** `mysql` (healthy), `redis` (started)

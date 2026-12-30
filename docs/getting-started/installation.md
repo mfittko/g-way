@@ -276,15 +276,15 @@ make build
 
 # Or build with database support
 # With PostgreSQL support
-go build -tags postgres -o bin/llm-proxy ./cmd/proxy
+go build -tags postgres -o bin/gway ./cmd/proxy
 
 # With MySQL support
-go build -tags mysql -o bin/llm-proxy ./cmd/proxy
+go build -tags mysql -o bin/gway ./cmd/proxy
 
 # With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o bin/llm-proxy ./cmd/proxy
+go build -tags "postgres,mysql" -o bin/gway ./cmd/proxy
 
-# The binary is created at ./bin/llm-proxy
+# The binary is created at ./bin/gway
 ```
 
 #### Running
@@ -294,16 +294,16 @@ go build -tags "postgres,mysql" -o bin/llm-proxy ./cmd/proxy
 export MANAGEMENT_TOKEN=$(openssl rand -base64 32)
 
 # Start the server with SQLite (default)
-./bin/llm-proxy server
+./bin/gway server
 
 # Or start with PostgreSQL (requires -tags postgres build)
-DB_DRIVER=postgres DATABASE_URL=postgres://... ./bin/llm-proxy server
+DB_DRIVER=postgres DATABASE_URL=postgres://... ./bin/gway server
 
 # Or start with MySQL (requires -tags mysql build)
-DB_DRIVER=mysql DATABASE_URL=user:pass@tcp(host:port)/db?parseTime=true ./bin/llm-proxy server
+DB_DRIVER=mysql DATABASE_URL=user:pass@tcp(host:port)/db?parseTime=true ./bin/gway server
 
 # Or start with custom options
-./bin/llm-proxy server --addr :9000 --db ./custom/path/db.sqlite
+./bin/gway server --addr :9000 --db ./custom/path/db.sqlite
 ```
 
 #### Available Make Commands

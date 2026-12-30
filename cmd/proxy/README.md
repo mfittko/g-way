@@ -7,7 +7,7 @@ This CLI tool provides a command-line interface for interacting with the LLM Pro
 To build the CLI tool:
 
 ```bash
-go build -o llm-proxy ./cmd/proxy
+go build -o gway ./cmd/proxy
 ```
 
 ## Commands
@@ -18,10 +18,10 @@ Configure the LLM Proxy with your API keys and settings:
 
 ```bash
 # Interactive setup
-llm-proxy setup --interactive
+gway setup --interactive
 
 # Non-interactive setup
-llm-proxy setup --openai-key YOUR_OPENAI_API_KEY
+gway setup --openai-key YOUR_OPENAI_API_KEY
 ```
 
 Options:
@@ -40,7 +40,7 @@ Options:
 Start an interactive chat session with OpenAI models:
 
 ```bash
-llm-proxy openai chat --token YOUR_PROXY_TOKEN
+gway openai chat --token YOUR_PROXY_TOKEN
 ```
 
 Options:
@@ -59,10 +59,10 @@ Start the LLM Proxy server:
 
 ```bash
 # Start server in foreground
-llm-proxy server
+gway server
 
 # Start server in daemon mode (background)
-llm-proxy server -d
+gway server -d
 ```
 
 Options:
@@ -71,13 +71,13 @@ Options:
 - `--addr`: Address to listen on (overrides env var)
 - `--db`: Path to SQLite database (overrides env var)
 - `--log-level`: Log level: debug, info, warn, error (overrides env var)
-- `--pid-file`: PID file for daemon mode (default: `/tmp/llm-proxy.pid`)
+- `--pid-file`: PID file for daemon mode (default: `tmp/server.pid`)
 
 When running in daemon mode, the server will detach from the terminal and run in the background. The PID will be saved to the specified PID file, which can be used to stop the server later:
 
 ```bash
 # Stop the daemon
-kill $(cat /tmp/llm-proxy.pid)
+kill $(cat tmp/server.pid)
 ```
 
 ### Benchmark
@@ -85,7 +85,7 @@ kill $(cat /tmp/llm-proxy.pid)
 Run benchmarks against the LLM Proxy:
 
 ```bash
-llm-proxy benchmark
+gway benchmark
 ```
 
 Note: The benchmark command is a placeholder for future implementation.
@@ -96,30 +96,30 @@ Note: The benchmark command is a placeholder for future implementation.
 
 ```bash
 # Interactive setup with project and token creation
-llm-proxy setup --interactive
+gway setup --interactive
 
 # Non-interactive setup with custom configuration and automatic project/token creation
-llm-proxy setup --openai-key sk-your-api-key --db ./mydata/proxy.db --addr 0.0.0.0:9000 --project "ProductionProject" --duration 72
+gway setup --openai-key sk-your-api-key --db ./mydata/proxy.db --addr 0.0.0.0:9000 --project "ProductionProject" --duration 72
 
 # Setup refuses an existing configuration file. Edit that file, or give a new path
-# The server loads .env by default (or the path in ENV); llm-proxy server --env new.env loads the new file
-llm-proxy setup --interactive --config new.env
+# The server loads .env by default (or the path in ENV); gway server --env new.env loads the new file
+gway setup --interactive --config new.env
 
 # Setup without project/token creation
-llm-proxy setup --openai-key sk-your-api-key --skip-project
+gway setup --openai-key sk-your-api-key --skip-project
 ```
 
 ### Server Examples
 
 ```bash
 # Start server with default configuration
-llm-proxy server
+gway server
 
 # Start server with custom configuration
-llm-proxy server --addr 0.0.0.0:9000 --db ./mydata/proxy.db --log-level debug
+gway server --addr 0.0.0.0:9000 --db ./mydata/proxy.db --log-level debug
 
 # Start server as a daemon
-llm-proxy server -d --pid-file /var/run/llm-proxy.pid
+gway server -d --pid-file /var/run/llm-proxy.pid
 ```
 
 ### Chat Example
@@ -127,19 +127,19 @@ llm-proxy server -d --pid-file /var/run/llm-proxy.pid
 ```bash
 # Use the automatically generated token from setup
 source proxy-token.env
-llm-proxy openai chat --token $PROXY_TOKEN
+gway openai chat --token $PROXY_TOKEN
 
 # Basic chat with directly specified token
-llm-proxy openai chat --token your-proxy-token
+gway openai chat --token your-proxy-token
 
 # Chat with customized parameters
-llm-proxy openai chat --token your-proxy-token --model gpt-4o --temperature 0.9 --system "You are a helpful coding assistant."
+gway openai chat --token your-proxy-token --model gpt-4o --temperature 0.9 --system "You are a helpful coding assistant."
 
 # Show timing information with verbose mode
-llm-proxy openai chat --token $PROXY_TOKEN --verbose
+gway openai chat --token $PROXY_TOKEN --verbose
 
 # Disable streaming (not recommended for interactive use)
-llm-proxy openai chat --token $PROXY_TOKEN --stream=false
+gway openai chat --token $PROXY_TOKEN --stream=false
 ```
 
 ## End-to-End Testing Instructions
@@ -159,19 +159,19 @@ Follow these steps in order to test the entire workflow:
 
 ```bash
 # Build the CLI tool
-go build -o llm-proxy ./cmd/proxy
+go build -o gway ./cmd/proxy
 
 # Setup with your OpenAI API key (interactive mode)
-./llm-proxy setup --interactive
+./gway setup --interactive
 # Enter your OpenAI API key when prompted
 # The setup will generate a secure management token for you
 # You'll also be guided through creating a project and token automatically
 
 # Alternatively, use non-interactive mode with automatic project and token creation
-./llm-proxy setup --openai-key YOUR_OPENAI_API_KEY --project "MyProject" --duration 48
+./gway setup --openai-key YOUR_OPENAI_API_KEY --project "MyProject" --duration 48
 
 # Skip project and token creation if you want to do it manually later
-./llm-proxy setup --openai-key YOUR_OPENAI_API_KEY --skip-project
+./gway setup --openai-key YOUR_OPENAI_API_KEY --skip-project
 ```
 
 The setup process will:
@@ -187,10 +187,10 @@ The setup process will:
 
 ```bash
 # Start in foreground mode
-./llm-proxy server
+./gway server
 
 # Or, start as a daemon
-./llm-proxy server -d
+./gway server -d
 # The server will print the PID file location
 ```
 
@@ -205,7 +205,7 @@ The setup process automatically creates a project and token, which are saved to 
 source proxy-token.env
 
 # Use the token with the chat command
-./llm-proxy openai chat --token $PROXY_TOKEN
+./gway openai chat --token $PROXY_TOKEN
 ```
 
 Alternatively, if you need to manually create a project and token (if you used `--skip-project`):
@@ -230,10 +230,10 @@ curl -X POST http://localhost:8080/manage/tokens \
 
 ```bash
 # Start a chat session using the proxy token
-./llm-proxy openai chat --token PROXY_TOKEN --model gpt-4.1-mini
+./gway openai chat --token PROXY_TOKEN --model gpt-4.1-mini
 
 # For a more customized chat experience
-./llm-proxy openai chat --token PROXY_TOKEN \
+./gway openai chat --token PROXY_TOKEN \
   --model gpt-4o \
   --temperature 0.8 \
   --system "You are a helpful assistant specializing in coding."
@@ -263,7 +263,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 # If running in foreground mode, use Ctrl+C
 
 # If running as a daemon
-kill $(cat /tmp/llm-proxy.pid)
+kill $(cat tmp/server.pid)
 # Or use the custom PID file location if specified
 ```
 
@@ -288,5 +288,5 @@ go test ./cmd/proxy
 To run the benchmark tool, use the CLI command:
 
 ```bash
-llm-proxy benchmark --base-url ... --endpoint ... --token ... --requests ... --concurrency ...
+gway benchmark --base-url ... --endpoint ... --token ... --requests ... --concurrency ...
 ```

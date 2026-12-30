@@ -187,7 +187,7 @@ failed to run PostgreSQL migrations: migrations directory not found
    ```bash
    # From project root
    make build
-   ./bin/llm-proxy server
+   ./bin/gway server
    ```
 
 ### "syntax error in migration"
