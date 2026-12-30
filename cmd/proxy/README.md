@@ -102,6 +102,7 @@ llm-proxy setup --interactive
 llm-proxy setup --openai-key sk-your-api-key --db ./mydata/proxy.db --addr 0.0.0.0:9000 --project "ProductionProject" --duration 72
 
 # Setup refuses an existing configuration file. Edit that file, or give a new path
+# The server loads .env by default (or the path in ENV); llm-proxy server --env new.env loads the new file
 llm-proxy setup --interactive --config new.env
 
 # Setup without project/token creation
