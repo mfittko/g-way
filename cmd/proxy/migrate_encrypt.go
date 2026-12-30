@@ -58,7 +58,7 @@ func init() {
 }
 
 func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
-	loadServerEnvFile()
+	loadEnvFile(serverEnvFile)
 
 	// Check for encryption key
 	encryptionKey := os.Getenv("ENCRYPTION_KEY")
@@ -134,7 +134,7 @@ func runMigrateEncrypt(cmd *cobra.Command, args []string) error {
 }
 
 func runMigrateEncryptStats(cmd *cobra.Command, args []string) error {
-	loadServerEnvFile()
+	loadEnvFile(serverEnvFile)
 
 	// Open database
 	db, err := openDatabaseForEncryption(cmd)
@@ -184,14 +184,14 @@ func runMigrateEncryptStats(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// loadServerEnvFile loads the .env file that the server loads by default. Variables that are already set win.
-func loadServerEnvFile() {
-	if _, err := os.Stat(serverEnvFile); err != nil {
+// loadEnvFile loads a .env file if it exists. Variables that are already set win.
+func loadEnvFile(path string) {
+	if _, err := os.Stat(path); err != nil {
 		return
 	}
-	if err := godotenv.Load(serverEnvFile); err != nil {
+	if err := godotenv.Load(path); err != nil {
 		// The parse error quotes the content of the file, so it can show secrets.
-		log.Printf("Warning: Error loading %s file: the file is not readable or has a syntax error", serverEnvFile)
+		log.Printf("Warning: Error loading %s file: the file is not readable or has a syntax error", path)
 	}
 }
 

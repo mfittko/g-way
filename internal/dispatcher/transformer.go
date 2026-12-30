@@ -114,14 +114,13 @@ func safeRawMessageOrBase64(data []byte, headers map[string][]string) (json.RawM
 		log.Printf("[transformer] Decompression failed: %v", decompressErr)
 	} else if json.Unmarshal(decompressed, &js) != nil {
 		if strings.Contains(contentType, "json") {
-			log.Printf("[transformer] JSON unmarshal after decompress failed: %v First 64 bytes: %x", decompressErr, decompressed[:min(64, len(decompressed))])
+			// The error of encoding/json quotes a character of the body.
+			log.Printf("[transformer] The body is not valid JSON")
 		}
 	}
 	// Try direct JSON unmarshal if not already tried
 	if decompressErr != nil && json.Unmarshal(data, &js) == nil {
 		return js, ""
-	} else if decompressErr != nil {
-		log.Printf("[transformer] JSON unmarshal failed: %v First 64 bytes: %x", decompressErr, data[:min(64, len(data))])
 	}
 	// If valid UTF-8, try to parse as JSON string or OpenAI event stream
 	if utf8.Valid(decompressed) {
@@ -155,13 +154,6 @@ func safeRawMessageOrBase64(data []byte, headers map[string][]string) (json.RawM
 	}
 	// For binary data, return a placeholder string instead of base64
 	return []byte(strconv.Quote("<binary response omitted>")), ""
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // providerTokensUsage converts the transformer's token_usage. It returns nil for an estimate
