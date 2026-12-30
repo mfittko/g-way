@@ -18,7 +18,8 @@ The LLM Proxy is a transparent proxy server for API requests, providing token ma
 
 1. **Minimal Request/Response Transformation**
    - Proxy replaces the authorization header and adds or removes a few headers, such as `X-Proxy`
-   - With observability enabled, the proxy adds `stream_options.include_usage: true` to a streamed chat completion request that does not set it (see [Usage of Streamed Chat Completions](../observability/instrumentation.md#usage-of-streamed-chat-completions))
+   - With observability enabled or `ENABLE_PROJECT_METRICS=true`, the proxy adds `stream_options.include_usage: true` to a streamed chat completion request that does not set it (see [Usage of Streamed Chat Completions](../observability/instrumentation.md#usage-of-streamed-chat-completions))
+   - For `POST` to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, the proxy removes `Accept-Encoding` and returns a decompressed body when the provider sends gzip
    - All other request and response bodies pass through unchanged
    - No SDK or API-specific client dependencies
 
