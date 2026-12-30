@@ -893,7 +893,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		ctx = logging.WithRequestID(ctx, requestID)
 		r = r.WithContext(ctx)
 
-		// Set request header so observability/file logger can capture it (response header is still set in ModifyResponse only)
+		// Set request header so observability/file logger can capture it (modifyResponse and handleValidationError set the response header)
 		r.Header.Set("X-Request-ID", requestID)
 
 		// Record when proxy receives the request

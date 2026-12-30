@@ -103,12 +103,15 @@ func TestProxyLogs_ContainNoSecrets(t *testing.T) {
 		name       string
 		credential string // the part of the Authorization value that must stay out of the log
 		bearer     string
+		cacheOptIn bool
 		wantStatus int
 		wantEntry  string
 	}{
-		{"successful request", validTokenMarker, "sk-" + validTokenMarker, http.StatusOK, "Proxying request"},
-		{"rejected sk- token", unknownTokenMarker, "sk-" + unknownTokenMarker, http.StatusUnauthorized, "Validation error"},
-		{"rejected value without prefix", noPrefixMarker, noPrefixMarker, http.StatusUnauthorized, "Validation error"},
+		{"successful request", validTokenMarker, "sk-" + validTokenMarker, false, http.StatusOK, "Proxying request"},
+		{"rejected sk- token", unknownTokenMarker, "sk-" + unknownTokenMarker, false, http.StatusUnauthorized, "Validation error"},
+		{"rejected value without prefix", noPrefixMarker, noPrefixMarker, false, http.StatusUnauthorized, "Validation error"},
+		{"successful cache opt-in", validTokenMarker, "sk-" + validTokenMarker, true, http.StatusOK, "Proxying request"},
+		{"rejected cache opt-in", noPrefixMarker, noPrefixMarker, true, http.StatusUnauthorized, "Validation error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,6 +131,9 @@ func TestProxyLogs_ContainNoSecrets(t *testing.T) {
 			req.Header.Set("X-Api-Key", apiKeyHeaderMarker)
 			req.Header.Set("Cookie", "session="+cookieMarker)
 			req.Header.Set("X-Unknown", unknownHeaderMarker)
+			if tt.cacheOptIn {
+				req.Header.Set("Cache-Control", "public, max-age=60")
+			}
 			rr := httptest.NewRecorder()
 			handler.ServeHTTP(rr, req)
 
@@ -165,14 +171,16 @@ func TestProxyResponses_HaveOneRequestID(t *testing.T) {
 	tests := []struct {
 		name        string
 		bearer      string
+		cacheOptIn  bool
 		upstreamIDs []string
 		wantStatus  int
 		wantEntry   string
 	}{
-		{"unknown token", "sk-" + unknownTokenMarker, nil, http.StatusUnauthorized, "Validation error"},
-		{"rate limited token", "sk-" + exhaustedTokenMarker, nil, http.StatusTooManyRequests, "Validation error"},
-		{"success", "sk-" + validTokenMarker, nil, http.StatusOK, "Proxying request"},
-		{"success with IDs of the upstream", "sk-" + validTokenMarker, []string{"upstream-1", "upstream-2"}, http.StatusOK, "Proxying request"},
+		{"unknown token", "sk-" + unknownTokenMarker, false, nil, http.StatusUnauthorized, "Validation error"},
+		{"unknown token with cache opt-in", "sk-" + unknownTokenMarker, true, nil, http.StatusUnauthorized, "Validation error"},
+		{"rate limited token", "sk-" + exhaustedTokenMarker, false, nil, http.StatusTooManyRequests, "Validation error"},
+		{"success", "sk-" + validTokenMarker, false, nil, http.StatusOK, "Proxying request"},
+		{"success with IDs of the upstream", "sk-" + validTokenMarker, false, []string{"upstream-1", "upstream-2"}, http.StatusOK, "Proxying request"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -187,6 +195,9 @@ func TestProxyResponses_HaveOneRequestID(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{}`))
 			req.Header.Set("Authorization", "Bearer "+tt.bearer)
+			if tt.cacheOptIn {
+				req.Header.Set("Cache-Control", "public, max-age=60")
+			}
 			rr := httptest.NewRecorder()
 			handler.ServeHTTP(rr, req)
 
