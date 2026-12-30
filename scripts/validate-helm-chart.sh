@@ -711,6 +711,62 @@ else
 fi
 echo ""
 
+# Test ENABLE_PROJECT_METRICS and the check of the ingress paths.
+# $1 is the expected value of the variable, "unset", or "refused:<path>". The other arguments go to helm.
+expect_project_metrics() {
+    local want=$1 got
+    shift
+    if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" "$@" 2>&1); then
+        got=$(echo "$TEMPLATE_OUTPUT" | grep -A1 'name: ENABLE_PROJECT_METRICS' | sed -n 's/.*value: "\(.*\)"/\1/p' || true)
+        got=${got:-unset}
+    elif echo "$TEMPLATE_OUTPUT" | grep -F "ingress path \"${want#refused:}\" publishes the metrics page" |
+        grep -F "for example /v1 and /health" | grep -qF 'set env.ENABLE_PROJECT_METRICS to "false"'; then
+        got=$want
+    else
+        got=$TEMPLATE_OUTPUT
+    fi
+    if [ "$got" != "$want" ]; then
+        echo "✗ Project metrics with '$*': expected ${want}, got ${got}" >&2
+        exit 1
+    fi
+    echo "✓ ${want}: $*"
+}
+echo "Testing the switch of the project metrics and the ingress check..."
+METRICS_ON=(--set metrics.enabled=true)
+WITH_INGRESS=(--set metrics.enabled=true --set ingress.enabled=true)
+FIRST_PATH='ingress.hosts[0].paths[0]'
+expect_project_metrics unset
+expect_project_metrics true "${METRICS_ON[@]}"
+expect_project_metrics false "${METRICS_ON[@]}" --set env.ENABLE_PROJECT_METRICS=false
+expect_project_metrics true --set-string env.ENABLE_PROJECT_METRICS=true
+expect_project_metrics unset --set ingress.enabled=true
+# The default path is / with the type Prefix
+expect_project_metrics refused:/ "${WITH_INGRESS[@]}"
+expect_project_metrics refused:/ --set ingress.enabled=true --set-string env.ENABLE_PROJECT_METRICS=1
+# A template reads each non-empty string as true, so the deployment turns the switch on
+expect_project_metrics refused:/ --set ingress.enabled=true --set-string metrics.enabled=false
+expect_project_metrics false "${WITH_INGRESS[@]}" --set-string env.ENABLE_PROJECT_METRICS=false
+expect_project_metrics true "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/v1" --set 'ingress.hosts[0].paths[1].path=/health'
+expect_project_metrics refused:/ "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/v1" --set 'ingress.hosts[0].paths[1].path=/'
+expect_project_metrics refused:/ "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/v1" --set 'ingress.hosts[1].paths[0].path=/'
+# null is a path without a type
+for PATH_TYPE in Prefix ImplementationSpecific null; do
+    for PUBLISHED in / /metrics /metrics/ /metrics/prometheus; do
+        expect_project_metrics "refused:${PUBLISHED}" "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=${PUBLISHED}" --set "${FIRST_PATH}.pathType=${PATH_TYPE}"
+    done
+    for OTHER in /met /v1; do
+        expect_project_metrics true "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=${OTHER}" --set "${FIRST_PATH}.pathType=${PATH_TYPE}"
+    done
+done
+# Exact
+expect_project_metrics true "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/" --set "${FIRST_PATH}.pathType=Exact"
+expect_project_metrics true "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/metrics" --set "${FIRST_PATH}.pathType=Exact"
+expect_project_metrics refused:/metrics/prometheus "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/metrics/prometheus" --set "${FIRST_PATH}.pathType=Exact"
+# Another METRICS_PATH
+expect_project_metrics true "${WITH_INGRESS[@]}" --set env.METRICS_PATH=/internal/stats --set "${FIRST_PATH}.path=/metrics"
+expect_project_metrics refused:/internal "${WITH_INGRESS[@]}" --set env.METRICS_PATH=/internal/stats --set "${FIRST_PATH}.path=/internal"
+echo ""
+
 # Clean up mock chart if we created it
 if [ "$MOCK_CREATED" = true ]; then
     echo "Cleaning up mock postgresql subchart..."

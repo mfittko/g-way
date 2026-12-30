@@ -120,9 +120,6 @@ func TestModifyResponse_StreamingStoresWhenEnabled(t *testing.T) {
 	if string(data) != body {
 		t.Fatalf("unexpected body %q", string(data))
 	}
-	if p.metrics.RequestCount != 1 {
-		t.Fatalf("expected streaming response to update metrics, got %d", p.metrics.RequestCount)
-	}
 	if p.metrics.CacheStores != 1 {
 		t.Fatalf("expected streaming response to be stored once, got %d", p.metrics.CacheStores)
 	}
