@@ -269,7 +269,7 @@ func (s *Server) initializeComponents() error {
 }
 
 // fallbackAPIConfig returns the built-in configuration for a missing or invalid config file.
-// Its allowlists equal those of the openai entry in config/api_providers.yaml.
+// Its allowlists and its request timeout equal those of the openai entry in config/api_providers.yaml.
 func (s *Server) fallbackAPIConfig() *proxy.APIConfig {
 	return &proxy.APIConfig{
 		DefaultAPI: "openai",
@@ -297,8 +297,7 @@ func (s *Server) fallbackAPIConfig() *proxy.APIConfig {
 					},
 				},
 				Timeouts: proxy.TimeoutConfig{
-					Request:        s.config.RequestTimeout,
-					ResponseHeader: 30 * time.Second,
+					Request:        10 * time.Minute,
 					IdleConnection: 90 * time.Second,
 					FlushInterval:  100 * time.Millisecond,
 				},

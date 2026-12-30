@@ -164,7 +164,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | `TargetBaseURL` | Upstream API base URL | Required |
 | `AllowedEndpoints` | Whitelisted endpoint paths (exact, or with a `/*` suffix) | Empty: every path is denied |
 | `AllowedMethods` | Whitelisted HTTP methods | Empty: every method is denied |
-| `RequestTimeout` | Max request duration | `120s` |
+| `RequestTimeout` | Idle limit: a call ends when the client gets no response data for this time | `10m` |
+| `ResponseHeaderTimeout` | Optional shorter limit for the upstream response header | `0`: no separate limit |
 | `FlushInterval` | Streaming flush interval | `100ms` |
 | `HTTPCacheEnabled` | Enable response caching | `false` |
 | `EnforceProjectActive` | Require active project | `false` |
@@ -187,8 +188,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | 403 Forbidden | Project inactive or origin not allowed | Verify project status and AllowedOrigins |
 | 404 `endpoint_not_found` | Path not in the allowlist | Verify AllowedEndpoints |
 | 413 `request_too_large` | Body larger than MaxRequestSize | Send a smaller body or raise `MAX_REQUEST_SIZE` |
-| 502 Bad Gateway | Upstream API unreachable | Check network and TargetBaseURL |
-| 504 Gateway Timeout | Request exceeded timeout | Increase RequestTimeout |
+| 502 Bad Gateway | Upstream API unreachable, or no header from an HTTP/2 upstream within ResponseHeaderTimeout | Check network and TargetBaseURL, and remove or raise `timeouts.response_header` |
+| 504 `timeout` | No response data within RequestTimeout, or no header from an HTTP/1.1 upstream within ResponseHeaderTimeout | Raise `timeouts.request`, and remove or raise `timeouts.response_header` |
 | Cache not working | Cache disabled or misconfigured | Verify HTTPCacheEnabled and backend config |
 
 ### Debug Headers
