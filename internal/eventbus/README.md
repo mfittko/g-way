@@ -62,9 +62,10 @@ Best for distributed deployments that need durable delivery with consumer groups
 | Acknowledgment | The subscriber calls `Acknowledge()` with the `StreamID` of the event. The bus repeats a failed XACK. |
 | Pending Recovery | Claims messages that no consumer renewed for the claim time, after a stop, a crash or a lost reply |
 | Trimming | Automatic via MaxLen (approximate) |
+| Backlog Warning | Logs a warning three times per claim time while unread and pending events reach 80 percent of MaxLen ([details](../../docs/observability/instrumentation.md#backlog-warning)) |
 | Blocking Read | Configurable block timeout for efficiency |
 
-**Key Functions**: `NewRedisStreamsEventBus()`, `Publish()`, `Subscribe()`, `Stop()`, `Acknowledge()`, `StreamLength()`, `PendingCount()`
+**Key Functions**: `NewRedisStreamsEventBus()`, `Publish()`, `Subscribe()`, `Stop()`, `Acknowledge()`
 
 #### Consumer Group Semantics
 

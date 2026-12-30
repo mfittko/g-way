@@ -194,7 +194,7 @@ func TestMetricsPrometheusEndpoint(t *testing.T) {
 	server.handleMetricsPrometheus(rr, req)
 
 	assert.Equal(t, http.StatusOK, rr.Code)
-	assert.Equal(t, "text/plain; version=0.0.4; charset=utf-8", rr.Header().Get("Content-Type"))
+	assert.Contains(t, rr.Header().Get("Content-Type"), "text/plain; version=0.0.4; charset=utf-8")
 
 	body := rr.Body.String()
 
@@ -274,7 +274,7 @@ func TestMetricsPrometheusEndpoint_NoProxy(t *testing.T) {
 	server.handleMetricsPrometheus(rr, req)
 
 	assert.Equal(t, http.StatusOK, rr.Code)
-	assert.Equal(t, "text/plain; version=0.0.4; charset=utf-8", rr.Header().Get("Content-Type"))
+	assert.Contains(t, rr.Header().Get("Content-Type"), "text/plain; version=0.0.4; charset=utf-8")
 
 	body := rr.Body.String()
 

@@ -437,6 +437,29 @@ The Prometheus endpoint exposes the following metrics:
 | `llm_proxy_cache_bypass_total` | counter | Total number of cache bypasses |
 | `llm_proxy_cache_stores_total` | counter | Total number of cache stores |
 
+`llm_proxy_requests_total` counts every request to `/v1/` once, including streams, cache hits, denied requests and failed connections. `llm_proxy_errors_total` counts the answers with a status of 400 or above and the answers with the status `broken`.
+
+#### Request Metrics by Project and Model
+
+`ENABLE_PROJECT_METRICS=true` adds these metrics to `/metrics/prometheus`. The default is `false`. The Helm chart sets `true` when `metrics.enabled` is true. The page has no login, and these metrics show project IDs and model names. Do not publish the page.
+
+| Metric | Type | Labels | Description |
+|--------|------|--------|-------------|
+| `llm_proxy_api_requests_total` | counter | `project`, `model`, `route`, `status`, `source` | Requests to `/v1/` |
+| `llm_proxy_request_duration_seconds` | histogram | `model`, `route` | Time from the request to the last byte or the abort, only for answers of the provider |
+| `llm_proxy_time_to_first_byte_seconds` | histogram | `model`, `route` | Time from the request to the first body byte, or to the header of an answer without a body. Only for answers of the provider |
+| `llm_proxy_requests_running` | gauge | none | Requests in progress |
+
+| Label | Values |
+|-------|--------|
+| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
+| `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
+| `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
+| `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
+| `source` | Who answered: `provider`, `proxy` or `cache`. |
+
+The proxy reads the model of `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/responses` and `/v1/messages`.
+
 #### Go Runtime Metrics
 
 | Metric | Type | Description |
@@ -517,6 +540,12 @@ rate(llm_proxy_errors_total[5m]) / rate(llm_proxy_requests_total[5m])
 
 # Cache hit ratio
 llm_proxy_cache_hits_total / (llm_proxy_cache_hits_total + llm_proxy_cache_misses_total)
+
+# Requests per second by project and model (needs ENABLE_PROJECT_METRICS)
+sum by (project, model) (rate(llm_proxy_api_requests_total[5m]))
+
+# 95th percentile of the time to the first byte by model (needs ENABLE_PROJECT_METRICS)
+histogram_quantile(0.95, sum by (le, model) (rate(llm_proxy_time_to_first_byte_seconds_bucket[5m])))
 
 # Total uptime in hours
 llm_proxy_uptime_seconds / 3600
@@ -671,6 +700,27 @@ llm-proxy server
 5. **Recovery**: At the start and once per `REDIS_STREAM_CLAIM_TIME`, each dispatcher claims the events that nobody renewed for this time via `XAUTOCLAIM`
 6. **Lost consumer group**: When Redis lost its data, the dispatcher creates the group again and reads the stream from its start
 
+### Backlog Warning
+
+The dispatcher logs a warning when a check finds a backlog of at least 80 percent of `REDIS_STREAM_MAX_LEN`. The backlog is the number of unread and pending events of its consumer group:
+
+```text
+[eventbus] Warning: 8000 unread and pending events of group llm-proxy-dispatchers reach 80 percent of the stream limit 10000. Redis deletes the oldest events above the limit.
+```
+
+The dispatcher checks the backlog three times per `REDIS_STREAM_CLAIM_TIME`, which is every 10 seconds by default. It repeats the warning at each check while the backlog stays high. Repair the backend, or raise `REDIS_STREAM_MAX_LEN` for the proxy and the dispatcher.
+
+- The proxy and the dispatcher need the same `REDIS_STREAM_MAX_LEN`. The proxy trims the stream at its own value, and the dispatcher compares the backlog with its own value. The Helm chart passes `env.REDIS_STREAM_MAX_LEN` to both. Put the number in quotes in a values file, because Helm writes 1000000 without quotes as `1e+06`, and both then use the default.
+- With `REDIS_STREAM_MAX_LEN=0`, the stream has no limit and the dispatcher logs no warning.
+- The number of unread events is the `lag` of `XINFO GROUPS`. It needs Redis 7.0 or newer. An older version reports no lag, so the dispatcher counts only the pending events.
+- Redis cannot always calculate the lag, for example after somebody deleted entries from the stream. The dispatcher then logs `[eventbus] Warning: Redis cannot report the backlog of group llm-proxy-dispatchers`.
+- When Redis does not answer, the dispatcher logs `[eventbus] Failed to read the backlog` with the error.
+- Redis can delete undelivered events without an earlier warning in these cases:
+  - No dispatcher of the consumer group runs, so nothing checks the backlog.
+  - The backlog grows from below 80 percent to above the limit between two checks.
+  - A single old event stays pending while more newer events than the limit arrive. Redis then deletes the old event, although the backlog is small.
+- A higher limit needs more memory in Redis. One entry with a 100 KB response uses about 134 KB, so 10000 such entries use about 1.3 GB.
+
 ### Multiple Dispatcher Instances
 
 Redis Streams supports running multiple dispatcher instances that share the workload:
@@ -729,7 +779,7 @@ Use this checklist when enabling Redis Streams in new environments:
 - [ ] Set `REDIS_ADDR` to your Redis server address
 - [ ] Set `REDIS_STREAM_KEY` (default: `llm-proxy-events`)
 - [ ] Set `REDIS_CONSUMER_GROUP` (default: `llm-proxy-dispatchers`)
-- [ ] Configure `REDIS_STREAM_MAX_LEN` based on expected throughput (default: 10000)
+- [ ] Configure `REDIS_STREAM_MAX_LEN` based on expected throughput (default: 10000). Set the same value on proxy and dispatcher.
 
 ### Verification
 - [ ] Verify consumer group exists: `redis-cli XINFO GROUPS llm-proxy-events`
@@ -739,9 +789,7 @@ Use this checklist when enabling Redis Streams in new environments:
 - [ ] Confirm events are being acknowledged: the pending count returns to 0 when the traffic pauses. If it stays above 0, the backend does not accept the events or a stopped dispatcher left them. Check the dispatcher logs.
 
 ### Monitoring
-- [ ] Set up alerts for pending count > 1000 (indicates dispatcher lag)
-- [ ] Monitor stream length to ensure it stays below max length
-- [ ] Track dispatcher health endpoint for lag warnings
+- [ ] Set up an alert on the dispatcher log texts `reach 80 percent of the stream limit`, `cannot report the backlog` and `Failed to read the backlog` (see [Backlog Warning](#backlog-warning))
 - [ ] Monitor dispatcher logs for claim/recovery messages
 
 ### Troubleshooting
@@ -751,10 +799,10 @@ Use this checklist when enabling Redis Streams in new environments:
 - Scale horizontally: add more dispatcher instances (they share workload via consumer group)
 - Check dispatcher logs for errors or slow backend API calls
 
-**Stream Length Growing:**
-- Increase `REDIS_STREAM_MAX_LEN` if losing events due to trimming
-- Ensure dispatchers are running and healthy
-- Check that dispatchers are acknowledging messages (XACK)
+**Backlog Warning in the Log:**
+- Repair the backend, or add dispatchers of the same consumer group
+- Or raise `REDIS_STREAM_MAX_LEN` on the proxy and the dispatcher
+- A stream length near the limit is normal, because an acknowledged event stays in the stream until Redis trims it
 
 ## References
 - See `internal/middleware/instrumentation.go` for the middleware implementation.

@@ -169,6 +169,7 @@ The proxy exposes cache metrics via `Metrics()`:
 | `FlushInterval` | Streaming flush interval | `100ms` |
 | `HTTPCacheEnabled` | Enable response caching | `false` |
 | `EnforceProjectActive` | Require active project | `false` |
+| `ProjectMetrics` | Add request metrics by project, model, route, status and source | `false` |
 | `MaxRequestSize` | Maximum request body size in bytes. `0` or less means no limit | `0` |
 
 ## Testing Guidance
