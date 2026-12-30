@@ -15,7 +15,7 @@ The llm-proxy runs migrations automatically during server startup via `database.
 When multiple server instances start simultaneously:
 
 1. Each instance calls `database.New()` during initialization
-2. Each instance calls `runMigrations()` which executes `goose.Up()`
+2. Each instance applies the pending migrations
 3. Multiple processes may attempt to apply the same migration concurrently
 4. This can lead to:
    - Race conditions on the `goose_db_version` table
@@ -25,18 +25,26 @@ When multiple server instances start simultaneously:
 
 ## How Goose Handles Concurrency
 
-**Goose v3** relies on database-level locking mechanisms:
+Each database has its own mechanism:
 
-### SQLite (Current)
+### SQLite
 - **File-level locking**: SQLite uses file locks to serialize writes
 - **WAL mode**: Allows concurrent readers, but writes are serialized
 - **Implicit protection**: The `goose_db_version` table updates are serialized by SQLite's locking
 - **Risk level**: **Low** - SQLite's locking prevents most issues, but there's still a small window for race conditions
 
-### PostgreSQL (Future)
-- **Row-level locking**: PostgreSQL provides better concurrency control
-- **Transaction isolation**: Each migration runs in a transaction
-- **Risk level**: **Very Low** - PostgreSQL's MVCC and locking handle concurrency well
+### PostgreSQL
+
+An advisory lock with the ID 3141592653 protects the whole migration. The session lock of goose takes the lock, runs the migrations and releases the lock on one connection.
+
+- An instance without a pending migration needs no lock and starts at once.
+- An instance with a pending migration tries once per second for five minutes to get the lock. Then it reads the version table again, so a migration never runs twice. After five minutes, it stops with an error.
+- `gway migrate down` always needs the lock and waits in the same way.
+- If an instance crashes, PostgreSQL first ends the interrupted statement and then releases the lock. The next instance waits for this and applies the migration. No manual step is necessary.
+- If a host disappears without closing its connection, PostgreSQL keeps the lock until it notices the loss. [PostgreSQL Troubleshooting](postgresql-troubleshooting.md#failed-to-acquire-lock) gives the recovery.
+- The lock belongs to a database session. Use a direct connection or a pooler in session mode. The lock does not work with transaction pooling, for example in PgBouncer.
+
+With the default probes of the Helm chart, a migration or a wait above about 70 to 100 seconds restarts the container. See [the liveness probe](postgresql-troubleshooting.md#the-liveness-probe-restarts-the-container).
 
 ## Current Implementation Behavior
 
@@ -55,7 +63,7 @@ func New(config Config) (*DB, error) {
 }
 ```
 
-**What happens with concurrent starts:**
+**What can happen with concurrent starts without a lock:**
 1. Instance A opens database connection
 2. Instance B opens database connection (SQLite allows this in WAL mode)
 3. Instance A reads `goose_db_version` → version 1
@@ -84,75 +92,13 @@ CREATE INDEX IF NOT EXISTS idx_projects_name ON projects(name);
 - Doesn't prevent race conditions, just makes them harmless
 - Still causes unnecessary work and potential locking contention
 
-### 2. **Advisory Locks (Recommended Enhancement)**
+### 2. **Migration Lock (Implemented)**
 
-Add explicit locking before running migrations:
+The migration runner in `internal/database/migrations/runner.go` takes a lock:
 
-```go
-// Pseudo-code for advisory lock implementation
-func runMigrationsWithLock(db *sql.DB) error {
-    // Acquire advisory lock (database-specific)
-    lockID := 12345 // Arbitrary lock ID for migrations
-    
-    // SQLite: Use a lock table
-    // PostgreSQL: Use pg_advisory_lock()
-    
-    defer releaseLock(db, lockID)
-    
-    return runMigrations(db)
-}
-```
-
-**Implementation for SQLite:**
-```go
-func acquireMigrationLock(db *sql.DB) (func(), error) {
-    // Create lock table if not exists
-    _, _ = db.Exec(`CREATE TABLE IF NOT EXISTS migration_lock (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        locked BOOLEAN NOT NULL DEFAULT 0,
-        locked_at DATETIME,
-        locked_by TEXT
-    )`)
-    
-    // Try to acquire lock with timeout
-    tx, _ := db.Begin()
-    var locked bool
-    err := tx.QueryRow(`SELECT locked FROM migration_lock WHERE id = 1`).Scan(&locked)
-    
-    if locked {
-        tx.Rollback()
-        return nil, fmt.Errorf("migration already in progress")
-    }
-    
-    tx.Exec(`UPDATE migration_lock SET locked = 1, locked_at = CURRENT_TIMESTAMP, locked_by = ? WHERE id = 1`, os.Getpid())
-    tx.Commit()
-    
-    release := func() {
-        db.Exec(`UPDATE migration_lock SET locked = 0 WHERE id = 1`)
-    }
-    
-    return release, nil
-}
-```
-
-**Implementation for PostgreSQL:**
-```go
-func acquireMigrationLock(db *sql.DB) (func(), error) {
-    lockID := int64(12345) // Advisory lock ID
-    
-    var acquired bool
-    err := db.QueryRow(`SELECT pg_try_advisory_lock($1)`, lockID).Scan(&acquired)
-    if err != nil || !acquired {
-        return nil, fmt.Errorf("could not acquire migration lock")
-    }
-    
-    release := func() {
-        db.Exec(`SELECT pg_advisory_unlock($1)`, lockID)
-    }
-    
-    return release, nil
-}
-```
+- SQLite: a row in the table `migration_lock`
+- PostgreSQL: the advisory lock described [above](#postgresql)
+- MySQL: the named lock `llm-proxy-migrations`
 
 ### 3. **Leader Election (For Kubernetes/Orchestrated Deployments)**
 
@@ -196,56 +142,23 @@ llm-proxy migrate up --db /path/to/db
 
 ## Recommended Approach
 
-### For Current Implementation (SQLite)
+### SQLite
 
-**Short-term**: Current implementation is **mostly safe** because:
+The implementation is **mostly safe** because:
 1. Migrations are idempotent (`IF NOT EXISTS`)
 2. SQLite file locking serializes writes
 3. Goose tracks versions in a table (prevents duplicate application)
 
-**Enhancement**: Add advisory locking for extra safety:
+### PostgreSQL
 
-```go
-// internal/database/migrations/runner.go
-func (m *MigrationRunner) Up() error {
-    // Acquire lock
-    release, err := acquireMigrationLock(m.db)
-    if err != nil {
-        return fmt.Errorf("failed to acquire migration lock: %w", err)
-    }
-    defer release()
-    
-    // ... existing migration code ...
-}
-```
-
-### For Future PostgreSQL Implementation
-
-PostgreSQL's `pg_advisory_lock()` provides built-in advisory locking:
-
-```go
-func (m *MigrationRunner) Up() error {
-    // PostgreSQL advisory lock
-    lockID := int64(0x4C4D50524F5859) // "LLMPROXY" in hex
-    
-    var acquired bool
-    err := m.db.QueryRow(`SELECT pg_try_advisory_lock($1)`, lockID).Scan(&acquired)
-    if err != nil || !acquired {
-        return fmt.Errorf("migration already in progress by another instance")
-    }
-    defer m.db.Exec(`SELECT pg_advisory_unlock($1)`, lockID)
-    
-    // ... existing migration code ...
-}
-```
+Instances can start together after an update. If a migration can take longer than the liveness probe allows, run `gway migrate up` with the new version before the update.
 
 ## Best Practices for Production
 
 1. **Run migrations before starting instances** (init containers, deployment scripts)
 2. **Use idempotent migrations** (already implemented)
 3. **Monitor migration status** (`llm-proxy migrate status`)
-4. **Add advisory locking** (recommended enhancement)
-5. **Test concurrent startup scenarios** in staging
+4. **Test concurrent startup scenarios** in staging
 
 ## Testing Concurrent Migrations
 

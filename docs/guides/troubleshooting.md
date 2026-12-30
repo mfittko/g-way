@@ -247,11 +247,9 @@ llm-proxy migrate status
 
 # Run pending migrations
 llm-proxy migrate up
-
-# If stuck, check for lock
-# PostgreSQL:
-psql "$DATABASE_URL" -c "SELECT * FROM pg_locks WHERE locktype = 'advisory';"
 ```
+
+If a migration on PostgreSQL is stuck, see ["failed to acquire lock"](../database/postgresql-troubleshooting.md#failed-to-acquire-lock).
 
 ## Cache Issues
 
