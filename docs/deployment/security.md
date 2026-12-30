@@ -136,7 +136,7 @@ This rule applies to the application log, the audit log, the event files, and th
 
 - A new file gets mode 0600. Only the owner can read it.
 - At each start, gway removes the rights of other users from an existing file. 0644 becomes 0640, and 0664 and 0666 become 0660. The content and the rights of the owner and the group stay.
-- If the mode cannot be changed, gway logs a warning with the path and continues.
+- If the mode cannot be changed, gway logs a warning with the path and continues. With `gway server -d`, the warnings for the application log, the audit log and the SQLite files are not shown, so check the modes of these files with `ls -l` after the start.
 - A device or a pipe keeps its mode. If `LOG_FILE` is `/dev/stdout` and the shell redirects the output to a file, the rule applies to that file.
 
 The members of the group of an existing file can still read it. On some systems, all local users share one group, for example `staff` on macOS. Run `chmod 600 <file>` there. The rule does not change directories, backups and rotated logs.
