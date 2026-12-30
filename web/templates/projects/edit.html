@@ -87,7 +87,7 @@
                             </label>
                         </div>
                         <div class="form-text">
-                            When inactive, all tokens for this project will be disabled and API requests will be rejected.
+                            When the project is inactive, the proxy refuses all requests of the project.
                         </div>
                     </div>
 
@@ -138,7 +138,7 @@
                 <p class="text-muted">
                     <i class="bi bi-info-circle"></i>
                     Projects cannot be deleted for security and audit compliance. 
-                    To disable a project, uncheck "Active" above to revoke all tokens.
+                    To disable a project, clear "Active" above. The project then refuses all requests, and its tokens are not revoked.
                 </p>
                 <a href="/tokens?project_id={{ .project.ID }}" class="btn btn-outline-primary">
                     <i class="bi bi-list"></i>

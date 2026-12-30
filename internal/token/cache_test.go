@@ -381,6 +381,46 @@ func TestCachedValidator_ValidateTokenWithTracking_LimitedToken_InvalidatesOnRat
 	}
 }
 
+func TestDefaultCacheOptions_TTL(t *testing.T) {
+	if got := DefaultCacheOptions().TTL; got != 30*time.Second {
+		t.Errorf("default TTL = %v, want 30s", got)
+	}
+}
+
+func TestCachedValidator_InvalidateToken(t *testing.T) {
+	store := NewStrictMockTokenStore()
+	cv := NewCachedValidator(&StandardValidator{store: store}, CacheOptions{TTL: time.Minute, MaxSize: 10})
+	future := time.Now().Add(time.Hour)
+	for _, id := range []string{"a", "b", "c"} {
+		key := "token-" + id
+		store.AddToken(key, TokenData{ID: id, Token: "hash-" + id, ProjectID: "p", ExpiresAt: &future, IsActive: true})
+		cv.cacheToken(context.Background(), key)
+	}
+	// A case-insensitive database also finds a case variant of the token string.
+	store.AddToken("TOKEN-b", TokenData{ID: "b", Token: "hash-b", ProjectID: "p", ExpiresAt: &future, IsActive: true})
+	cv.cacheToken(context.Background(), "TOKEN-b")
+
+	check := func(want int) {
+		t.Helper()
+		if len(cv.cache) != want || cv.heap.Len() != want || len(cv.heapIndex) != want {
+			t.Fatalf("map, heap, index = %d, %d, %d, want %d", len(cv.cache), cv.heap.Len(), len(cv.heapIndex), want)
+		}
+	}
+	check(4)
+	cv.InvalidateToken("unknown")
+	check(4)
+	cv.InvalidateToken("b")
+	check(2)
+	for _, key := range []string{"token-b", "TOKEN-b"} {
+		if _, found := cv.cache[key]; found {
+			t.Errorf("%s is still in the cache", key)
+		}
+	}
+
+	var none *CachedValidator
+	none.InvalidateToken("a") // must not panic
+}
+
 func TestCachedValidator_CacheEviction(t *testing.T) {
 	ctx := context.Background()
 	mockValidator := NewMockValidator()
