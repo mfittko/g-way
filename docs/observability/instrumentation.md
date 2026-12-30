@@ -736,7 +736,7 @@ Use this checklist when enabling Redis Streams in new environments:
 - [ ] Check stream length: `redis-cli XLEN llm-proxy-events`
 - [ ] Monitor pending count: `redis-cli XPENDING llm-proxy-events llm-proxy-dispatchers`
 - [ ] Verify dispatcher is consuming: check logs for "Using Redis Streams event bus"
-- [ ] Confirm events are being acknowledged: pending count should remain stable or decrease
+- [ ] Confirm events are being acknowledged: the pending count returns to 0 when the traffic pauses. If it stays above 0, the backend does not accept the events or a stopped dispatcher left them. Check the dispatcher logs.
 
 ### Monitoring
 - [ ] Set up alerts for pending count > 1000 (indicates dispatcher lag)
@@ -747,7 +747,6 @@ Use this checklist when enabling Redis Streams in new environments:
 ### Troubleshooting
 
 **High Pending Count:**
-- Increase `REDIS_STREAM_BATCH_SIZE` (default: 100)
 - Reduce `REDIS_STREAM_CLAIM_TIME` to claim stuck messages faster (default: 30s)
 - Scale horizontally: add more dispatcher instances (they share workload via consumer group)
 - Check dispatcher logs for errors or slow backend API calls
