@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/sofatutor/llm-proxy/internal/utils"
 )
 
 // Usage:
@@ -50,10 +51,13 @@ func run() int {
 	flag.IntVar(&bufferSize, "buffer", envIntOrDefault("EVENTDISPATCHER_BUFFER", 100), "Event bus buffer size")
 	flag.Parse()
 
-	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	f, modeErr, err := utils.OpenAppend(filePath)
 	if err != nil {
 		log.Printf("failed to open file: %v", err)
 		return 1
+	}
+	if modeErr != nil {
+		log.Printf("Warning: failed to remove the rights of other users from the event file: %v", modeErr)
 	}
 	defer func() {
 		if err := f.Close(); err != nil {

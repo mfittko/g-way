@@ -389,9 +389,9 @@ Open http://localhost:8080/admin/ in your browser.
 
 ### Linux
 
-- **File Permissions**: Ensure the data directory is writable
+- **File Permissions**: Ensure the data directory is writable. Database and log files have [their own modes](../deployment/security.md#file-modes)
   ```bash
-  mkdir -p ./data && chmod 755 ./data
+  mkdir -p ./data && chmod 750 ./data
   ```
 - **Systemd Service**: See [Production Deployment](security.md#container-security) for systemd configuration
 - **SELinux**: If using SELinux, configure appropriate contexts for mounted volumes

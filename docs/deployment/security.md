@@ -130,6 +130,37 @@ Three cases are limits of these lists. In the first two cases, the client puts t
 
 The event file of the dispatcher and of `--file-event-log` (in-memory bus only) contains prompts and answers. Protect it like the database.
 
+#### File Modes
+
+This rule applies to the application log, the audit log, the event files, and the SQLite file with `-wal` and `-shm`:
+
+- A new file gets mode 0600. Only the owner can read it.
+- At each start, gway removes the rights of other users from an existing file. 0644 becomes 0640, and 0664 and 0666 become 0660. The content and the rights of the owner and the group stay.
+- If the mode cannot be changed, gway logs a warning with the path and continues.
+- A device or a pipe keeps its mode. If `LOG_FILE` is `/dev/stdout` and the shell redirects the output to a file, the rule applies to that file.
+
+The members of the group of an existing file can still read it. On some systems, all local users share one group, for example `staff` on macOS. Run `chmod 600 <file>` there. The rule does not change directories, backups and rotated logs.
+
+**Who reads the files today**
+
+| Setup | Files | Who loses access |
+|---|---|---|
+| Binary on a host | `LOG_FILE`, `AUDIT_LOG_FILE`, the event file, the SQLite files | A log collector, backup job or administrator with another user ID. Members of the group keep the access to existing files and lose it for new files. The user root keeps all access. |
+| Docker image | `/app/data` and `/app/logs` with mode 0750, UID 100 | Nobody for named volumes. Other users had no access to the directories before. |
+| `docker-compose.yml` | `./tmp/llm-proxy-data`, `./tmp/llm-proxy-logs` with `events.jsonl` on the host | On a Linux host, the user who runs compose can no longer read `events.jsonl` directly. Use `docker compose exec logger cat /app/logs/events.jsonl`. The containers share UID 100 and keep the access. |
+| Helm chart | `/app/data` of the proxy, `/app/data/events.jsonl` on the volume of the dispatcher | Nobody in the pods of the chart, which all use UID 100. An added container with another user ID and the same `fsGroup` keeps the access to existing files and loses it for new files. |
+
+To keep a reader, add its user to a group and run these commands once for each file. A restart keeps this mode.
+
+```bash
+chgrp <group> <file>
+chmod 640 <file>
+```
+
+The reader also needs access to the directory, for example with mode 750 and the same group. For the database, run the commands also for `-wal` and `-shm` if these files exist. When SQLite creates them again, they get the mode of the database file and the group of the gway process.
+
+With log rotation, `copytruncate` keeps the file and its mode, and a `create` line has no effect. If you rotate without `copytruncate`, put the mode into the `create` line, for example `create 640 <owner> <group>`, and restart gway after the rotation, because it keeps the old file open.
+
 ### Audit Logging
 
 The LLM Proxy provides comprehensive audit logging for security-sensitive operations, designed for compliance and security investigations.
@@ -193,7 +224,7 @@ AUDIT_STORE_IN_DB=true
 **File Backend Retention:**
 - Implement log rotation using standard tools (logrotate, Docker volume rotation)
 - Recommended retention: 90 days minimum for compliance, 1 year for enhanced security
-- Secure storage with appropriate file permissions (600 or 640)
+- Give rotated logs and their backups mode 600 or 640. [File Modes](#file-modes) describes the mode of the current file
 - Consider encryption at rest for sensitive environments
 
 ```bash
@@ -350,13 +381,10 @@ grep '"project_id":"proj-123"' /data/audit.log
 
 ### SQLite Security
 
-- **File Permissions**: Restrict database file access to the application user only
-  ```bash
-  chmod 600 ./data/llm-proxy.db
-  ```
+- **File Permissions**: gway creates the database file with mode 0600 and removes the rights of other users from an existing file. [File Modes](#file-modes) has the rule, its limit for group members, and the commands that keep a reader
 - **Directory Permissions**: Secure the data directory
   ```bash
-  chmod 700 ./data
+  chmod 750 ./data
   ```
 - **Encryption**: Consider SQLite encryption extensions for sensitive deployments
 - **Backup Security**: Encrypt database backups and secure backup storage

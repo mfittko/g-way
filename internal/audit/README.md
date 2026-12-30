@@ -163,7 +163,7 @@ sequenceDiagram
 
 1. **Token Obfuscation**: Always use `WithTokenID()` to ensure tokens are obfuscated
 2. **No Secrets in Details**: Never add raw secrets to the `Details` map
-3. **File Permissions**: Audit log files are created with `0644` permissions; consider `0600` and dedicated user ownership for production
+3. **File Permissions**: `NewLogger` creates the audit log file with mode `0600` and removes the rights of other users from an existing file. See [File Modes](../../docs/deployment/security.md#file-modes)
 4. **Sync on Write**: Each event triggers a file sync for durability
 
 ## Testing Guidance

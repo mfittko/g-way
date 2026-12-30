@@ -791,6 +791,7 @@ The dispatcher supports three backend services:
 - Creates PersistentVolumeClaim when `dispatcher.service=file` and `dispatcher.persistence.enabled=true` (enabled by default)
 - Default endpoint: `/app/data/events.jsonl`
 - No API key required
+- Creates the file with mode 0600. An added container that reads the file must run with the user ID of the chart (100). With another user ID and the same `fsGroup`, it can still read an existing file, but it cannot read a new one. This also applies to the SQLite file of the proxy. [File Modes](../../../docs/deployment/security.md#file-modes) gives the commands that keep a reader.
 
 **Lunary Backend**:
 - Forwards events to [Lunary.ai](https://lunary.ai) for LLM observability
