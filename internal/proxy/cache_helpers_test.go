@@ -97,6 +97,13 @@ func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 		t.Fatalf("expected vary Accept to change key")
 	}
 
+	// A header value that looks like another header must not give the key of that other header
+	joined := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"a|accept-language:de"}}, URL: &url.URL{Path: "/v1/x"}}
+	separate := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"a"}, "Accept-Language": {"de"}}, URL: &url.URL{Path: "/v1/x"}}
+	if CacheKeyFromRequest(joined, "p") == CacheKeyFromRequest(separate, "p") {
+		t.Fatalf("expected different header sets to have different keys")
+	}
+
 	// POST with body hash should change key vs without
 	r3 := &http.Request{Method: http.MethodPost, Header: http.Header{"X-Body-Hash": {"abc123"}}, URL: &url.URL{Path: "/v1/x"}}
 	r4 := &http.Request{Method: http.MethodPost, Header: http.Header{}, URL: &url.URL{Path: "/v1/x"}}

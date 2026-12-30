@@ -46,7 +46,7 @@ func generateCacheKey(r *http.Request, projectID string, headersToInclude []stri
 				vb.WriteString(strings.ToLower(hk))
 				vb.WriteString(":")
 				vb.WriteString(strings.TrimSpace(v))
-				vb.WriteString("|")
+				vb.WriteString("\n") // a header value cannot contain a newline
 			}
 		}
 	}
