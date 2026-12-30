@@ -487,7 +487,7 @@ Check logs for configuration errors:
 docker logs llm-proxy | grep -i "config\|error"
 
 # From source
-./bin/llm-proxy server 2>&1 | grep -i "config\|error"
+./bin/gway server 2>&1 | grep -i "config\|error"
 ```
 
 ## Related Documentation

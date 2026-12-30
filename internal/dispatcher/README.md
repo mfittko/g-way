@@ -76,13 +76,13 @@ flowchart LR
 
 ```bash
 # File output
-llm-proxy dispatcher --service file --endpoint events.jsonl
+gway dispatcher --service file --endpoint events.jsonl
 
 # Lunary integration
-llm-proxy dispatcher --service lunary --api-key $LUNARY_API_KEY
+gway dispatcher --service lunary --api-key $LUNARY_API_KEY
 
 # Helicone integration
-llm-proxy dispatcher --service helicone --api-key $HELICONE_API_KEY
+gway dispatcher --service helicone --api-key $HELICONE_API_KEY
 ```
 
 ### CLI Options

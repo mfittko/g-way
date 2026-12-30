@@ -58,13 +58,13 @@ DROP TABLE IF NOT EXISTS projects;
 Apply all pending migrations:
 
 ```bash
-llm-proxy migrate up
+gway migrate up
 ```
 
 Or specify a custom database path:
 
 ```bash
-llm-proxy migrate up --db /path/to/database.db
+gway migrate up --db /path/to/database.db
 ```
 
 ### Check Migration Status
@@ -72,9 +72,9 @@ llm-proxy migrate up --db /path/to/database.db
 View the current migration version:
 
 ```bash
-llm-proxy migrate status
+gway migrate status
 # or
-llm-proxy migrate version
+gway migrate version
 ```
 
 ### Rollback Migrations
@@ -82,7 +82,7 @@ llm-proxy migrate version
 Roll back the most recently applied migration:
 
 ```bash
-llm-proxy migrate down
+gway migrate down
 ```
 
 **Warning:** Only roll back migrations in development. Production rollbacks should be carefully planned and tested.
@@ -91,7 +91,7 @@ llm-proxy migrate down
 
 Migrations run automatically in two scenarios:
 
-1. **During Setup**: When you run `llm-proxy setup`, migrations are applied automatically
+1. **During Setup**: When you run `gway setup`, migrations are applied automatically
 2. **Server Startup**: When the server starts, migrations are applied automatically via `database.New()`
 
 If migrations fail during setup, you'll see a warning message and can run them manually later.
@@ -161,13 +161,13 @@ Test your migration:
 TEST_DB="test_migration.db"
 
 # Apply migration
-llm-proxy migrate up --db "$TEST_DB"
+gway migrate up --db "$TEST_DB"
 
 # Check status
-llm-proxy migrate status --db "$TEST_DB"
+gway migrate status --db "$TEST_DB"
 
 # Rollback
-llm-proxy migrate down --db "$TEST_DB"
+gway migrate down --db "$TEST_DB"
 
 # Clean up
 rm "$TEST_DB"
@@ -207,13 +207,13 @@ Always test both up and down migrations:
 
 ```bash
 # Test up
-llm-proxy migrate up --db test.db
+gway migrate up --db test.db
 
 # Test down
-llm-proxy migrate down --db test.db
+gway migrate down --db test.db
 
 # Test up again
-llm-proxy migrate up --db test.db
+gway migrate up --db test.db
 ```
 
 ### 4. Never Modify Applied Migrations
@@ -266,10 +266,10 @@ COMMIT;
 
 ### Migration Fails During Setup
 
-If migrations fail during `llm-proxy setup`:
+If migrations fail during `gway setup`:
 
 1. Check the error message
-2. Run migrations manually: `llm-proxy migrate up`
+2. Run migrations manually: `gway migrate up`
 3. Verify database permissions
 4. Check that migrations directory is accessible
 
@@ -279,7 +279,7 @@ If you see version mismatch errors:
 
 ```bash
 # Check current version
-llm-proxy migrate status
+gway migrate status
 
 # Check migration files
 ls -la internal/database/migrations/sql/

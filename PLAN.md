@@ -269,9 +269,9 @@ _Optional/experimental features (e.g., alerting, tracing, benchmarks) are tracke
 
 #### CLI Usage Example
 ```sh
-llm-proxy manage project list --manage-api-base-url http://localhost:8080 --management-token <token>
-llm-proxy manage token generate --project-id <project-id> --management-token <token> --manage-api-base-url http://localhost:8080
-llm-proxy manage token get <token> --management-token <token> --manage-api-base-url http://localhost:8080 --json
+gway manage project list --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage token generate --project-id <project-id> --management-token <token> --manage-api-base-url http://localhost:8080
+gway manage token get <token> --management-token <token> --manage-api-base-url http://localhost:8080 --json
 ```
 
 ### Health Check
@@ -386,10 +386,10 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 > **Minimum Latency Principle:** Every architectural component, from HTTP server to middleware and database access, must be designed for minimal latency. Avoid unnecessary processing, blocking operations, or synchronous I/O in the request path. Use concurrency and asynchronous operations where possible to keep proxy response times as close to direct API calls as possible.
 
 ## CLI Tool (Setup, Server, Chat)
-- Add support for daemon mode (`llm-proxy server -d`), PID file management, and advanced CLI flags
+- Add support for daemon mode (`gway server -d`), PID file management, and advanced CLI flags
 - Expanded documentation and end-to-end usage examples
 - Improved flag parsing and configuration overrides
-- Planned: `llm-proxy server` will support subcommands such as `start` (with `-d` for daemon mode), `stop`, and `health` for operational control in the final version.
+- Planned: `gway server` will support subcommands such as `start` (with `-d` for daemon mode), `stop`, and `health` for operational control in the final version.
 
 ## Logging System
 - [x] Research logging best practices
@@ -479,7 +479,7 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 - Releases are managed via **GitHub Releases**. Each release is tagged using [Semantic Versioning](https://semver.org/) (e.g., v1.2.3).
 - Docker images are built and published to **GitHub Container Registry (GHCR)** on every tagged release (see `.github/workflows/docker.yml`).
 - The release workflow is automated: pushing a new tag (e.g., `v1.2.3`) triggers the build and publish process for both binaries and Docker images.
-- A dedicated CLI command (e.g., `llm-proxy release draft`) will be provided to help draft new releases, generate changelogs, and automate operational chores (e.g., version bumping, tagging, and pushing tags).
+- A dedicated CLI command (e.g., `gway release draft`) will be provided to help draft new releases, generate changelogs, and automate operational chores (e.g., version bumping, tagging, and pushing tags).
 - Release notes are generated from merged PRs and issue files, ensuring traceability and transparency.
 - All release artifacts (binaries, Docker images, changelogs) are attached to the GitHub Release.
 - The release process is documented in `/docs/release.md` (to be created).

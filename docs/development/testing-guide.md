@@ -505,7 +505,7 @@ func BenchmarkEventPublishing(b *testing.B) {
 make build
 
 # Run load test
-./bin/llm-proxy benchmark \
+./bin/gway benchmark \
   --url http://localhost:8080 \
   --token <test-token> \
   --concurrent 10 \

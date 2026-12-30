@@ -2,18 +2,18 @@
 
 ## Prerequisites
 1. Make sure you have a `.env` file with `MANAGEMENT_TOKEN` set
-2. Build the project: `go build -o tmp/llm-proxy ./cmd/proxy`
+2. Build the project: `go build -o tmp/gway ./cmd/proxy`
 
 ## Testing Steps
 
 ### 1. Start the main server (in terminal 1):
 ```bash
-./tmp/llm-proxy server --log-level debug
+./tmp/gway server --log-level debug
 ```
 
 ### 2. Start the admin UI (in terminal 2):
 ```bash
-./tmp/llm-proxy admin
+./tmp/gway admin
 ```
 
 ### 3. Open browser and test:

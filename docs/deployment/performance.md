@@ -202,13 +202,13 @@ Benefits:
 
 ```bash
 # Events in each write of the file service
-llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 100  # Default
+gway dispatcher --service file --endpoint events.jsonl --batch-size 100  # Default
 
 # Increase for high throughput
-llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 500
+gway dispatcher --service file --endpoint events.jsonl --batch-size 500
 
 # Buffer size for dispatcher
-llm-proxy dispatcher --service file --endpoint events.jsonl --buffer 2000
+gway dispatcher --service file --endpoint events.jsonl --buffer 2000
 ```
 
 `--batch-size` applies only to the file service. Lunary and Helicone get one event in each request, with up to 20 requests at the same time. For more throughput, run more dispatcher instances with the same `REDIS_CONSUMER_GROUP`.
@@ -249,7 +249,7 @@ DISTRIBUTED_RATE_LIMIT_KEY_SECRET=your-secret-key
 Set limits when generating tokens:
 
 ```bash
-llm-proxy manage token generate \
+gway manage token generate \
   --project-id <id> \
   --max-requests 1000 \
   --duration 24

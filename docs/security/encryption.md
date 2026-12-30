@@ -61,7 +61,7 @@ If the database holds plaintext data, follow this order:
 1. Save the key. Generate it with `openssl rand -base64 32`, store a copy in a safe place, and set it as `ENCRYPTION_KEY` in the environment or in the `.env` file. If you already use a key, use the same key.
 2. Stop the server.
 3. [Make a backup](#backup-before-the-migration).
-4. Run `llm-proxy migrate encrypt`.
+4. Run `gway migrate encrypt`.
 5. Start the server with this key only after the command reports success.
 6. Replace the provider keys that were stored in plaintext. Older backups and logs can still contain them.
 7. Delete the backup when the migration works and the provider keys are replaced.
@@ -96,7 +96,7 @@ The backup contains the secrets in plaintext. Store it safely, and delete it whe
 ### Checking Encryption Status
 
 ```bash
-llm-proxy migrate encrypt-status
+gway migrate encrypt-status
 ```
 
 ## Recovery When Provider Keys Do Not Decrypt
@@ -121,7 +121,7 @@ The database holds rows of more than one key.
    UPDATE projects SET api_key = '' WHERE id = '<project-id>';
    ```
 
-4. Run `llm-proxy migrate encrypt` again. Start the server after the command reports success.
+4. Run `gway migrate encrypt` again. Start the server after the command reports success.
 5. Set a new provider key for each of these projects:
 
    ```bash
