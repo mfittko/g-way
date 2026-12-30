@@ -22,8 +22,8 @@ These instructions tailor GitHub Copilot (Chat, code review, and coding agent) t
   - Keep changes minimal and focused; avoid unrelated refactors.
 
 - HTTP Caching & Metrics
-  - Cache key generation must honor upstream `Vary` headers.
-  - Use helper functions to avoid duplicated logic (e.g., `isVaryCompatible`, `storageKeyForResponse`).
+  - A response is stored under the key of its lookup. It is not stored when `Vary` names a header outside the key, except `Origin`.
+  - Use helper functions to avoid duplicated logic (e.g., `CacheKeyFromRequest`, `variesOutsideCacheKey`).
   - Cache metrics are provider-agnostic (hits, misses, bypass, stores) and exposed via the JSON metrics endpoint.
 
 - Provider-Agnostic Metrics Wording
@@ -43,7 +43,7 @@ These instructions tailor GitHub Copilot (Chat, code review, and coding agent) t
 ## Copilot Code Review Guidance
 When reviewing PRs, Copilot should:
 - Verify tests exist for new logic and that coverage likely remains ≥ 90%.
-- Flag duplicated logic—suggest extracting helpers (e.g., Vary handling, storage key selection).
+- Flag duplicated logic and suggest helpers (e.g., `Vary` handling, cache key generation).
 - Call out shadowed variables and potential confusion (rename or reuse).
 - Prefer provider-agnostic terminology in docs/config/comments.
 - Ensure handlers set appropriate headers and avoid leaking secrets.

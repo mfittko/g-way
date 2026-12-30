@@ -8,18 +8,26 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ## December 30, 2026
 
+## December 30, 2026
+
 ### Changed
 
 - **Breaking: the server refuses `--file-event-log` with Redis Streams** ([#36](https://github.com/mfittko/g-way/issues/36)): If `--file-event-log` or `FILE_EVENT_LOG` is set and `LLM_PROXY_EVENT_BUS` is not `in-memory`, the server exits with an error. `redis-streams` is the default. Before, the server took events from the dispatcher. Set `LLM_PROXY_EVENT_BUS=in-memory`, or remove the setting and run `llm-proxy dispatcher --service file --endpoint <path>` with its own `REDIS_CONSUMER_GROUP`. The dispatcher writes a [different JSON format](docs/observability/instrumentation.md#event-format) than the server flag, so change programs that read the file.
 - **Publish time in the payload** ([#36](https://github.com/mfittko/g-way/issues/36)): With Redis Streams, the `timestamp` of a dispatcher payload is the time at which the proxy published the event. Before, it was the time at which the dispatcher handled it.
 - **Redis 7.0 or newer** ([#36](https://github.com/mfittko/g-way/issues/36)): The dispatcher needs this version. With Redis 6.2, events that are trimmed before their delivery stay pending and block the recovery of other events.
 - **Rollback of the dispatcher** ([#36](https://github.com/mfittko/g-way/issues/36)): The update needs no step. Before you go back to an earlier version, wait until `redis-cli XPENDING llm-proxy-events llm-proxy-dispatchers` shows 0. Use your own names if you changed `REDIS_STREAM_KEY` or `REDIS_CONSUMER_GROUP`. If this is not possible, pause the traffic after the rollback for one claim time plus one block time for each 100 pending events. The earlier version claims the events of another consumer only when no new event arrives.
+- **Cache and `Vary`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a response that varies on a request header other than `Accept`, `Accept-Encoding`, `Accept-Language` or `Origin`, also when the client asks for a lifetime.
+- **Cache entries** ([#29](https://github.com/mfittko/g-way/issues/29)): Entries from an earlier version are no longer used. In Redis, they end with their lifetime.
 
 ### Fixed
 
 - **Events survive a stop, a crash and a replacement of the dispatcher** ([#36](https://github.com/mfittko/g-way/issues/36)): With Redis Streams, an event stays pending until the backend accepts or refuses it. Before, a restart lost the events that the dispatcher had already read. The next dispatcher takes over within 65 seconds with the default settings, also during steady traffic. Some events can be sent twice. The [delivery guarantee](docs/observability/instrumentation.md#delivery-guarantee) lists what is lost and what is sent twice.
 - **Delivery continues after Redis lost its data** ([#36](https://github.com/mfittko/g-way/issues/36)): The dispatcher creates the consumer group again. Before, it read no event until a restart.
 - **Zero in the stream times** ([#36](https://github.com/mfittko/g-way/issues/36)): For 0 or a negative value of `REDIS_STREAM_CLAIM_TIME` or `REDIS_STREAM_BLOCK_TIME`, the dispatcher logs a warning and uses the default.
+- **Only complete answers in the cache** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a stream that the client aborts or that the idle limit cuts. A stream above `HTTP_CACHE_MAX_OBJECT_BYTES` is no longer stored cut. The client gets the whole stream, and the cache stores nothing. The proxy also no longer caches an HTTP/1 response that has no length and ends only with the connection, because a cut answer looks complete there.
+- **Cache hits for responses with `Vary` and for browsers** ([#29](https://github.com/mfittko/g-way/issues/29)): A repeated request is now a hit when the upstream sends one of the four `Vary` headers above, or when the client sends `Origin`. Before, the entry was stored and often not found.
+- **CORS headers of a cache hit** ([#29](https://github.com/mfittko/g-way/issues/29)): A cache hit now has the `Access-Control-Allow-Origin` of the current request, so a browser no longer blocks it.
+- **Requests with `Cache-Control: no-cache`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer adds its own `If-None-Match` and `If-Modified-Since`. Before, a client without a copy could get a 304 without a body.
 
 ## December 29, 2026
 

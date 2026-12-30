@@ -27,10 +27,9 @@ func TestModifyResponse_NoCache_TTLZero_SetsDebug(t *testing.T) {
 	}
 }
 
-// withLookup returns the request with the cache lookup that the handler adds for project p.
+// withLookup returns the request with the lookup key that the handler adds for project p.
 func withLookup(req *http.Request) *http.Request {
-	lookup := cacheLookup{key: CacheKeyFromRequest(req, "p"), projectID: "p"}
-	return req.WithContext(context.WithValue(req.Context(), ctxKeyCacheLookup, lookup))
+	return req.WithContext(context.WithValue(req.Context(), ctxKeyCacheKey, CacheKeyFromRequest(req, "p")))
 }
 
 func TestModifyResponse_StoreForcedTTL_SetsHeaders(t *testing.T) {

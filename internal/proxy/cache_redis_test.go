@@ -110,11 +110,14 @@ func TestRedisCache_EntriesAfterRestartAndUpgrade(t *testing.T) {
 	useRedis := func(cfg *ProxyConfig) { cfg.RedisCacheURL = "redis://" + mr.Addr() }
 	first := newCacheFixture(t, upstreamHeader("Cache-Control", optIn), useRedis)
 
-	// The key of the previous version: hash(hash(method|path|query) + header values).
+	// The keys of the previous versions: hash(hash(method|path|query) + header values),
+	// and hash(method|path|query)|project ID|hash(header values).
 	base := sha256.Sum256([]byte("GET|/v1/test|"))
 	old := sha256.Sum256([]byte(hex.EncodeToString(base[:])))
-	oldKey := hex.EncodeToString(old[:])
-	first.cache.Set(oldKey, cachedResponse{statusCode: 200, headers: http.Header{"Cache-Control": {optIn}}, body: []byte("old"), expiresAt: time.Now().Add(time.Minute)})
+	noHeaders := sha256.Sum256(nil)
+	for _, oldKey := range []string{hex.EncodeToString(old[:]), hex.EncodeToString(base[:]) + "|a|" + hex.EncodeToString(noHeaders[:])} {
+		first.cache.Set(oldKey, cachedResponse{statusCode: 200, headers: http.Header{"Cache-Control": {optIn}}, body: []byte("old"), expiresAt: time.Now().Add(time.Minute)})
+	}
 
 	w := first.send(http.MethodGet, "/v1/test", first.newToken("a", 0), nil)
 	require.Equal(t, "Bearer key-a:", w.Body.String())

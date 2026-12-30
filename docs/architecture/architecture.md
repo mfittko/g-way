@@ -166,14 +166,14 @@ flowchart LR
 
 3. **Streaming Response Support**:
    - Captures streaming responses while serving them to the client
-   - Stores complete response after streaming completion
+   - Stores only a complete stream up to `HTTP_CACHE_MAX_OBJECT_BYTES`
    - Subsequent requests serve from cache immediately
 
 4. **Cache Key Strategy**:
    - Includes HTTP method, path, and sorted query parameters
    - Includes the ID of the project, so a project receives only its own entries
    - Includes the lifetime that a client asks for via `Cache-Control: public, max-age=N`
-   - Per-response `Vary` handling: parse upstream `Vary` header and derive the exact key from only those request headers; when no `Vary` is present, fall back to a conservative subset (e.g., `Accept`, `Accept-Encoding`, `Accept-Language`)
+   - Includes the values of `Accept`, `Accept-Encoding` and `Accept-Language`. A response that varies on another header is not cached. `Origin` is allowed, because the proxy sets the CORS headers for each request
    - Excludes `Authorization` and `X-*` headers from cache key
    - For POST requests with opt-in via `Cache-Control`, includes the body hash that the proxy computes; a chunked or too large body is not cached
 
