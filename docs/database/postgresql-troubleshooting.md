@@ -127,12 +127,14 @@ failed to apply migrations: failed to initialize: failed to acquire lock
 
 After a normal crash, PostgreSQL releases the lock when the interrupted statement ends. The next start then succeeds without a manual step.
 
+The log shows no message during the wait. A server that waits or migrates at its start reacts to SIGTERM or Ctrl+C only after the start is complete.
+
 **Solutions:**
 
 1. **Find the session that holds the lock:**
    ```bash
    docker compose --profile postgres exec postgres \
-     psql -U llmproxy -c "SELECT l.pid, a.client_addr, a.state, a.query_start, a.query FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = 3141592653;"
+     psql -U llmproxy -c "SELECT l.pid, a.client_addr, a.state, a.query_start, a.query FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = 3141592653 AND a.datname = current_database();"
    ```
    If the instance at `client_addr` still runs, wait until its migration ends. Then start the stopped instance again.
 

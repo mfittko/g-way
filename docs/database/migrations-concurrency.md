@@ -15,7 +15,7 @@ The llm-proxy runs migrations automatically during server startup via `database.
 When multiple server instances start simultaneously:
 
 1. Each instance calls `database.New()` during initialization
-2. Each instance calls `runMigrations()` which executes `goose.Up()`
+2. Each instance applies the pending migrations
 3. Multiple processes may attempt to apply the same migration concurrently
 4. This can lead to:
    - Race conditions on the `goose_db_version` table
