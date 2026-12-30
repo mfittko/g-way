@@ -1,10 +1,13 @@
 package eventbus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -27,10 +30,9 @@ type mockRedisStreamsClient struct {
 	xReadGroupErr  error
 	xAckErr        error
 	xGroupErr      error
-	xPendingErr    error
 	xClaimErr      error
-	xLenErr        error
 	xInfoGroupsErr error
+	infoGroups     []redis.XInfoGroup // the answer of XInfoGroups
 }
 
 type mockStreamMessage struct {
@@ -203,25 +205,6 @@ func (m *mockRedisStreamsClient) XGroupCreateMkStream(ctx context.Context, strea
 	return nil
 }
 
-func (m *mockRedisStreamsClient) XPending(ctx context.Context, stream, group string) (*redis.XPending, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.xPendingErr != nil {
-		return nil, m.xPendingErr
-	}
-
-	pending := m.pendingMsgs[group]
-	count := int64(0)
-	if pending != nil {
-		count = int64(len(pending))
-	}
-
-	return &redis.XPending{
-		Count: count,
-	}, nil
-}
-
 // XAutoClaim returns all idle messages in one page.
 func (m *mockRedisStreamsClient) XAutoClaim(ctx context.Context, args *redis.XAutoClaimArgs) ([]redis.XMessage, string, error) {
 	m.mu.Lock()
@@ -264,17 +247,6 @@ func (m *mockRedisStreamsClient) XClaimJustID(ctx context.Context, args *redis.X
 	return ids, nil
 }
 
-func (m *mockRedisStreamsClient) XLen(ctx context.Context, stream string) (int64, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.xLenErr != nil {
-		return 0, m.xLenErr
-	}
-
-	return int64(len(m.stream)), nil
-}
-
 func (m *mockRedisStreamsClient) XInfoGroups(ctx context.Context, stream string) ([]redis.XInfoGroup, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -283,16 +255,7 @@ func (m *mockRedisStreamsClient) XInfoGroups(ctx context.Context, stream string)
 		return nil, m.xInfoGroupsErr
 	}
 
-	var groups []redis.XInfoGroup
-	for name, g := range m.groups {
-		groups = append(groups, redis.XInfoGroup{
-			Name:            name,
-			Consumers:       int64(len(g.consumers)),
-			Pending:         int64(len(m.pendingMsgs[name])),
-			LastDeliveredID: g.lastDelivered,
-		})
-	}
-	return groups, nil
+	return m.infoGroups, nil
 }
 
 // --- Tests ---
@@ -547,6 +510,74 @@ func TestRedisStreamsEventBus_RenewalKeepsEventsFromSecondConsumer(t *testing.T)
 	assert.Len(t, claimed, 3, "events after the first consumer stopped")
 }
 
+// captureLog returns the buffer that receives the standard log until the end of the test.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	logs := &bytes.Buffer{}
+	oldOutput, oldFlags := log.Writer(), log.Flags()
+	log.SetOutput(logs)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(oldOutput)
+		log.SetFlags(oldFlags)
+	})
+	return logs
+}
+
+func TestRedisStreamsEventBus_WarnBacklog(t *testing.T) {
+	const own, other = "own", "other"
+	warning := func(backlog, limit int) string {
+		return fmt.Sprintf("[eventbus] Warning: %d unread and pending events of group own reach 80 percent of the stream limit %d. Redis deletes the oldest events above the limit.\n", backlog, limit)
+	}
+	tests := []struct {
+		name   string
+		maxLen int64
+		groups []redis.XInfoGroup
+		err    error
+		want   string
+	}{
+		{name: "exactly 80 percent", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 5, Pending: 3}}, want: warning(8, 10)},
+		{name: "just below 80 percent", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 4, Pending: 3}}},
+		{name: "below 80 percent of a limit that 5 does not divide", maxLen: 11, groups: []redis.XInfoGroup{{Name: own, Lag: 8}}},
+		{name: "unread only", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: 8}}, want: warning(8, 10)},
+		{name: "pending only", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Pending: 9}}, want: warning(9, 10)},
+		{name: "no limit, no Redis call", maxLen: 0, err: errors.New("called")},
+		{name: "unknown lag", maxLen: 10, groups: []redis.XInfoGroup{{Name: own, Lag: -1, Pending: 9}},
+			want: "[eventbus] Warning: Redis cannot report the backlog of group own\n"},
+		{name: "only another group above the limit", maxLen: 10, groups: []redis.XInfoGroup{{Name: other, Lag: 99}, {Name: own, Lag: 1}}},
+		{name: "own group after another group", maxLen: 10, groups: []redis.XInfoGroup{{Name: other}, {Name: own, Lag: 8}}, want: warning(8, 10)},
+		{name: "error", maxLen: 10, err: errors.New("connection lost"), want: "[eventbus] Failed to read the backlog: connection lost\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLog(t)
+			client := newMockRedisStreamsClient()
+			client.infoGroups, client.xInfoGroupsErr = tt.groups, tt.err
+			config := DefaultRedisStreamsConfig()
+			config.ConsumerGroup, config.MaxLen = own, tt.maxLen
+
+			NewRedisStreamsEventBus(client, config).warnBacklog(context.Background())
+
+			assert.Equal(t, tt.want, logs.String())
+		})
+	}
+}
+
+// The clock of the test is virtual, so the number of warnings is exact.
+func TestRedisStreamsEventBus_WarnsThreeTimesPerClaimTime(t *testing.T) {
+	logs := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		config := DefaultRedisStreamsConfig()
+		client := newMockRedisStreamsClient()
+		client.infoGroups = []redis.XInfoGroup{{Name: config.ConsumerGroup, Lag: config.MaxLen}}
+		bus := NewRedisStreamsEventBus(client, config)
+		bus.Subscribe()
+		time.Sleep(config.ClaimMinIdleTime + time.Second)
+		bus.Stop()
+	})
+	assert.Equal(t, 3, strings.Count(logs.String(), "reach 80 percent of the stream limit 10000"), logs.String())
+}
+
 func TestEvent_StreamIDIsNotEncoded(t *testing.T) {
 	client := newMockRedisStreamsClient()
 	NewRedisStreamsEventBus(client, DefaultRedisStreamsConfig()).Publish(context.Background(), Event{RequestID: "r", StreamID: "17-0"})
@@ -606,36 +637,6 @@ func TestRedisStreamsEventBus_Stop_Multiple(t *testing.T) {
 	bus.Stop()
 	bus.Stop()
 	bus.Stop()
-}
-
-func TestRedisStreamsEventBus_StreamLength(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	bus := NewRedisStreamsEventBus(client, config)
-
-	ctx := context.Background()
-
-	// Initially empty
-	length, err := bus.StreamLength(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if length != 0 {
-		t.Errorf("expected length 0, got %d", length)
-	}
-
-	// Publish some events
-	for i := 0; i < 5; i++ {
-		bus.Publish(ctx, Event{RequestID: fmt.Sprintf("r%d", i)})
-	}
-
-	length, err = bus.StreamLength(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if length != 5 {
-		t.Errorf("expected length 5, got %d", length)
-	}
 }
 
 func TestRedisStreamsEventBus_Client(t *testing.T) {
@@ -755,9 +756,9 @@ func TestRedisStreamsEventBus_Integration_Miniredis(t *testing.T) {
 	}
 
 	// Verify stream length
-	length, err := bus.StreamLength(ctx)
+	length, err := client.XLen(ctx, config.StreamKey).Result()
 	if err != nil {
-		t.Fatalf("StreamLength error: %v", err)
+		t.Fatalf("XLen error: %v", err)
 	}
 	if length != 5 {
 		t.Errorf("expected stream length 5, got %d", length)
@@ -828,15 +829,6 @@ func TestRedisStreamsClientAdapter_AllMethods(t *testing.T) {
 		t.Error("XAdd returned empty ID")
 	}
 
-	// XLen
-	length, err := adapter.XLen(ctx, stream)
-	if err != nil {
-		t.Fatalf("XLen error: %v", err)
-	}
-	if length != 1 {
-		t.Errorf("expected length 1, got %d", length)
-	}
-
 	// XReadGroup
 	streams, err := adapter.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group:    group,
@@ -849,15 +841,6 @@ func TestRedisStreamsClientAdapter_AllMethods(t *testing.T) {
 	}
 	if len(streams) != 1 || len(streams[0].Messages) != 1 {
 		t.Errorf("expected 1 stream with 1 message, got %d streams", len(streams))
-	}
-
-	// XPending
-	pending, err := adapter.XPending(ctx, stream, group)
-	if err != nil {
-		t.Fatalf("XPending error: %v", err)
-	}
-	if pending.Count != 1 {
-		t.Errorf("expected 1 pending, got %d", pending.Count)
 	}
 
 	// XClaimJustID
@@ -992,36 +975,6 @@ func TestRedisStreamsEventBus_Acknowledge_Error(t *testing.T) {
 	err := bus.Acknowledge(ctx, "0-1")
 	if err == nil {
 		t.Error("expected error from Acknowledge")
-	}
-}
-
-// Test StreamLength with error
-func TestRedisStreamsEventBus_StreamLength_Error(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	bus := NewRedisStreamsEventBus(client, config)
-
-	client.xLenErr = errors.New("xlen error")
-
-	ctx := context.Background()
-	_, err := bus.StreamLength(ctx)
-	if err == nil {
-		t.Error("expected error from StreamLength")
-	}
-}
-
-// Test PendingCount with error
-func TestRedisStreamsEventBus_PendingCount_Error(t *testing.T) {
-	client := newMockRedisStreamsClient()
-	config := DefaultRedisStreamsConfig()
-	bus := NewRedisStreamsEventBus(client, config)
-
-	client.xPendingErr = errors.New("pending error")
-
-	ctx := context.Background()
-	_, err := bus.PendingCount(ctx)
-	if err == nil {
-		t.Error("expected error from PendingCount")
 	}
 }
 
