@@ -269,7 +269,7 @@ func (m *MockStore) CreateToken(ctx context.Context, td TokenData) error {
 	return nil
 }
 
-func (m *MockStore) UpdateToken(ctx context.Context, td TokenData) error {
+func (m *MockStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	return nil
 }
 

@@ -269,6 +269,7 @@ type mockAPIClient struct {
 	DashboardData         *DashboardData
 	DashboardErr          error
 	LastCreateMaxRequests *int
+	LastUpdateIsActive    *bool
 	LastUpdateMaxRequests *int
 }
 
@@ -354,6 +355,7 @@ func (m *mockAPIClient) UpdateToken(ctx context.Context, tokenID string, isActiv
 	if m.DashboardErr != nil {
 		return nil, m.DashboardErr
 	}
+	m.LastUpdateIsActive = isActive
 	m.LastUpdateMaxRequests = maxRequests
 	token := &Token{ID: tokenID, ProjectID: "1", IsActive: true}
 	if isActive != nil {
@@ -1427,6 +1429,41 @@ func TestServer_HandleTokensUpdate_AllowsEmptyMaxRequests_Unlimited(t *testing.T
 	}
 	if client.LastUpdateMaxRequests == nil || *client.LastUpdateMaxRequests != 0 {
 		t.Fatalf("expected max_requests=0 sentinel for unlimited, got %v", client.LastUpdateMaxRequests)
+	}
+}
+
+func TestServer_TokenEditForm_SendsOnlyChangedStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tests := []struct {
+		name, form string
+		want       *bool
+	}{
+		{"unchanged checked box", "was_active=true&is_active=true", nil},
+		{"unchanged clear box", "was_active=false", nil},
+		{"cleared box", "was_active=true", new(false)},
+		{"checked box", "was_active=false&is_active=true", new(true)},
+		{"Reactivate button without was_active", "is_active=true", new(true)},
+		{"no was_active and no box", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &mockAPIClient{}
+			s := &Server{engine: gin.New()}
+			s.engine.POST("/tokens/:token", func(c *gin.Context) {
+				c.Set("apiClient", APIClientInterface(client))
+				s.handleTokensPostOverride(c)
+			})
+			r := httptest.NewRequest(http.MethodPost, "/tokens/tok-1", strings.NewReader("_method=PUT&max_requests=7&"+tt.form))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			s.engine.ServeHTTP(w, r)
+
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("expected 303, got %d", w.Code)
+			}
+			assert.Equal(t, tt.want, client.LastUpdateIsActive)
+			assert.Equal(t, new(7), client.LastUpdateMaxRequests)
+		})
 	}
 }
 

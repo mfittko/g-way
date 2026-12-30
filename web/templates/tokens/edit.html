@@ -24,6 +24,7 @@
         <div class="card-body">
             <form method="POST" action="/tokens/{{ .tokenID }}" class="form">
                 <input type="hidden" name="_method" value="PUT">
+                <input type="hidden" name="was_active" value="{{ .token.IsActive }}">
                 
                 <div class="form-group">
                     <label for="project">Project:</label>

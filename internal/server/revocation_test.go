@@ -24,17 +24,22 @@ import (
 // faultyTokenStore returns an error for the selected calls.
 type faultyTokenStore struct {
 	token.TokenStore
-	failID     string // UpdateToken fails for this token ID.
-	applyFirst bool   // UpdateToken writes the row before it fails.
-	failList   bool
+	failID       string // UpdateToken fails for this token ID.
+	applyFirst   bool   // UpdateToken writes the row before it fails.
+	failList     bool
+	beforeUpdate func() // Runs once, between the read and the write of the handler.
 }
 
-func (s *faultyTokenStore) UpdateToken(ctx context.Context, td token.TokenData) error {
-	if td.ID != s.failID {
-		return s.TokenStore.UpdateToken(ctx, td)
+func (s *faultyTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	if overlap := s.beforeUpdate; overlap != nil {
+		s.beforeUpdate = nil
+		overlap()
+	}
+	if id != s.failID {
+		return s.TokenStore.UpdateToken(ctx, id, isActive, maxRequests)
 	}
 	if s.applyFirst {
-		if err := s.TokenStore.UpdateToken(ctx, td); err != nil {
+		if err := s.TokenStore.UpdateToken(ctx, id, isActive, maxRequests); err != nil {
 			return err
 		}
 	}
@@ -135,11 +140,30 @@ func (p *revocationProxy) change(method, path, body string) *httptest.ResponseRe
 	return p.send(method, path, "management", body)
 }
 
-func (p *revocationProxy) isActive(id string) bool {
+func (p *revocationProxy) stored(id string) token.TokenData {
 	p.t.Helper()
 	td, err := p.store.GetTokenByID(context.Background(), id)
 	require.NoError(p.t, err)
-	return td.IsActive
+	return td
+}
+
+func (p *revocationProxy) isActive(id string) bool {
+	p.t.Helper()
+	return p.stored(id).IsActive
+}
+
+// apply sends the request of the edit and checks its status.
+func (p *revocationProxy) apply(edit tokenEdit) {
+	p.t.Helper()
+	require.Equal(p.t, edit.status, p.change(edit.method, edit.path, edit.body).Code)
+}
+
+// applyOverlapped applies the edit and runs overlap between its read and its write.
+func (p *revocationProxy) applyOverlapped(edit tokenEdit, overlap func()) {
+	p.t.Helper()
+	p.store.beforeUpdate = overlap
+	p.apply(edit)
+	require.Nil(p.t, p.store.beforeUpdate, "the edit did not write the token")
 }
 
 // auditResults returns the results of the audit events with the action.
@@ -158,17 +182,96 @@ func (p *revocationProxy) auditResults(action string) []string {
 	return results
 }
 
-func TestRevokedToken_RefusedOnNextRequest(t *testing.T) {
-	ways := []struct {
-		name, method, path, body string
-		status                   int
-	}{
+// tokenEdit is a management request that writes a token.
+type tokenEdit struct {
+	name, method, path, body string
+	status                   int
+}
+
+var (
+	revocationWays = []tokenEdit{
 		{"DELETE token", http.MethodDelete, "/manage/tokens/{token}", "", http.StatusNoContent},
 		{"PATCH token", http.MethodPatch, "/manage/tokens/{token}", `{"is_active":false}`, http.StatusOK},
 		{"POST bulk revocation", http.MethodPost, "/manage/projects/{project}/tokens/revoke", "", http.StatusOK},
 		{"PATCH project", http.MethodPatch, "/manage/projects/{project}", `{"is_active":false,"revoke_tokens":true}`, http.StatusOK},
 	}
-	for _, way := range ways {
+	activation = tokenEdit{"PATCH is_active true", http.MethodPatch, "/manage/tokens/{token}", `{"is_active":true}`, http.StatusOK}
+	limitEdit  = tokenEdit{"PATCH max_requests", http.MethodPatch, "/manage/tokens/{token}", `{"max_requests":5}`, http.StatusOK}
+)
+
+func TestLimitEdit_KeepsOverlappingRevocation(t *testing.T) {
+	for _, way := range revocationWays {
+		t.Run(way.name, func(t *testing.T) {
+			p := newRevocationProxy(t, false)
+			p.applyOverlapped(limitEdit, func() { p.apply(way) })
+			got := p.stored(p.tokenID)
+			assert.False(t, got.IsActive)
+			assert.NotNil(t, got.DeactivatedAt)
+			assert.Equal(t, intPtr(5), got.MaxRequests)
+		})
+	}
+}
+
+func TestStatusEdit_KeepsOverlappingLimit(t *testing.T) {
+	for _, edit := range append([]tokenEdit{activation}, revocationWays...) {
+		t.Run(edit.name, func(t *testing.T) {
+			p := newRevocationProxy(t, false)
+			p.applyOverlapped(edit, func() { p.apply(limitEdit) })
+			got := p.stored(p.tokenID)
+			assert.Equal(t, edit.name == activation.name, got.IsActive)
+			assert.Equal(t, intPtr(5), got.MaxRequests)
+		})
+	}
+}
+
+func TestTokenEdit_KeepsRequestsCountedMeanwhile(t *testing.T) {
+	for _, edit := range append([]tokenEdit{activation, limitEdit}, revocationWays...) {
+		t.Run(edit.name, func(t *testing.T) {
+			p := newRevocationProxy(t, true)
+			countRequest := func() {
+				require.NoError(t, p.store.IncrementTokenUsage(context.Background(), p.token))
+			}
+			countRequest()
+			var newest *time.Time
+			p.applyOverlapped(edit, func() {
+				countRequest()
+				newest = p.stored(p.tokenID).LastUsedAt
+			})
+			got := p.stored(p.tokenID)
+			assert.Equal(t, 2, got.RequestCount)
+			assert.Equal(t, newest, got.LastUsedAt)
+		})
+	}
+}
+
+func TestRevocation_StoresFirstDeactivationTime(t *testing.T) {
+	for _, way := range revocationWays {
+		t.Run(way.name, func(t *testing.T) {
+			p := newRevocationProxy(t, false)
+			p.apply(way)
+			first := p.stored(p.tokenID).DeactivatedAt
+			require.NotNil(t, first)
+			for _, second := range revocationWays {
+				p.apply(second)
+				assert.Equal(t, first, p.stored(p.tokenID).DeactivatedAt, "second revocation: %s", second.name)
+			}
+
+			p.apply(activation)
+			require.True(t, p.isActive(p.tokenID))
+			require.Nil(t, p.stored(p.tokenID).DeactivatedAt)
+
+			p.applyOverlapped(way, func() {
+				p.apply(revocationWays[0])
+				first = p.stored(p.tokenID).DeactivatedAt
+			})
+			require.NotNil(t, first)
+			assert.Equal(t, first, p.stored(p.tokenID).DeactivatedAt, "overlapping revocation")
+		})
+	}
+}
+
+func TestRevokedToken_RefusedOnNextRequest(t *testing.T) {
+	for _, way := range revocationWays {
 		for _, hashed := range []bool{false, true} {
 			for _, inactiveInDatabase := range []bool{false, true} {
 				name := way.name + "/plaintext token"
@@ -182,10 +285,7 @@ func TestRevokedToken_RefusedOnNextRequest(t *testing.T) {
 					p := newRevocationProxy(t, hashed)
 					require.Equal(t, http.StatusOK, p.get("/v1/test").Code)
 					if inactiveInDatabase { // Another process revoked the token.
-						td, err := p.store.GetTokenByID(context.Background(), p.tokenID)
-						require.NoError(t, err)
-						td.IsActive = false
-						require.NoError(t, p.store.UpdateToken(context.Background(), td))
+						require.NoError(t, p.store.UpdateToken(context.Background(), p.tokenID, new(false), nil))
 					}
 					hit := p.get("/v1/test")
 					require.Equal(t, http.StatusOK, hit.Code)

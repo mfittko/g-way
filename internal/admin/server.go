@@ -1373,6 +1373,7 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 
 	var req struct {
 		IsActive    *bool  `form:"is_active"`
+		WasActive   *bool  `form:"was_active"` // Status that the edit page showed.
 		MaxRequests string `form:"max_requests"`
 	}
 
@@ -1382,6 +1383,15 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 			"details": err.Error(),
 		})
 		return
+	}
+
+	// Send the status only if the user changed the box, so that saving an old page
+	// does not undo a revocation.
+	if req.WasActive != nil {
+		req.IsActive = nil
+		if checked := parseBoolFormField(c, "is_active"); checked != *req.WasActive {
+			req.IsActive = &checked
+		}
 	}
 
 	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())

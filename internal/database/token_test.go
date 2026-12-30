@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -131,9 +132,7 @@ func TestTokenCRUD(t *testing.T) {
 	}
 
 	// Test IncrementTokenUsage with inactive token
-	inactive := token1
-	inactive.IsActive = false
-	err = db.UpdateToken(ctx, inactive)
+	err = db.UpdateToken(ctx, updatedToken1.ID, new(false), nil)
 	if err != nil {
 		t.Fatalf("Failed to update token to inactive: %v", err)
 	}
@@ -143,54 +142,17 @@ func TestTokenCRUD(t *testing.T) {
 	}
 
 	// Test IncrementTokenUsage with expired token
-	expired := token1
-	expired.IsActive = true
 	past := time.Now().Add(-1 * time.Hour)
-	expired.ExpiresAt = &past
-	err = db.UpdateToken(ctx, expired)
-	if err != nil {
-		t.Fatalf("Failed to update token to expired: %v", err)
+	expired := Token{Token: "test-token-expired", ProjectID: project.ID, ExpiresAt: &past, IsActive: true, CreatedAt: now}
+	if err := db.CreateToken(ctx, expired); err != nil {
+		t.Fatalf("Failed to create expired token: %v", err)
 	}
-	err = db.IncrementTokenUsage(ctx, token1.Token)
+	err = db.IncrementTokenUsage(ctx, expired.Token)
 	if err != token.ErrTokenExpired {
 		t.Fatalf("Expected ErrTokenExpired, got %v", err)
 	}
-
-	// Test UpdateToken
-	updatedToken1.IsActive = false
-	updatedToken1.RequestCount = 10
-	newExpiry := expiresAt.Add(24 * time.Hour)
-	updatedToken1.ExpiresAt = &newExpiry
-
-	err = db.UpdateToken(ctx, updatedToken1)
-	if err != nil {
-		t.Fatalf("Failed to update token: %v", err)
-	}
-
-	retrievedAfterUpdate, err := db.GetTokenByID(ctx, updatedToken1.ID)
-	if err != nil {
-		t.Fatalf("Failed to get token after update: %v", err)
-	}
-	if retrievedAfterUpdate.IsActive != updatedToken1.IsActive {
-		t.Fatalf("Expected IsActive %v, got %v", updatedToken1.IsActive, retrievedAfterUpdate.IsActive)
-	}
-	if retrievedAfterUpdate.RequestCount != updatedToken1.RequestCount {
-		t.Fatalf("Expected RequestCount %d, got %d", updatedToken1.RequestCount, retrievedAfterUpdate.RequestCount)
-	}
-	if retrievedAfterUpdate.ExpiresAt.Equal(*updatedToken1.ExpiresAt) == false {
-		t.Fatalf("Expected ExpiresAt %v, got %v", *updatedToken1.ExpiresAt, *retrievedAfterUpdate.ExpiresAt)
-	}
-
-	// Test UpdateToken with non-existent ID
-	nonExistentToken := Token{
-		Token:        "non-existent",
-		ProjectID:    project.ID,
-		IsActive:     true,
-		RequestCount: 0,
-	}
-	err = db.UpdateToken(ctx, nonExistentToken)
-	if err != ErrTokenNotFound {
-		t.Fatalf("Expected ErrTokenNotFound, got %v", err)
+	if err := db.DeleteToken(ctx, expired.Token); err != nil {
+		t.Fatalf("Failed to delete expired token: %v", err)
 	}
 
 	// Test ListTokens
@@ -548,13 +510,48 @@ func TestListTokens_Multiple(t *testing.T) {
 	}
 }
 
-func TestUpdateToken_InvalidInput(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
+func TestUpdateToken_ChangesOnlyGivenFields(t *testing.T) {
+	db, err := New(Config{Path: filepath.Join(t.TempDir(), "test.db")})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
-	tk := Token{Token: "", ProjectID: "", IsActive: true, CreatedAt: time.Now()}
-	if err := db.UpdateToken(ctx, tk); err == nil {
-		t.Error("expected error for empty token in UpdateToken")
+	now := time.Now().UTC()
+	require.NoError(t, db.CreateProject(ctx, proxy.Project{ID: "p", Name: "P", APIKey: "invented-key", CreatedAt: now, UpdatedAt: now}))
+	expiresAt := now.Add(time.Hour)
+	require.NoError(t, db.CreateToken(ctx, Token{ID: "id", Token: "invented-token", ProjectID: "p", ExpiresAt: &expiresAt, IsActive: true, MaxRequests: new(9), CreatedAt: now}))
+	require.NoError(t, db.IncrementTokenUsage(ctx, "invented-token"))
+	want, err := db.GetTokenByID(ctx, "id")
+	require.NoError(t, err)
+
+	requireStored := func(msg string) {
+		t.Helper()
+		got, err := db.GetTokenByID(ctx, "id")
+		require.NoError(t, err)
+		require.Equal(t, want, got, msg)
+	}
+
+	require.Error(t, db.UpdateToken(ctx, "id", nil, nil))
+	requireStored("no field")
+	require.NoError(t, db.UpdateToken(ctx, "unknown", new(false), new(1)))
+	requireStored("unknown ID")
+
+	for range 2 { // The second update sets the value that is already set.
+		require.NoError(t, db.UpdateToken(ctx, "id", nil, new(5)))
+		want.MaxRequests = new(5)
+		requireStored("limit")
+	}
+	require.NoError(t, db.UpdateToken(ctx, "id", new(false), nil))
+	stored, err := db.GetTokenByID(ctx, "id")
+	require.NoError(t, err)
+	require.NotNil(t, stored.DeactivatedAt)
+	want.IsActive, want.DeactivatedAt = false, stored.DeactivatedAt
+	requireStored("deactivation")
+	require.NoError(t, db.UpdateToken(ctx, "id", new(false), nil))
+	requireStored("second deactivation")
+	for range 2 {
+		require.NoError(t, db.UpdateToken(ctx, "id", new(true), new(0)))
+		want.IsActive, want.DeactivatedAt, want.MaxRequests = true, nil, nil
+		requireStored("activation without a limit")
 	}
 }
 
@@ -592,7 +589,7 @@ func TestTokenCRUD_ClosedDB(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for GetTokenByID on closed DB")
 	}
-	if err := db.UpdateToken(ctx, tk); err == nil {
+	if err := db.UpdateToken(ctx, "x", new(true), nil); err == nil {
 		t.Error("expected error for UpdateToken on closed DB")
 	}
 	if err := db.DeleteToken(ctx, "x"); err == nil {
@@ -612,16 +609,6 @@ func TestTokenCRUD_ClosedDB(t *testing.T) {
 	_, err = db.CleanExpiredTokens(ctx)
 	if err == nil {
 		t.Error("expected error for CleanExpiredTokens on closed DB")
-	}
-}
-
-func TestUpdateToken_EmptyToken(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-	tk := Token{Token: "", ProjectID: "p", IsActive: true, CreatedAt: time.Now()}
-	if err := db.UpdateToken(ctx, tk); err == nil {
-		t.Error("expected error for empty token in UpdateToken")
 	}
 }
 
@@ -790,7 +777,7 @@ func TestDBTokenStoreAdapter_GetTokensByProjectID(t *testing.T) {
 	require.Equal(t, "tok7", toksB[0].Token)
 }
 
-func TestDeleteToken_UpdateToken_IncrementTokenUsage_EdgeCases(t *testing.T) {
+func TestDeleteToken_IncrementTokenUsage_EdgeCases(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
 	ctx := context.Background()
@@ -818,29 +805,9 @@ func TestDeleteToken_UpdateToken_IncrementTokenUsage_EdgeCases(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	// Re-insert for update/increment
+	// Re-insert for increment
+	tk.RequestCount = 42
 	require.NoError(t, db.CreateToken(ctx, tk))
-
-	t.Run("update happy path", func(t *testing.T) {
-		tk.RequestCount = 42
-		err := db.UpdateToken(ctx, tk)
-		require.NoError(t, err)
-		got, err := db.GetTokenByToken(ctx, tk.Token)
-		require.NoError(t, err)
-		require.Equal(t, 42, got.RequestCount)
-	})
-
-	t.Run("update non-existent", func(t *testing.T) {
-		tk2 := Token{Token: "notfound", ProjectID: p.ID, IsActive: true, CreatedAt: time.Now()}
-		err := db.UpdateToken(ctx, tk2)
-		require.ErrorIs(t, err, ErrTokenNotFound)
-	})
-
-	t.Run("update empty token", func(t *testing.T) {
-		tk3 := Token{Token: "", ProjectID: p.ID, IsActive: true, CreatedAt: time.Now()}
-		err := db.UpdateToken(ctx, tk3)
-		require.Error(t, err)
-	})
 
 	t.Run("increment happy path", func(t *testing.T) {
 		err := db.IncrementTokenUsage(ctx, tk.Token)

@@ -1078,11 +1078,12 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, `{"error":"method not allowed","message":"project deletion is not permitted"}`, http.StatusMethodNotAllowed)
 }
 
-// updateToken writes the token and drops it from the token cache of this process.
+// updateToken writes the given fields and drops the token from the token cache of this process.
 // It also drops the token after a store error, because the database can have applied the change.
-func (s *Server) updateToken(ctx context.Context, td token.TokenData) error {
-	err := s.tokenStore.UpdateToken(ctx, td)
-	s.tokenCache.InvalidateToken(td.ID)
+// The ID must be the stored ID, because the cache does not find an uppercase ID from the URL.
+func (s *Server) updateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	err := s.tokenStore.UpdateToken(ctx, id, isActive, maxRequests)
+	s.tokenCache.InvalidateToken(id)
 	return err
 }
 
@@ -1106,9 +1107,7 @@ func (s *Server) revokeProjectTokens(ctx context.Context, projectID string) (rev
 			counts.alreadyRevoked++
 			continue
 		}
-		td.IsActive = false
-		td.DeactivatedAt = nowPtrUTC()
-		if err := s.updateToken(ctx, td); err != nil {
+		if err := s.updateToken(ctx, td.ID, new(false), nil); err != nil {
 			s.logger.Warn("failed to revoke project token",
 				zap.String("token_id", td.ID),
 				zap.String("project_id", projectID),
@@ -1661,7 +1660,7 @@ func (s *Server) handleUpdateToken(w http.ResponseWriter, r *http.Request, token
 	}
 
 	// Update token in store
-	if err := s.updateToken(ctx, tokenData); err != nil {
+	if err := s.updateToken(ctx, tokenData.ID, req.IsActive, req.MaxRequests); err != nil {
 		s.logger.Error("failed to update token", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
 		// Audit: token update failure - storage error
@@ -1760,10 +1759,7 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 	}
 
 	// Revoke token by setting is_active to false
-	tokenData.IsActive = false
-	tokenData.DeactivatedAt = nowPtrUTC()
-
-	if err := s.updateToken(ctx, tokenData); err != nil {
+	if err := s.updateToken(ctx, tokenData.ID, new(false), nil); err != nil {
 		s.logger.Error("failed to revoke token", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
 		// Audit: token revoke failure - storage error
@@ -1799,12 +1795,6 @@ func getRequestID(ctx context.Context) string {
 		return requestID
 	}
 	return uuid.New().String()
-}
-
-// nowPtrUTC returns the current UTC time as a *time.Time convenience helper.
-func nowPtrUTC() *time.Time {
-	t := time.Now().UTC()
-	return &t
 }
 
 // parseInt parses a string to an integer with a default value
