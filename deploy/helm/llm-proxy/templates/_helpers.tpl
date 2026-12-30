@@ -398,7 +398,7 @@ Validate dispatcher configuration
 */}}
 {{- define "llm-proxy.validateDispatcherConfig" -}}
 {{- if .Values.dispatcher.enabled }}
-  {{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS | default "in-memory" }}
+  {{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS | default "" }}
   {{- if not (has $eventBus (list "redis-streams")) }}
     {{- fail (printf "Configuration error: Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis-streams', but it is set to '%v'. Set LLM_PROXY_EVENT_BUS to 'redis-streams' and configure redis.external.addr." $eventBus) }}
   {{- end }}

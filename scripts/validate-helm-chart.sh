@@ -479,7 +479,7 @@ for BUS in redis "" true; do
         --set env.LLM_PROXY_EVENT_BUS="$BUS" 2>&1); then
         echo "✗ Validation should have failed for the event bus '${BUS}' with the dispatcher" >&2
         exit 1
-    elif ! echo "$TEMPLATE_OUTPUT" | grep -q "to be 'redis-streams'"; then
+    elif ! echo "$TEMPLATE_OUTPUT" | grep -q "to be 'redis-streams', but it is set to '${BUS}'"; then
         echo "✗ Unexpected error message for the event bus '${BUS}' with the dispatcher" >&2
         echo "$TEMPLATE_OUTPUT" >&2
         exit 1
