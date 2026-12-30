@@ -147,13 +147,14 @@ For stable tags, verify that GitHub created the release automatically and genera
 
 Use this checklist for every production release:
 
-1. Merge approved changes to `main`
-2. Run `make build`, `make lint`, and `make test` locally
-3. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
-4. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
-5. Confirm `.github/workflows/release.yml` succeeds
-6. Confirm the GitHub release exists and includes generated release notes
-7. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
+1. Replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date
+2. Merge approved changes to `main`
+3. Run `make build`, `make lint`, and `make test` locally
+4. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
+5. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
+6. Confirm `.github/workflows/release.yml` succeeds
+7. Confirm the GitHub release exists and includes generated release notes
+8. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
 
 ## Versioning Strategy
 
@@ -206,6 +207,8 @@ If the chart version doesn't match the tag:
 3. Re-run the workflow or delete and recreate the tag
 
 ## Rolling Back a Release
+
+For a version up to 0.2.0, take the image address, the chart address and the `image.tag` setting from [Published Addresses](#published-addresses).
 
 If you need to roll back:
 
