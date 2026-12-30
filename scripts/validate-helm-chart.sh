@@ -470,9 +470,9 @@ done
 echo "✓ Validation correctly rejected an unknown event bus without the dispatcher"
 echo ""
 
-# Test validation: removed or empty event bus with the dispatcher (should fail)
-echo "Testing validation: removed or empty event bus with the dispatcher..."
-for BUS in redis ""; do
+# Test validation: removed, empty or boolean event bus with the dispatcher (should fail)
+echo "Testing validation: removed, empty or boolean event bus with the dispatcher..."
+for BUS in redis "" true; do
     if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
         --set dispatcher.enabled=true \
         --set redis.external.addr="redis.example.com:6379" \
@@ -485,7 +485,7 @@ for BUS in redis ""; do
         exit 1
     fi
 done
-echo "✓ Validation correctly rejected a removed or empty event bus with the dispatcher"
+echo "✓ Validation correctly rejected a removed, empty or boolean event bus with the dispatcher"
 echo ""
 
 # Test unquoted large numbers. Only a values file shows the error: Helm reads its numbers as floats.
