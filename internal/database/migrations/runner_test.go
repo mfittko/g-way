@@ -1163,6 +1163,3 @@ DROP TABLE status_test;
 	assert.NoError(t, err)
 	assert.Equal(t, int64(1), version)
 }
-
-// Note: TestMigrationRunner_AcquirePostgresLock_Stub moved to runner_stub_test.go
-// It only runs when the postgres build tag is NOT set.

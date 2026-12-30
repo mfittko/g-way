@@ -98,17 +98,14 @@ If migrations fail during setup, you'll see a warning message and can run them m
 
 ### Concurrency in Distributed Systems
 
-**Important**: In distributed systems with multiple server instances, migrations run automatically on each instance startup. While migrations are idempotent and SQLite/PostgreSQL provide locking mechanisms, for production deployments with multiple instances, consider:
-
-1. **Running migrations before starting instances** (using init containers or deployment scripts)
-2. **Using advisory locks** (see [Migration Concurrency Guide](migrations-concurrency.md) for details)
+**Important**: In distributed systems with multiple server instances, migrations run automatically on each instance startup. A lock makes sure that only one instance migrates at a time. For production deployments with multiple instances, consider **running migrations before starting instances** (using init containers or deployment scripts).
 
 The current implementation is safe for most scenarios due to:
 - Idempotent migrations (`IF NOT EXISTS` clauses)
-- Database-level locking (SQLite file locks, PostgreSQL row locks)
+- A lock for each database (SQLite lock table, PostgreSQL advisory lock, MySQL named lock)
 - Version tracking in `goose_db_version` table
 
-For production deployments with many concurrent instances, see the [Migration Concurrency Guide](migrations-concurrency.md) for best practices and enhancement options.
+On PostgreSQL, an instance with a pending migration waits up to five minutes for the lock. The [Migration Concurrency Guide](migrations-concurrency.md) describes the lock and the best practices.
 
 ## Creating New Migrations
 

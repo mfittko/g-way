@@ -114,31 +114,60 @@ SSL is not enabled on the server
 
 ## Migration Issues
 
-### "migration lock not acquired"
+### "failed to acquire lock"
 
-**Symptom:**
+**Symptom:** An instance or a `gway` command stops after five minutes with this error:
 ```
-failed to acquire migration lock: timeout waiting for lock
+failed to apply migrations: failed to initialize: failed to acquire lock
 ```
 
 **Causes:**
-- Another instance is running migrations
-- Previous migration crashed, leaving lock held
+- Another instance runs a migration for more than five minutes.
+- The host of the migrating instance disappeared without closing its connection. PostgreSQL keeps the lock until it notices the loss.
+
+After a normal crash, PostgreSQL releases the lock when the interrupted statement ends. The next start then succeeds without a manual step.
+
+The log shows no message during the wait. A server that waits or migrates at its start reacts to SIGTERM or Ctrl+C only after the start is complete.
 
 **Solutions:**
 
-1. **Wait for other migrations:**
+1. **Find the session that holds the lock:**
    ```bash
-   # Check for running migrations
    docker compose --profile postgres exec postgres \
-     psql -U llmproxy -c "SELECT * FROM pg_locks WHERE locktype = 'advisory';"
+     psql -U llmproxy -c "SELECT l.pid, a.client_addr, a.state, a.query_start, a.query FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = 3141592653 AND a.datname = current_database();"
    ```
+   If the instance at `client_addr` still runs, wait until its migration ends. Then start the stopped instance again.
 
-2. **Force release lock (use with caution):**
+2. **End the session if its instance no longer exists:** Replace `<pid>` with the number from step 1.
    ```bash
    docker compose --profile postgres exec postgres \
-     psql -U llmproxy -c "SELECT pg_advisory_unlock_all();"
+     psql -U llmproxy -c "SELECT pg_terminate_backend(<pid>);"
    ```
+   PostgreSQL rolls back the open transaction of this session and releases the lock. The next start applies the migration again.
+
+### The liveness probe restarts the container
+
+**Symptom:** Kubernetes restarts a container during a migration, or while it waits for the lock.
+
+**Cause:** The server opens its port only after the migration. The default liveness probe of the Helm chart stops a container that does not answer within about 70 to 100 seconds.
+
+**Solutions:** If a migration takes longer, do one of these steps before the update:
+- Set a higher `livenessProbe.failureThreshold` in the Helm values. The probe runs every 30 seconds.
+- Run `gway migrate up` with the new version.
+
+### "the version table goose_db_version is in schema"
+
+**Symptom:**
+```
+the version table goose_db_version is in schema "public", but the current schema is "llmproxy"; set search_path=public in DATABASE_URL
+```
+
+**Cause:** PostgreSQL finds the table through `search_path`, but the first schema of `search_path` is a different one. This happens, for example, when someone creates a schema with the name of the database user. The program stops, because it would otherwise run all migrations again in the empty schema.
+
+**Solution:** Set `search_path` to the schema of the table:
+```bash
+DATABASE_URL="postgres://user:pass@host:5432/db?sslmode=require&search_path=public"
+```
 
 ### "migration file not found"
 
