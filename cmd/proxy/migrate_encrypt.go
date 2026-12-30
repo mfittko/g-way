@@ -39,7 +39,7 @@ Follow this order:
 See docs/security/encryption.md for the backup commands and the recovery.
 
 Example, with ENCRYPTION_KEY in the environment or in the .env file:
-  llm-proxy migrate encrypt`,
+  gway migrate encrypt`,
 	RunE: runMigrateEncrypt,
 }
 

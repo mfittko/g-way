@@ -130,7 +130,7 @@ func TestCheckFileEventLog(t *testing.T) {
 			}
 			err := checkFileEventLog()
 			require.Error(t, err)
-			for _, want := range []string{"LLM_PROXY_EVENT_BUS=in-memory", "llm-proxy dispatcher --service file --endpoint <path>", "REDIS_CONSUMER_GROUP"} {
+			for _, want := range []string{"LLM_PROXY_EVENT_BUS=in-memory", "gway dispatcher --service file --endpoint <path>", "REDIS_CONSUMER_GROUP"} {
 				assert.Contains(t, err.Error(), want)
 			}
 		})

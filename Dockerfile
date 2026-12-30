@@ -47,10 +47,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     fi && \
     if [ -n "$BUILD_TAGS" ]; then \
         echo "Building with tags: $BUILD_TAGS" && \
-        go build -tags="$BUILD_TAGS" -ldflags "-w" -trimpath -o /llm-proxy ./cmd/proxy; \
+        go build -tags="$BUILD_TAGS" -ldflags "-w" -trimpath -o /gway ./cmd/proxy; \
     else \
         echo "Building without database driver tags..." && \
-        go build -ldflags "-w" -trimpath -o /llm-proxy ./cmd/proxy; \
+        go build -ldflags "-w" -trimpath -o /gway ./cmd/proxy; \
     fi
 
 # Use a small alpine image for the final container
@@ -71,10 +71,12 @@ WORKDIR /app
 RUN mkdir -p /app/bin
 
 # Copy the binary from the builder stage
-COPY --from=builder --chown=appuser:appgroup /llm-proxy /app/bin/llm-proxy
+COPY --from=builder --chown=appuser:appgroup /gway /app/bin/gway
 
 # Security: Ensure the binary is executable even when Kubernetes assigns a different non-root UID
-RUN chmod 555 /app/bin/llm-proxy && \
+# The former command name llm-proxy stays as a link
+RUN chmod 555 /app/bin/gway && \
+    ln -s gway /app/bin/llm-proxy && \
     chmod -R 750 /app/data /app/logs /app/config /app/certs
 
 # Copy entrypoint script

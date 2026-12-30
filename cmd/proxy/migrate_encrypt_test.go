@@ -52,7 +52,7 @@ func writeServerEnvFile(t *testing.T, content string) {
 	setServerEnvFile(t, path)
 }
 
-// runMigrateCLI runs "llm-proxy migrate <args>" and returns everything that it prints or logs.
+// runMigrateCLI runs "gway migrate <args>" and returns everything that it prints or logs.
 func runMigrateCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	outFile, err := os.Create(filepath.Join(t.TempDir(), "output"))

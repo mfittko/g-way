@@ -14,6 +14,7 @@ import (
 	"github.com/sofatutor/llm-proxy/internal/api"
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -139,6 +140,34 @@ func TestCommandHelp(t *testing.T) {
 				t.Error("Expected help output, got empty string")
 			}
 		})
+	}
+}
+
+func TestHelp_NamesTheCommandGway(t *testing.T) {
+	rootCmd.InitDefaultHelpCmd()
+	rootCmd.InitDefaultCompletionCmd() // Cobra adds "completion" only at the start
+
+	seen := map[string]bool{}
+	var check func(cmd *cobra.Command)
+	check = func(cmd *cobra.Command) {
+		seen[cmd.CommandPath()] = true
+		// The defaults come from the environment of the caller, for example LOG_FILE.
+		cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			old := f.DefValue
+			t.Cleanup(func() { f.DefValue = old })
+			f.DefValue = ""
+		})
+		text := strings.Join([]string{cmd.Short, cmd.Long, cmd.Example, cmd.UsageString()}, "\n")
+		assert.Contains(t, text, "gway", cmd.CommandPath())
+		assert.NotContains(t, strings.ReplaceAll(text, "data/llm-proxy.db", ""), "llm-proxy", cmd.CommandPath())
+		for _, sub := range cmd.Commands() {
+			check(sub)
+		}
+	}
+	check(rootCmd)
+
+	for _, path := range []string{"gway", "gway benchmark", "gway migrate encrypt", "gway completion bash"} {
+		assert.True(t, seen[path], "%q was not checked", path)
 	}
 }
 
