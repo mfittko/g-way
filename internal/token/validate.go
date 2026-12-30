@@ -39,8 +39,10 @@ type TokenStore interface {
 	// CreateToken creates a new token in the store
 	CreateToken(ctx context.Context, token TokenData) error
 
-	// UpdateToken updates an existing token
-	UpdateToken(ctx context.Context, token TokenData) error
+	// UpdateToken changes the given fields of the token with the ID. A nil field stays unchanged,
+	// and a maxRequests of 0 removes the limit. Both fields nil is an error.
+	// An unknown ID gives no error, so callers read the token first.
+	UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error
 
 	// ListTokens retrieves all tokens from the store
 	ListTokens(ctx context.Context) ([]TokenData, error)
@@ -78,11 +80,6 @@ func (t *TokenData) IsRateLimited() bool {
 		return false
 	}
 	return t.RequestCount >= *t.MaxRequests
-}
-
-// ValidateTokenFormat checks if a token has the correct format
-func (t *TokenData) ValidateFormat() error {
-	return ValidateTokenFormat(t.Token)
 }
 
 // StandardValidator is a validator that uses a TokenStore for validation

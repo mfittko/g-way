@@ -152,56 +152,37 @@ func (d *DB) GetTokenByToken(ctx context.Context, tokenString string) (Token, er
 	return token, nil
 }
 
-// UpdateToken updates a token in the database.
-// It looks up the token by ID (UUID). If ID is empty, it falls back to looking up by token string
-// for backward compatibility.
-func (d *DB) UpdateToken(ctx context.Context, token Token) error {
-	if token.ID == "" && token.Token == "" {
-		return fmt.Errorf("token ID or token string required for update")
+// UpdateToken changes the given fields of the token with the ID. A nil field stays unchanged.
+// A maxRequests of 0 removes the limit. Deactivation stores the time in deactivated_at if it is
+// empty, and activation clears it. An unknown ID gives no error, because MySQL also reports zero
+// changed rows if the values are already set.
+func (d *DB) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	var set []string
+	var args []any
+	if isActive != nil {
+		if *isActive {
+			set = append(set, "is_active = ?", "deactivated_at = NULL")
+			args = append(args, true)
+		} else {
+			set = append(set, "is_active = ?", "deactivated_at = COALESCE(deactivated_at, ?)")
+			args = append(args, false, time.Now().UTC())
+		}
+	}
+	if maxRequests != nil {
+		if *maxRequests == 0 {
+			maxRequests = nil
+		}
+		set = append(set, "max_requests = ?")
+		args = append(args, maxRequests)
+	}
+	if len(set) == 0 {
+		return errors.New("no token field to update")
 	}
 
-	queryByID := `
-	UPDATE tokens
-	SET project_id = ?, expires_at = ?, is_active = ?, request_count = ?, max_requests = ?, last_used_at = ?
-	WHERE id = ?
-	`
-	queryByToken := `
-	UPDATE tokens
-	SET project_id = ?, expires_at = ?, is_active = ?, request_count = ?, max_requests = ?, last_used_at = ?
-	WHERE token = ?
-	`
-
-	query := queryByID
-	lookupValue := token.ID
-	if token.ID == "" {
-		query = queryByToken
-		lookupValue = token.Token
-	}
-
-	result, err := d.ExecContextRebound(
-		ctx,
-		query,
-		token.ProjectID,
-		token.ExpiresAt,
-		token.IsActive,
-		token.RequestCount,
-		token.MaxRequests,
-		token.LastUsedAt,
-		lookupValue,
-	)
-	if err != nil {
+	query := "UPDATE tokens SET " + strings.Join(set, ", ") + " WHERE id = ?"
+	if _, err := d.ExecContextRebound(ctx, query, append(args, id)...); err != nil {
 		return fmt.Errorf("failed to update token: %w", err)
 	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return ErrTokenNotFound
-	}
-
 	return nil
 }
 
@@ -502,9 +483,8 @@ func (a *DBTokenStoreAdapter) CreateToken(ctx context.Context, td token.TokenDat
 	return a.db.CreateToken(ctx, dbToken)
 }
 
-func (a *DBTokenStoreAdapter) UpdateToken(ctx context.Context, td token.TokenData) error {
-	dbToken := ImportTokenData(td)
-	return a.db.UpdateToken(ctx, dbToken)
+func (a *DBTokenStoreAdapter) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	return a.db.UpdateToken(ctx, id, isActive, maxRequests)
 }
 
 func (a *DBTokenStoreAdapter) ListTokens(ctx context.Context) ([]token.TokenData, error) {

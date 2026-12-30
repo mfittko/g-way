@@ -67,8 +67,10 @@ func (s *countingTokenStore) IncrementTokenUsage(ctx context.Context, tokenStrin
 }
 
 func (s *countingTokenStore) CreateToken(ctx context.Context, token TokenData) error { return nil }
-func (s *countingTokenStore) UpdateToken(ctx context.Context, token TokenData) error { return nil }
-func (s *countingTokenStore) ListTokens(ctx context.Context) ([]TokenData, error)    { return nil, nil }
+func (s *countingTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	return nil
+}
+func (s *countingTokenStore) ListTokens(ctx context.Context) ([]TokenData, error) { return nil, nil }
 func (s *countingTokenStore) GetTokensByProjectID(ctx context.Context, projectID string) ([]TokenData, error) {
 	return nil, nil
 }

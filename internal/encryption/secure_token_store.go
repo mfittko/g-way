@@ -55,15 +55,9 @@ func (s *SecureTokenStore) CreateToken(ctx context.Context, td token.TokenData) 
 	return s.store.CreateToken(ctx, td)
 }
 
-// UpdateToken updates an existing token.
-// The token value is hashed before the operation.
-func (s *SecureTokenStore) UpdateToken(ctx context.Context, td token.TokenData) error {
-	// Hash the token value if it's not already a SHA-256 hex string (64 hex chars)
-	// Validate both length and hex content to avoid skipping plaintext 64-char tokens
-	if len(td.Token) != 64 || !IsHexString(td.Token) {
-		td.Token = s.hasher.CreateLookupKey(td.Token)
-	}
-	return s.store.UpdateToken(ctx, td)
+// UpdateToken changes the given fields of the token with the ID.
+func (s *SecureTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	return s.store.UpdateToken(ctx, id, isActive, maxRequests)
 }
 
 // IsHexString checks if a string contains only hexadecimal characters.

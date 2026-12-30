@@ -62,10 +62,22 @@ test.describe('Tokens Management', () => {
     await page.uncheck('#is_active');
     
     // Submit form
+    const saveResponse = page.waitForResponse((response) => {
+      return (
+        response.request().method() === 'POST' &&
+        response.url().includes(`/tokens/${tokenId}`)
+      );
+    });
     await page.getByRole('button', { name: 'Update Token' }).click();
-    
+    await saveResponse;
+
     // Should redirect to token details (or, in rare cases, back to login)
     await expect(page).toHaveURL(new RegExp(`/tokens/${tokenId}(?:/.*)?$|/auth/login$`));
+
+    // Clearing the box deactivates the token
+    const updatedToken = await seed.getToken(tokenId);
+    expect(updatedToken.is_active).toBe(false);
+    expect(updatedToken.max_requests).toBe(100);
   });
 
   test('should allow clearing max requests to set unlimited (regression)', async ({ page }) => {

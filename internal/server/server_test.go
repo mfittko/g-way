@@ -485,7 +485,7 @@ func (m *mockTokenStore) IncrementTokenUsage(ctx context.Context, tokenID string
 func (m *mockTokenStore) CreateToken(ctx context.Context, td token.TokenData) error {
 	return nil
 }
-func (m *mockTokenStore) UpdateToken(ctx context.Context, td token.TokenData) error {
+func (m *mockTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	return nil
 }
 func (m *mockTokenStore) GetTokensByProjectID(ctx context.Context, projectID string) ([]token.TokenData, error) {
@@ -526,16 +526,17 @@ func (r *recordingTokenStore) CreateToken(ctx context.Context, td token.TokenDat
 
 type updatingTokenStore struct {
 	mockTokenStore
-	existing token.TokenData
-	updated  token.TokenData
+	existing    token.TokenData
+	isActive    *bool
+	maxRequests *int
 }
 
 func (u *updatingTokenStore) GetTokenByID(ctx context.Context, tokenID string) (token.TokenData, error) {
 	return u.existing, nil
 }
 
-func (u *updatingTokenStore) UpdateToken(ctx context.Context, td token.TokenData) error {
-	u.updated = td
+func (u *updatingTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	u.isActive, u.maxRequests = isActive, maxRequests
 	return nil
 }
 
@@ -1436,9 +1437,9 @@ func TestHandleUpdateToken_MaxRequestsZeroClearsLimit(t *testing.T) {
 	srv.handleUpdateToken(w, r, "tok-1")
 
 	require.Equal(t, http.StatusOK, w.Code)
-	if store.updated.MaxRequests != nil {
-		t.Fatalf("expected max_requests to be cleared (nil), got %v", store.updated.MaxRequests)
-	}
+	require.Nil(t, store.isActive)
+	require.Equal(t, intPtr(0), store.maxRequests, "0 removes the limit in the store")
+	require.Contains(t, w.Body.String(), `"max_requests":null`)
 }
 
 func TestInitializeAPIRoutes_FallbackToDefaultWhenProviderMissing(t *testing.T) {

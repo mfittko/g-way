@@ -120,13 +120,7 @@ func (m *MockTokenStore) ListTokens(ctx context.Context) ([]TokenData, error) {
 	return tokens, nil
 }
 
-func (m *MockTokenStore) UpdateToken(ctx context.Context, token TokenData) error {
-	m.mutex.Lock()
-	defer m.mutex.Unlock()
-	if _, exists := m.tokens[token.Token]; !exists {
-		return ErrTokenNotFound
-	}
-	m.tokens[token.Token] = token
+func (m *MockTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	return nil
 }
 
@@ -416,25 +410,6 @@ func TestStandardValidator_ValidateTokenWithTracking(t *testing.T) {
 			t.Errorf("StandardValidator.ValidateTokenWithTracking() expected error on validation failure")
 		}
 	})
-}
-
-func TestTokenData_ValidateFormat(t *testing.T) {
-	validToken, _ := GenerateToken()
-	invalidToken := "invalid-token-format"
-
-	tests := []struct {
-		token   TokenData
-		wantErr bool
-	}{
-		{TokenData{Token: validToken}, false},
-		{TokenData{Token: invalidToken}, true},
-	}
-	for _, tt := range tests {
-		err := tt.token.ValidateFormat()
-		if (err != nil) != tt.wantErr {
-			t.Errorf("TokenData.ValidateFormat() error = %v, wantErr %v", err, tt.wantErr)
-		}
-	}
 }
 
 func TestStandardValidator_ValidateToken_Coverage(t *testing.T) {
