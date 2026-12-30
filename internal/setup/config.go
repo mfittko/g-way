@@ -2,7 +2,9 @@
 package setup
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -47,7 +49,7 @@ func (sc *SetupConfig) GenerateManagementToken() error {
 	return nil
 }
 
-// WriteConfigFile writes the configuration to a file
+// WriteConfigFile writes the configuration to a new file. It never changes an existing file.
 func (sc *SetupConfig) WriteConfigFile() error {
 	if err := sc.ValidateConfig(); err != nil {
 		return err
@@ -73,15 +75,42 @@ LISTEN_ADDR=%s
 LOG_LEVEL=info
 `, sc.OpenAIAPIKey, sc.ManagementToken, sc.DatabasePath, sc.ListenAddr)
 
-	if err := os.WriteFile(sc.ConfigPath, []byte(content), 0600); err != nil {
+	// O_EXCL also refuses a file that another process created after CheckConfigPath.
+	file, err := os.OpenFile(sc.ConfigPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, fs.ErrExist) {
+		return configExistsError(sc.ConfigPath)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to create config file: %w", err)
+	}
+	_, writeErr := file.WriteString(content)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 
 	return nil
 }
 
+// CheckConfigPath returns an error if the path exists, also as a dangling symlink.
+// WriteConfigFile reports all other problems with the path.
+func CheckConfigPath(path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return configExistsError(path)
+	}
+	return nil
+}
+
+func configExistsError(path string) error {
+	return fmt.Errorf("configuration file %s already exists. Setup did not change it. "+
+		"Edit the file, or give a new path with --config", path)
+}
+
 // RunNonInteractiveSetup performs non-interactive setup with the given configuration
 func RunNonInteractiveSetup(sc *SetupConfig) error {
+	if err := CheckConfigPath(sc.ConfigPath); err != nil {
+		return err
+	}
+
 	if err := sc.GenerateManagementToken(); err != nil {
 		return fmt.Errorf("failed to generate management token: %w", err)
 	}

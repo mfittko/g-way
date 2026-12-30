@@ -700,10 +700,10 @@ make test-coverage-ci # CI-style coverage (matches CI)
 
 **"MANAGEMENT_TOKEN required" Error**:
 ```bash
-# Solution: Create .env file
+# Solution without a .env file: create it (setup refuses an existing file)
 llm-proxy setup --interactive
-# Or manually:
-echo "MANAGEMENT_TOKEN=$(uuidgen)" > .env
+# Solution with an existing .env file: append the token on a new line
+printf '\nMANAGEMENT_TOKEN=%s\n' "$(uuidgen)" >> .env
 ```
 
 **"Database is locked" Error (SQLite)**:
