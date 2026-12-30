@@ -374,7 +374,7 @@ func (b *RedisStreamsEventBus) renew(ctx context.Context) {
 // warnBacklog logs a warning before the backlog of the consumer group reaches the stream limit.
 // It repeats the warning on each call while the backlog stays high.
 func (b *RedisStreamsEventBus) warnBacklog(ctx context.Context) {
-	if b.config.MaxLen <= 0 {
+	if b.config.MaxLen <= 0 || b.stopped() {
 		return
 	}
 	groups, err := b.client.XInfoGroups(ctx, b.config.StreamKey)

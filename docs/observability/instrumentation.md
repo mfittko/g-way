@@ -673,7 +673,7 @@ llm-proxy server
 
 ### Backlog Warning
 
-The dispatcher logs a warning before Redis deletes undelivered events. The backlog is the number of unread and pending events of its consumer group. The warning appears when the backlog reaches 80 percent of `REDIS_STREAM_MAX_LEN`:
+The dispatcher logs a warning when a check finds a backlog of at least 80 percent of `REDIS_STREAM_MAX_LEN`. The backlog is the number of unread and pending events of its consumer group:
 
 ```text
 [eventbus] Warning: 8000 unread and pending events of group llm-proxy-dispatchers reach 80 percent of the stream limit 10000. Redis deletes the oldest events above the limit.
@@ -685,6 +685,10 @@ The dispatcher checks the backlog three times per `REDIS_STREAM_CLAIM_TIME`, whi
 - With `REDIS_STREAM_MAX_LEN=0`, the stream has no limit and the dispatcher logs no warning.
 - The number of unread events is the `lag` of `XINFO GROUPS`. It needs Redis 7.0 or newer. An older version reports no lag, so the dispatcher counts only the pending events.
 - Redis cannot always calculate the lag, for example after somebody deleted entries from the stream. The dispatcher then logs `[eventbus] Warning: Redis cannot report the backlog of group llm-proxy-dispatchers`.
+- When Redis does not answer, the dispatcher logs `[eventbus] Failed to read the backlog` with the error.
+- Redis can delete undelivered events without an earlier warning in two cases:
+  - The backlog grows from below 80 percent to above the limit between two checks.
+  - A single old event stays pending while more newer events than the limit arrive. Redis then deletes the old event, although the backlog is small.
 - A higher limit needs more memory in Redis. One entry with a 100 KB response uses about 134 KB, so 10000 such entries use about 1.3 GB.
 
 ### Multiple Dispatcher Instances
@@ -755,8 +759,7 @@ Use this checklist when enabling Redis Streams in new environments:
 - [ ] Confirm events are being acknowledged: the pending count returns to 0 when the traffic pauses. If it stays above 0, the backend does not accept the events or a stopped dispatcher left them. Check the dispatcher logs.
 
 ### Monitoring
-- [ ] Set up an alert on the dispatcher log line `reach 80 percent of the stream limit` (see [Backlog Warning](#backlog-warning))
-- [ ] Monitor stream length to ensure it stays below max length
+- [ ] Set up an alert on the dispatcher log texts `reach 80 percent of the stream limit`, `cannot report the backlog` and `Failed to read the backlog` (see [Backlog Warning](#backlog-warning))
 - [ ] Monitor dispatcher logs for claim/recovery messages
 
 ### Troubleshooting
@@ -766,10 +769,10 @@ Use this checklist when enabling Redis Streams in new environments:
 - Scale horizontally: add more dispatcher instances (they share workload via consumer group)
 - Check dispatcher logs for errors or slow backend API calls
 
-**Stream Length Growing:**
-- Increase `REDIS_STREAM_MAX_LEN` if losing events due to trimming
-- Ensure dispatchers are running and healthy
-- Check that dispatchers are acknowledging messages (XACK)
+**Backlog Warning in the Log:**
+- Repair the backend, or add dispatchers of the same consumer group
+- Or raise `REDIS_STREAM_MAX_LEN` on the proxy and the dispatcher
+- A stream length near the limit is normal, because an acknowledged event stays in the stream until Redis trims it
 
 ## References
 - See `internal/middleware/instrumentation.go` for the middleware implementation.
