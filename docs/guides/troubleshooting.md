@@ -52,7 +52,7 @@ docker logs llm-proxy
    ```
    With compose, the container restarts in a loop, and each start logs the message again. In Kubernetes, the new pod fails with the message in its log. The admin service exits with the same reason. `llm-proxy server -d` does not show the message, so start the server without `-d` to see it.
 
-   Set a new value for the proxy and the admin service, and restart both. The database does not store the management token. Scripts and CLI calls that use the old token need the new one.
+   Set a new value for the proxy and the admin service, and restart both. With compose, change the value in `.env` and run `docker compose up -d`. `docker compose restart` keeps the old value in the proxy container. The database does not store the management token. Scripts and CLI calls that use the old token need the new one.
 
 2. **Port already in use**
    ```bash
