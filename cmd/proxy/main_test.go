@@ -38,6 +38,24 @@ func TestNewBenchmarkHTTPClient_ConfiguresReusableTransport(t *testing.T) {
 	}
 }
 
+func TestDispatcherBatching(t *testing.T) {
+	tests := []struct {
+		service                string
+		wantBatch, wantWorkers int
+	}{
+		{"file", 250, 1},
+		{"helicone", 1, 20},
+		{"lunary", 1, 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.service, func(t *testing.T) {
+			batch, workers := dispatcherBatching(tt.service, 250)
+			assert.Equal(t, tt.wantBatch, batch, "batch size")
+			assert.Equal(t, tt.wantWorkers, workers, "workers")
+		})
+	}
+}
+
 func TestCommandHelp(t *testing.T) {
 	// Save the original os.Exit function
 	origExit := osExit

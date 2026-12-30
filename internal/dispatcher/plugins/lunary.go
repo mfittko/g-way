@@ -55,7 +55,7 @@ func (p *LunaryPlugin) SendEvents(ctx context.Context, events []dispatcher.Event
 	// Lunary expects an array of events
 	data, err := json.Marshal(events)
 	if err != nil {
-		return fmt.Errorf("failed to marshal events: %w", err)
+		return &dispatcher.PermanentBackendError{Msg: "failed to encode the lunary events"}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, bytes.NewReader(data))
@@ -76,10 +76,24 @@ func (p *LunaryPlugin) SendEvents(ctx context.Context, events []dispatcher.Event
 		}
 	}()
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("lunary API returned status %d", resp.StatusCode)
+	if err := statusError("lunary", resp.StatusCode); err != nil {
+		return err
 	}
 
+	// Lunary can accept the request and refuse an event of it. An answer without a readable list counts as accepted.
+	var answer struct {
+		Results []struct {
+			Success *bool `json:"success"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return nil
+	}
+	for _, result := range answer.Results {
+		if result.Success != nil && !*result.Success {
+			return &dispatcher.PermanentBackendError{Msg: "lunary refused an event in its results", Retry: true}
+		}
+	}
 	return nil
 }
 

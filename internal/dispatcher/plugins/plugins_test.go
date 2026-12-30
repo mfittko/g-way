@@ -2,11 +2,17 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFilePlugin(t *testing.T) {
@@ -114,6 +120,65 @@ func TestFilePlugin_SendEvents_MarshalError(t *testing.T) {
 	bad := dispatcher.EventPayload{Type: "test", Event: "bad", RunID: "x", Metadata: map[string]any{"fn": func() {}}}
 	if err := plugin.SendEvents(context.Background(), []dispatcher.EventPayload{bad}); err == nil {
 		t.Fatalf("expected marshal error, got nil")
+	}
+}
+
+// fileEvents returns events that together do not fit into the buffer of a pipe, and their lines.
+func fileEvents(t *testing.T, prefix string) (events []dispatcher.EventPayload, lines string) {
+	t.Helper()
+	for i := range 30 {
+		event := dispatcher.EventPayload{RunID: fmt.Sprintf("%s-%d", prefix, i), InputBase64: strings.Repeat("x", 10_000)}
+		line, err := json.Marshal(event)
+		require.NoError(t, err)
+		events = append(events, event)
+		lines += string(line) + "\n"
+	}
+	return events, lines
+}
+
+func TestFilePlugin_ContinuesPartialWrite(t *testing.T) {
+	first, firstLines := fileEvents(t, "first")
+	second, secondLines := fileEvents(t, "second")
+
+	tests := []struct {
+		name string
+		next [][]dispatcher.EventPayload // the batches after the write that stopped
+		want func(written string) string // the content of the file, from the part of the first write
+	}{
+		{"same batch", [][]dispatcher.EventPayload{first}, func(string) string { return firstLines }},
+		{"same content again after a complete write", [][]dispatcher.EventPayload{first, first}, func(string) string { return firstLines + firstLines }},
+		{"other batch", [][]dispatcher.EventPayload{second}, func(written string) string { return written + secondLines }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, logs := captureLogs(t)
+			reader, writer, err := os.Pipe()
+			require.NoError(t, err)
+			defer func() { _ = reader.Close() }()
+			plugin := &FilePlugin{file: writer}
+			defer func() { _ = plugin.Close() }()
+
+			require.NoError(t, writer.SetWriteDeadline(time.Now().Add(50*time.Millisecond)))
+			require.ErrorIs(t, plugin.SendEvents(context.Background(), first), os.ErrDeadlineExceeded)
+			require.NoError(t, writer.SetWriteDeadline(time.Time{}))
+
+			content := make(chan string, 1)
+			go func() {
+				data, _ := io.ReadAll(reader)
+				content <- string(data)
+			}()
+			written := plugin.written
+			for _, events := range tt.next {
+				// A pipe has no Sync, so each complete write also proves that a failed Sync repeats nothing.
+				require.NoError(t, plugin.SendEvents(context.Background(), events))
+			}
+			require.NoError(t, plugin.Close())
+
+			require.Positive(t, written)
+			got, want := <-content, tt.want(firstLines[:written])
+			assert.True(t, got == want, "got %d bytes, want %d bytes with each line once", len(got), len(want))
+			assert.Equal(t, len(tt.next), strings.Count(logs.String(), "[file] Failed to sync"))
+		})
 	}
 }
 

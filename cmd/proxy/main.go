@@ -304,6 +304,15 @@ var dispatcherCmd = &cobra.Command{
 	Run:   runDispatcher,
 }
 
+// dispatcherBatching returns the batch size and the number of parallel sends for a dispatcher service.
+// Helicone and Lunary get one event in each request, so a refused event does not affect other events.
+func dispatcherBatching(service string, batchSize int) (batch, workers int) {
+	if service == "helicone" || service == "lunary" {
+		return 1, 20
+	}
+	return batchSize, 1
+}
+
 // runDispatcher is the main function for the dispatcher command
 func runDispatcher(cmd *cobra.Command, args []string) {
 	ctx := context.Background()
@@ -458,9 +467,11 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 		dispatcherVerbose = true
 	}
 
+	batchSize, workers := dispatcherBatching(dispatcherService, dispatcherBatch)
 	dispatcherConfig := dispatcher.Config{
 		BufferSize:    dispatcherBuffer,
-		BatchSize:     dispatcherBatch,
+		BatchSize:     batchSize,
+		Workers:       workers,
 		FlushInterval: 5 * time.Second,
 		RetryAttempts: 3,
 		RetryBackoff:  time.Second,
@@ -1545,7 +1556,7 @@ Latency breakdown:
 	dispatcherCmd.Flags().StringVar(&dispatcherAPIKey, "api-key", config.EnvOrDefault("LLM_PROXY_API_KEY", ""), "API key for external services (lunary, helicone)")
 	hideFlagDefault(dispatcherCmd, "api-key")
 	dispatcherCmd.Flags().IntVar(&dispatcherBuffer, "buffer", config.EnvIntOrDefault("DISPATCHER_BUFFER", 1000), "Event bus buffer size")
-	dispatcherCmd.Flags().IntVar(&dispatcherBatch, "batch-size", config.EnvIntOrDefault("DISPATCHER_BATCH_SIZE", 100), "Batch size for sending events")
+	dispatcherCmd.Flags().IntVar(&dispatcherBatch, "batch-size", config.EnvIntOrDefault("DISPATCHER_BATCH_SIZE", 100), "Events in each write of the file service (lunary and helicone always send one event in each request)")
 	dispatcherCmd.Flags().BoolVar(&dispatcherDetach, "detach", config.EnvBoolOrDefault("DISPATCHER_DETACH", false), "Run in background (daemon mode)")
 	rootCmd.AddCommand(dispatcherCmd)
 }
