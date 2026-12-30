@@ -128,7 +128,7 @@ Three cases are limits of these lists. In the first two cases, the client puts t
 - The URL of a cache purge is in the log with its query string. Do not send a URL that contains a key.
 - An error of the PostgreSQL driver can show a part of the password in `DATABASE_URL`. If the password contains an `@`, write it as `%40`. Otherwise, the part after the `@` can appear in the error as a host name.
 
-The event file of the dispatcher and of `--file-event-log` contains prompts and answers. Protect it like the database.
+The event file of the dispatcher and of `--file-event-log` (in-memory bus only) contains prompts and answers. Protect it like the database.
 
 ### Audit Logging
 

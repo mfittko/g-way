@@ -137,7 +137,20 @@ func init() {
 	serverCmd.Flags().BoolVarP(&debugMode, "debug", "v", config.EnvBoolOrDefault("DEBUG", false), "Enable debug logging (overrides log-level)")
 	serverCmd.Flags().StringVar(&serverLogFile, "log-file", config.EnvOrDefault("LOG_FILE", ""), "Path to log file (overrides env var, default: stdout)")
 	serverCmd.Flags().StringVarP(&serverConfigPath, "config", "c", config.EnvOrDefault("API_CONFIG_PATH", ""), "Path to YAML config file for API providers (overrides API_CONFIG_PATH env var)")
-	serverCmd.Flags().StringVar(&fileEventLogPath, "file-event-log", config.EnvOrDefault("FILE_EVENT_LOG", ""), "Path to JSONL file for event logging (single-process only)")
+	serverCmd.Flags().StringVar(&fileEventLogPath, "file-event-log", config.EnvOrDefault("FILE_EVENT_LOG", ""), "Path to JSONL file for event logging (only with LLM_PROXY_EVENT_BUS=in-memory)")
+}
+
+// checkFileEventLog returns an error if the file event log is set and the event bus is not in-memory.
+// On Redis, the server would join the consumer group of the dispatcher and take events from it.
+// Call it after loadEnvFile.
+func checkFileEventLog() error {
+	bus := config.EnvOrDefault("LLM_PROXY_EVENT_BUS", "redis-streams")
+	if bus == "in-memory" || (fileEventLogPath == "" && os.Getenv("FILE_EVENT_LOG") == "") {
+		return nil
+	}
+	return fmt.Errorf("--file-event-log and FILE_EVENT_LOG work only with the in-memory event bus, but the event bus is %q. "+
+		"Set LLM_PROXY_EVENT_BUS=in-memory. Or remove the setting and run "+
+		"\"llm-proxy dispatcher --service file --endpoint <path>\" with its own REDIS_CONSUMER_GROUP", bus)
 }
 
 // runServer is the main function for the server command
@@ -168,6 +181,11 @@ func runServerDaemon() {
 
 	// Load .env if present to resolve LISTEN_ADDR for preflight checks
 	loadEnvFile(serverEnvFile)
+	if err := checkFileEventLog(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		osExit(1)
+		return
+	}
 	// Fail fast if the configured address is already in use (best effort)
 	listen := serverListenAddr
 	if listen == "" {
@@ -248,6 +266,11 @@ func runServerDaemon() {
 func runServerForeground() {
 	// Load .env file if it exists
 	loadEnvFile(serverEnvFile)
+	if err := checkFileEventLog(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		osExit(1)
+		return
+	}
 
 	// Apply command line overrides to environment variables
 	if serverListenAddr != "" {

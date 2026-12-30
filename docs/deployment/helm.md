@@ -309,7 +309,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
 - `lunary` - Forward to Lunary.ai for LLM observability
 - `helicone` - Forward to Helicone for LLM analytics
 
-**Important**: Dispatcher requires Redis. It cannot be used with the in-memory event bus.
+**Important**: Dispatcher requires Redis 7.0 or newer. It cannot be used with the in-memory event bus.
 
 ---
 

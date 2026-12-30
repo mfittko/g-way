@@ -19,7 +19,7 @@ Both systems operate independently and can be configured separately.
 - The async event bus is now always enabled and handles all API instrumentation events.
 - The event bus supports multiple subscribers (fan-out), batching, retry logic, and graceful shutdown.
 - Both in-memory and Redis backends are available for local and distributed event delivery.
-- Persistent event logging is handled by a dispatcher CLI or the `--file-event-log` flag on the server, which writes events to a JSONL file.
+- Persistent event logging is handled by the dispatcher CLI or, with the in-memory bus only, by the `--file-event-log` flag on the server. Both write events to a JSONL file.
 - Middleware captures and restores the request body for all events, and the event context is richer for diagnostics and debugging.
 
 ### Relationship to Audit Logging
@@ -56,24 +56,26 @@ Audit events are stored in the database and written to audit log files for compl
 For complete system observability, both should be enabled in production environments.
 
 ## Persistent Event Logging
-- To persist all events to a file, use the `--file-event-log` flag when running the server:
+- With Redis Streams, run the dispatcher CLI. It writes events to a file or sends them to other backends. Run it with its own `REDIS_CONSUMER_GROUP` if another dispatcher service runs, see [Multiple Dispatcher Services](#multiple-dispatcher-services-fan-out):
 
 ```sh
-llm-proxy server --file-event-log ./data/events.jsonl
+llm-proxy dispatcher --service file --endpoint ./data/events.jsonl
 ```
 
-- Alternatively, use the standalone dispatcher CLI to subscribe to the event bus and write events to a file or other backends:
+- With the in-memory bus, use the `--file-event-log` flag of the server. With another bus, the server refuses to start with this flag, because it would take events from the dispatcher:
 
 ```sh
-llm-proxy dispatcher --backend file --file ./data/events.jsonl
+LLM_PROXY_EVENT_BUS=in-memory llm-proxy server --file-event-log ./data/events.jsonl
 ```
+
+The two files have different JSON formats. The dispatcher writes the [payload for external services](#event-format).
 
 ## Configuration Reference
 - `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is always enabled.
 - `OBSERVABILITY_BUFFER_SIZE` (int): Buffer size for event bus (default: 1000)
 - `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` (int64): Max bytes of request body captured into observability events (default: 65536). Does not affect proxying.
 - `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Max bytes of response body captured into observability events (default: 262144). A longer uncompressed event stream also keeps its last 16 KB. Does not affect proxying.
-- `FILE_EVENT_LOG`: Path to persistent event log file (enables file event logging via dispatcher)
+- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for the in-memory bus, see [Persistent Event Logging](#persistent-event-logging).
 
 ## Hot-Path Performance Tuning (Non-Observability)
 These settings primarily affect hot-path performance characteristics rather than core observability semantics:
@@ -152,8 +154,11 @@ OpenAI reports the usage of a stream only when the request sets `stream_options.
 The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A compressed stream that is longer than the capture limit has no such tail and loses its usage.
 
 ## Example: Enabling Persistent Logging in Docker
+`FILE_EVENT_LOG` needs the in-memory bus:
+
 ```sh
 docker run -d \
+  -e LLM_PROXY_EVENT_BUS=in-memory \
   -e FILE_EVENT_LOG=./data/events.jsonl \
   ...
 ```
@@ -204,7 +209,7 @@ llm-proxy dispatcher --service lunary --api-key $LUNARY_API_KEY --endpoint https
 | `--endpoint` | service-specific | API endpoint or file path |
 | `--api-key` | - | API key for external services |
 | `--buffer` | `1000` | Event bus buffer size |
-| `--batch-size` | `100` | Batch size for sending events |
+| `--batch-size` | `100` | Events in each write of the file service. It applies only to this service. |
 | `--detach` | `false` | Run in background (daemon mode) |
 
 ### Environment Variables
@@ -238,11 +243,13 @@ The dispatcher transforms internal events into a rich format suitable for extern
 }
 ```
 
+With Redis Streams, `timestamp` is the time at which the proxy published the event. With the in-memory bus, it is the time at which the dispatcher handled it.
+
 ### Advanced Features
 
 - **Automatic Retry**: Exponential backoff for failed requests
-- **Batching**: Configurable batch sizes for efficiency
-- **Graceful Shutdown**: SIGINT/SIGTERM handling
+- **Batching**: The file service writes batches of `--batch-size` events. Lunary and Helicone get one event in each request, with up to 20 requests at the same time.
+- **Graceful Shutdown**: SIGINT/SIGTERM handling. With Redis Streams, events that wait for the backend stay in Redis for the next start.
 - **Extensible**: Easy to add new backends
 
 ## Helicone Manual Logger Integration
@@ -588,12 +595,31 @@ This enables full async event delivery and observability pipeline testing across
 
 ## Redis Streams Backend (Recommended for Production)
 
-For production deployments requiring **guaranteed delivery** and **at-least-once semantics**, use the Redis Streams backend. It provides:
+For production deployments, use the Redis Streams backend. It needs Redis 7.0 or newer. It provides:
 
 - **Consumer Groups**: Multiple dispatcher instances can share the workload
-- **Acknowledgment**: Messages are only removed after successful processing
-- **Crash Recovery**: Pending messages from crashed consumers are automatically claimed
-- **Durable Storage**: Messages persist until acknowledged, surviving restarts
+- **Acknowledgment**: An event stays pending until the backend accepts or refuses it
+- **Crash Recovery**: Another dispatcher claims the pending events of a stopped or crashed one
+- **Storage in Redis**: Events survive a restart of the proxy and of the dispatcher
+
+### Delivery Guarantee
+
+An event can be sent twice. The `request_id` in the metadata identifies a duplicate. The word "Nothing" in this table holds while the backlog stays below `REDIS_STREAM_MAX_LEN`. Above this limit, Redis deletes the oldest events.
+
+| Situation | Lost | Sent twice |
+|---|---|---|
+| Backend does not answer, or answers with a "wait" status of the [rule for the HTTP status](../../internal/dispatcher/README.md#rule-for-the-http-status) | Nothing. Each waiting event occupies one worker. When all workers wait, no other event is sent. | An event that the backend accepted although its answer did not arrive. |
+| Backend refuses one event with 400, 413 or 422 | That event. It is logged with its request ID. | Nothing. |
+| Backend answers 500 for one event on four attempts, about 7 seconds with fast answers | That event. It is logged with its request ID. | Nothing. |
+| Backend answers 500 to all events | Every event that is tried four times, up to 2.8 events per second with 20 workers and fast answers. | Nothing. |
+| Dispatcher stops or is replaced | Nothing. | Events that the backend accepted and the dispatcher did not acknowledge. |
+| Dispatcher crashes | Nothing. The next dispatcher takes over within two claim times plus one block time, 65 seconds by default. | At most the events that were being sent: 20 for Helicone and Lunary, one batch (100 by default) for the file service. |
+| Redis is unreachable and keeps its data | Nothing that is already in the stream. The proxy drops new events that it cannot write. | Events in progress, when the interruption is longer than the claim time. |
+| Redis loses its data | All undelivered events in Redis. Later events are delivered. | Nothing after a total loss. After a restore of an older state, the events that were acknowledged since then. |
+| The dispatcher cannot read or convert an event | That event. It is logged with its message ID or its request ID. | Nothing. |
+| Only the consumer group is deleted | Nothing. | All events that are still in the stream and not in progress. |
+
+The in-memory bus has no such guarantee. A full buffer drops events, and a restart loses all waiting events.
 
 ### Enabling Redis Streams
 
@@ -614,8 +640,8 @@ LLM_PROXY_EVENT_BUS=redis-streams llm-proxy server ...
 | `REDIS_CONSUMER_GROUP` | Consumer group name | `llm-proxy-dispatchers` |
 | `REDIS_CONSUMER_NAME` | Consumer name (unique per instance) | Auto-generated |
 | `REDIS_STREAM_MAX_LEN` | Max stream length (0 = unlimited) | `10000` |
-| `REDIS_STREAM_BLOCK_TIME` | Block timeout for reading | `5s` |
-| `REDIS_STREAM_CLAIM_TIME` | Min idle time before claiming pending messages | `30s` |
+| `REDIS_STREAM_BLOCK_TIME` | Block timeout for reading. The dispatcher uses the default for 0 or a negative value. | `5s` |
+| `REDIS_STREAM_CLAIM_TIME` | Min idle time before claiming pending messages. The dispatcher uses the default for 0 or a negative value. | `30s` |
 | `REDIS_STREAM_BATCH_SIZE` | Batch size for reading messages | `100` |
 
 ### Example Configuration
@@ -640,8 +666,10 @@ llm-proxy server
 
 1. **Publishing**: Events are added to the stream via `XADD` with automatic ID generation
 2. **Consumer Groups**: Dispatchers join a consumer group and read via `XREADGROUP`
-3. **Acknowledgment**: After successful processing, messages are acknowledged via `XACK`
-4. **Recovery**: If a consumer crashes, its pending messages are claimed by other consumers after `REDIS_STREAM_CLAIM_TIME`
+3. **Acknowledgment**: When the backend accepted or refused an event, the dispatcher acknowledges it via `XACK`. It repeats a failed `XACK`.
+4. **Renewal**: Three times per `REDIS_STREAM_CLAIM_TIME`, the dispatcher resets the idle time of the events that it still handles, so no other dispatcher claims them
+5. **Recovery**: At the start and once per `REDIS_STREAM_CLAIM_TIME`, each dispatcher claims the events that nobody renewed for this time via `XAUTOCLAIM`
+6. **Lost consumer group**: When Redis lost its data, the dispatcher creates the group again and reads the stream from its start
 
 ### Multiple Dispatcher Instances
 
@@ -655,7 +683,7 @@ REDIS_CONSUMER_NAME=dispatcher-1 llm-proxy dispatcher --service lunary
 REDIS_CONSUMER_NAME=dispatcher-2 llm-proxy dispatcher --service lunary
 ```
 
-Each message is delivered to exactly one consumer in the group. If a consumer fails, its pending messages are automatically reassigned.
+Redis assigns each message to one consumer of the group at a time. If a consumer fails, its pending messages are automatically reassigned.
 
 ### Multiple Dispatcher Services (Fan-out)
 
@@ -708,7 +736,7 @@ Use this checklist when enabling Redis Streams in new environments:
 - [ ] Check stream length: `redis-cli XLEN llm-proxy-events`
 - [ ] Monitor pending count: `redis-cli XPENDING llm-proxy-events llm-proxy-dispatchers`
 - [ ] Verify dispatcher is consuming: check logs for "Using Redis Streams event bus"
-- [ ] Confirm events are being acknowledged: pending count should remain stable or decrease
+- [ ] Confirm events are being acknowledged: the pending count returns to 0 when the traffic pauses. If it stays above 0, the backend does not accept the events or a stopped dispatcher left them. Check the dispatcher logs.
 
 ### Monitoring
 - [ ] Set up alerts for pending count > 1000 (indicates dispatcher lag)
@@ -719,7 +747,6 @@ Use this checklist when enabling Redis Streams in new environments:
 ### Troubleshooting
 
 **High Pending Count:**
-- Increase `REDIS_STREAM_BATCH_SIZE` (default: 100)
 - Reduce `REDIS_STREAM_CLAIM_TIME` to claim stuck messages faster (default: 30s)
 - Scale horizontally: add more dispatcher instances (they share workload via consumer group)
 - Check dispatcher logs for errors or slow backend API calls

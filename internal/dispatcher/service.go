@@ -264,9 +264,30 @@ func (s *Service) stopped(ctx context.Context) bool {
 	}
 }
 
+// acknowledge tells Redis that the events are done. The in-memory bus needs no acknowledgement.
+func (s *Service) acknowledge(ctx context.Context, streamIDs ...string) {
+	bus, ok := s.eventBus.(*eventbus.RedisStreamsEventBus)
+	if !ok {
+		return
+	}
+	// The backend already has the events, so a stop must not cancel this.
+	if err := bus.Acknowledge(context.WithoutCancel(ctx), streamIDs...); err != nil {
+		s.logger.Warn("Failed to acknowledge events, trying again later",
+			zap.Error(err),
+			zap.Strings("stream_ids", streamIDs))
+	}
+}
+
 // processBatches collects events in its own batch and sends the batch
 func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event) {
 	batch := make([]EventPayload, 0, s.config.BatchSize)
+	streamIDs := make([]string, 0, s.config.BatchSize) // of the events in batch
+	flush := func() {
+		if len(batch) > 0 && s.sendBatch(ctx, batch) {
+			s.acknowledge(ctx, streamIDs...)
+		}
+		batch, streamIDs = batch[:0], streamIDs[:0]
+	}
 	ticker := time.NewTicker(s.config.FlushInterval)
 	defer ticker.Stop()
 
@@ -275,9 +296,7 @@ func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event)
 		// The select below picks at random when an event and the stop are both ready.
 		if s.stopped(ctx) {
 			// Flush remaining batch and exit
-			if len(batch) > 0 {
-				s.sendBatch(ctx, batch)
-			}
+			flush()
 			return
 		}
 
@@ -285,9 +304,7 @@ func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event)
 		case evt, ok := <-sub:
 			if !ok {
 				// Channel closed, flush remaining batch and exit
-				if len(batch) > 0 {
-					s.sendBatch(ctx, batch)
-				}
+				flush()
 				return
 			}
 
@@ -301,15 +318,18 @@ func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event)
 					zap.Error(err),
 					zap.String("request_id", evt.RequestID),
 					zap.String("project_id", evt.ProjectID))
+				s.acknowledge(ctx, evt.StreamID)
 				continue
 			}
 
 			if payload == nil {
 				// Event was filtered out (e.g., OPTIONS request)
+				s.acknowledge(ctx, evt.StreamID)
 				continue
 			}
 
 			batch = append(batch, *payload)
+			streamIDs = append(streamIDs, evt.StreamID)
 			s.mu.Lock()
 			s.eventsProcessed++
 			s.lastProcessedAt = time.Now()
@@ -317,16 +337,12 @@ func (s *Service) processBatches(ctx context.Context, sub <-chan eventbus.Event)
 
 			// Send batch if it's full
 			if len(batch) >= s.config.BatchSize {
-				s.sendBatch(ctx, batch)
-				batch = batch[:0] // Reset slice
+				flush()
 			}
 
 		case <-ticker.C:
 			// Flush batch on timer
-			if len(batch) > 0 {
-				s.sendBatch(ctx, batch)
-				batch = batch[:0] // Reset slice
-			}
+			flush()
 
 		case <-s.stopCh:
 		case <-ctx.Done():
@@ -356,8 +372,8 @@ func (s *Service) transform(evt eventbus.Event) (payload *EventPayload, err erro
 }
 
 // sendBatch sends a batch until the backend accepts or refuses it, or until the service stops.
-// A batch that a stop interrupts counts neither as sent nor as dropped.
-func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
+// A batch that a stop interrupts counts neither as sent nor as dropped. For such a batch, it returns false.
+func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) bool {
 	refusals := 0 // answers with Retry, the only ones that count toward RetryAttempts
 	for attempt := 0; ; attempt++ {
 		err := s.config.Plugin.SendEvents(ctx, batch)
@@ -368,7 +384,7 @@ func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
 			s.logger.Debug("Successfully sent batch",
 				zap.Int("batch_size", len(batch)),
 				zap.Int("attempt", attempt+1))
-			return
+			return true
 		}
 
 		var permanent *PermanentBackendError
@@ -376,7 +392,7 @@ func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
 			refusals++
 			if !permanent.Retry || refusals > s.config.RetryAttempts {
 				s.dropBatch(batch, attempt+1, err)
-				return
+				return true
 			}
 		}
 
@@ -389,9 +405,9 @@ func (s *Service) sendBatch(ctx context.Context, batch []EventPayload) {
 		select {
 		case <-time.After(backoff):
 		case <-ctx.Done():
-			return
+			return false
 		case <-s.stopCh:
-			return
+			return false
 		}
 	}
 }
