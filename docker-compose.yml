@@ -23,7 +23,6 @@ x-llm-proxy-base: &llm-proxy-base
     DATABASE_URL: postgres://llmproxy:${POSTGRES_PASSWORD:-secret}@postgres:5432/llmproxy?sslmode=disable
     HTTP_CACHE_ENABLED: ${HTTP_CACHE_ENABLED:-false}
     HTTP_CACHE_BACKEND: ${HTTP_CACHE_BACKEND:-in-memory}
-    HTTP_CACHE_DEFAULT_TTL: ${HTTP_CACHE_DEFAULT_TTL:-300}
     CACHE_STATS_BUFFER_SIZE: ${CACHE_STATS_BUFFER_SIZE:-1000}
   volumes:
     - ./tmp/llm-proxy-data:/app/data

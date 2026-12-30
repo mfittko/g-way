@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/sofatutor/llm-proxy/internal/audit"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
 
@@ -83,6 +87,78 @@ func TestHandleCachePurge_Success(t *testing.T) {
 			}
 
 			tt.checkResult(t, response)
+		})
+	}
+}
+
+func TestHandleCachePurge_ExactDeletesAllVariants(t *testing.T) {
+	p := newConfiguredProxy(t, map[string]string{"HTTP_CACHE_ENABLED": "true", "HTTP_CACHE_BACKEND": "in-memory"})
+	tokens := []string{p.token}
+	var created struct{ ID, Token string }
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/projects", `{"name":"q","api_key":"key2"}`), &created))
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/tokens", `{"project_id":"`+created.ID+`","duration_minutes":60}`), &created))
+	tokens = append(tokens, created.Token)
+
+	// sendAll requests both URLs for each project with two Accept values and returns the hits per URL.
+	sendAll := func() map[string]int {
+		hits := map[string]int{}
+		for _, tokenString := range tokens {
+			for _, accept := range []string{"application/json", "text/plain"} {
+				for _, target := range []string{"/v1/test?a=1", "/v1/test?a=2"} {
+					req := httptest.NewRequest(http.MethodPost, target, strings.NewReader("{}"))
+					req.Header.Set("Authorization", "Bearer "+tokenString)
+					req.Header.Set("Accept", accept)
+					req.Header.Set("Cache-Control", "public, max-age=60")
+					rr := httptest.NewRecorder()
+					p.handler.ServeHTTP(rr, req)
+					require.Equal(t, http.StatusOK, rr.Code)
+					if rr.Header().Get("X-PROXY-CACHE") == "hit" {
+						hits[target]++
+					}
+				}
+			}
+		}
+		return hits
+	}
+	require.Empty(t, sendAll())
+	require.Equal(t, map[string]int{"/v1/test?a=1": 4, "/v1/test?a=2": 4}, sendAll())
+
+	const purge = `{"method":"POST","url":"/v1/test?a=1"}`
+	require.JSONEq(t, `{"deleted":true}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
+	require.JSONEq(t, `{"deleted":false}`, string(p.manage(http.MethodPost, "/manage/cache/purge", purge)))
+	require.Equal(t, map[string]int{"/v1/test?a=2": 4}, sendAll())
+}
+
+func TestHandleCachePurge_RedisErrorIsAFailure(t *testing.T) {
+	mr := miniredis.RunT(t)
+	auditLog := filepath.Join(t.TempDir(), "audit.log")
+	p := newConfiguredProxy(t, map[string]string{
+		"HTTP_CACHE_ENABLED": "true",
+		"HTTP_CACHE_BACKEND": "redis",
+		"REDIS_CACHE_URL":    "redis://" + mr.Addr(),
+		"AUDIT_ENABLED":      "true",
+		"AUDIT_LOG_FILE":     auditLog,
+	})
+	mr.SetError("ERR redis failed")
+
+	for purgeType, body := range map[string]string{
+		"exact":  `{"method":"GET","url":"/v1/test"}`,
+		"prefix": `{"method":"GET","url":"/v1/test","prefix":"a"}`,
+	} {
+		t.Run(purgeType, func(t *testing.T) {
+			rr := p.send(http.MethodPost, "/manage/cache/purge", "management", body)
+			require.Equal(t, http.StatusInternalServerError, rr.Code)
+			require.JSONEq(t, `{"error":"cache purge failed"}`, rr.Body.String())
+
+			content, err := os.ReadFile(auditLog)
+			require.NoError(t, err)
+			lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+			var event audit.Event
+			require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &event))
+			require.Equal(t, audit.ActionCachePurge, event.Action)
+			require.Equal(t, audit.ResultFailure, event.Result)
+			require.Equal(t, purgeType, event.Details["purge_type"])
+			require.Contains(t, event.Details["error"], "redis failed")
 		})
 	}
 }

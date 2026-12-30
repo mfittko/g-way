@@ -146,7 +146,7 @@ flowchart LR
     CacheStore --> Storage
     
     Response --> Headers["Response Headers"]
-    Headers --> |"X-PROXY-CACHE: hit/miss"| Client["Client"]
+    Headers --> |"X-PROXY-CACHE: hit/bypass/stored"| Client["Client"]
     Headers --> |"Cache-Status: hit/miss/bypass"| Client
     Headers --> |"X-PROXY-CACHE-KEY: key"| Client
 ```
@@ -171,9 +171,11 @@ flowchart LR
 
 4. **Cache Key Strategy**:
    - Includes HTTP method, path, and sorted query parameters
+   - Includes the ID of the project, so a project receives only its own entries
+   - Includes the lifetime that a client asks for via `Cache-Control: public, max-age=N`
    - Per-response `Vary` handling: parse upstream `Vary` header and derive the exact key from only those request headers; when no `Vary` is present, fall back to a conservative subset (e.g., `Accept`, `Accept-Encoding`, `Accept-Language`)
    - Excludes `Authorization` and `X-*` headers from cache key
-   - For POST/PUT/PATCH requests, includes body hash when client opts in via `Cache-Control`
+   - For POST requests with opt-in via `Cache-Control`, includes the body hash that the proxy computes; a chunked or too large body is not cached
 
 5. **Observability Integration**:
    - Cache hits bypass event bus publishing for performance
@@ -192,7 +194,8 @@ Cache behavior is controlled through environment variables:
 - `REDIS_CACHE_URL`: Optional override for Redis cache URL (constructed from `REDIS_ADDR` + `REDIS_DB` if not set)
 - `REDIS_CACHE_KEY_PREFIX`: Key prefix for Redis keys (default: `llmproxy:cache:`)
 - `HTTP_CACHE_MAX_OBJECT_BYTES`: Maximum cached object size (default: 1048576)
-- `HTTP_CACHE_DEFAULT_TTL`: Default TTL when upstream doesn't specify (default: 300)
+
+The in-memory cache holds at most 64 MiB in total and evicts the least recently used entries first.
 
 ### Operations: Purge Management
 
@@ -202,7 +205,7 @@ Operational purging is available via a management endpoint and CLI:
 - Body: `{ "method": "GET", "url": "/v1/models", "prefix": "optional-prefix" }`
 - CLI: `llm-proxy manage cache purge --method GET --url "/v1/models" [--prefix "..."]`
 
-Audit logging records all purge operations.
+Without `prefix`, a purge deletes all variants of the method and URL for all projects. Audit logging records all purge operations.
 
 ## Async Event System Architecture
 

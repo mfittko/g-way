@@ -149,8 +149,7 @@ The proxy supports HTTP response caching with the following environment variable
 - `REDIS_DB`: Redis database number (default: `0`)
 - `REDIS_CACHE_URL`: Optional override for Redis cache URL (constructed from `REDIS_ADDR` + `REDIS_DB` if not set)
 - `REDIS_CACHE_KEY_PREFIX`: Prefix for Redis cache keys (default: `llmproxy:cache:`)
-- `HTTP_CACHE_MAX_OBJECT_BYTES`: Maximum size in bytes for cached objects (default: `1048576` - 1MB)
-- `HTTP_CACHE_DEFAULT_TTL`: Default TTL in seconds when upstream response doesn't specify caching directives (default: `300` - 5 minutes)
+- `HTTP_CACHE_MAX_OBJECT_BYTES`: Maximum size in bytes for cached responses, streams included, and for the body of a POST request that can use the cache (default: `1048576` - 1MB)
 
 #### Cache Behavior
 
@@ -161,6 +160,9 @@ The caching system follows HTTP standards:
 - **Authentication**: Cached responses for authenticated requests are only served if marked as publicly cacheable (`Cache-Control: public` or `s-maxage` present)
 - **Streaming responses**: Captured during streaming and stored after completion
 - **TTL precedence**: `s-maxage` (shared cache) takes precedence over `max-age`
+- **Project separation**: The cache key contains the project ID, so a project receives only its own entries
+- **Client lifetime**: A request with `Cache-Control: public, max-age=N` receives only entries that were stored for the same lifetime
+- **Memory limit**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first. It stores no response larger than this total, whatever `HTTP_CACHE_MAX_OBJECT_BYTES` allows
 - **Headers**: Responses include `X-PROXY-CACHE`, `X-PROXY-CACHE-KEY`, and `Cache-Status` for observability
 
 ### Cache Stats Aggregation

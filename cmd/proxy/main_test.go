@@ -640,7 +640,7 @@ func TestCachePurgeCLI_BoolDeleted(t *testing.T) {
 	_, _ = buf.ReadFrom(r)
 	out := buf.String()
 
-	if out == "" || !strings.Contains(out, "Cache entry deleted successfully") {
+	if out == "" || !strings.Contains(out, "Cache entries deleted successfully") {
 		t.Fatalf("unexpected output: %q", out)
 	}
 }
