@@ -25,12 +25,31 @@ func repoRootDirForTests(t *testing.T) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", ".."))
 }
 
-func TestTokensListTemplate_TotalResponsesServedIsSum(t *testing.T) {
+func parseTemplatesForTests(t *testing.T) *template.Template {
+	t.Helper()
 	templateDir := filepath.Join(repoRootDirForTests(t), "web", "templates")
-
 	s := &Server{assetVersion: "test"}
 	tmpl := template.Must(template.New("").Funcs(s.templateFuncs()).ParseGlob(filepath.Join(templateDir, "*.html")))
-	tmpl = template.Must(tmpl.ParseGlob(filepath.Join(templateDir, "*", "*.html")))
+	return template.Must(tmpl.ParseGlob(filepath.Join(templateDir, "*", "*.html")))
+}
+
+func TestTokenEditTemplate_SendsShownStatus(t *testing.T) {
+	tmpl := parseTemplatesForTests(t)
+	for _, active := range []bool{true, false} {
+		var buf bytes.Buffer
+		require.NoError(t, tmpl.ExecuteTemplate(&buf, "tokens/edit.html", map[string]any{
+			"title":   "Edit Token",
+			"active":  "tokens",
+			"token":   &Token{ID: "tok-1", ProjectID: "1", IsActive: active},
+			"project": &Project{ID: "1", Name: "Test Project"},
+			"tokenID": "tok-1",
+		}))
+		assert.Contains(t, buf.String(), `<input type="hidden" name="was_active" value="`+strconv.FormatBool(active)+`">`)
+	}
+}
+
+func TestTokensListTemplate_TotalResponsesServedIsSum(t *testing.T) {
+	tmpl := parseTemplatesForTests(t)
 
 	upstream := 12
 	cacheHits := 34

@@ -34,7 +34,7 @@ func (s *tokenStringOnlyStore) CreateToken(ctx context.Context, token TokenData)
 	return nil
 }
 
-func (s *tokenStringOnlyStore) UpdateToken(ctx context.Context, token TokenData) error {
+func (s *tokenStringOnlyStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	return nil
 }
 

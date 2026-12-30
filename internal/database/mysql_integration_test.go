@@ -240,30 +240,41 @@ func TestMySQLIntegration_TokenCRUD(t *testing.T) {
 	assert.Equal(t, 1, incremented.RequestCount)
 	assert.NotNil(t, incremented.LastUsedAt)
 
-	// Update token to reset usage (no ResetTokenUsage method, use UpdateToken)
-	incremented.RequestCount = 0
-	err = db.UpdateToken(ctx, incremented)
-	require.NoError(t, err, "Failed to reset token usage via UpdateToken")
-
-	reset, err := db.GetTokenByID(ctx, token.ID)
-	require.NoError(t, err, "Failed to get reset token")
-	assert.Equal(t, 0, reset.RequestCount)
+	// Set a limit. The second update sets the value that is already set.
+	for range 2 {
+		require.NoError(t, db.UpdateToken(ctx, token.ID, nil, ptrInt(5)), "Failed to update token limit")
+		limited, err := db.GetTokenByID(ctx, token.ID)
+		require.NoError(t, err, "Failed to get limited token")
+		incremented.MaxRequests = ptrInt(5)
+		assert.Equal(t, incremented, limited)
+	}
 
 	// List tokens for project (use GetTokensByProjectID)
 	tokens, err := db.GetTokensByProjectID(ctx, project.ID)
 	require.NoError(t, err, "Failed to list tokens")
 	assert.NotEmpty(t, tokens)
 
-	// Revoke token via UpdateToken (set IsActive = false)
-	reset.IsActive = false
-	nowPtr := time.Now()
-	reset.DeactivatedAt = &nowPtr
-	err = db.UpdateToken(ctx, reset)
-	require.NoError(t, err, "Failed to revoke token")
-
+	// Revoke the token twice. The second revocation keeps the first time.
+	require.NoError(t, db.UpdateToken(ctx, token.ID, new(false), nil), "Failed to revoke token")
 	revoked, err := db.GetTokenByID(ctx, token.ID)
 	require.NoError(t, err, "Failed to get revoked token")
 	assert.False(t, revoked.IsActive)
+	require.NotNil(t, revoked.DeactivatedAt)
+	require.NoError(t, db.UpdateToken(ctx, token.ID, new(false), nil), "Failed to revoke token again")
+	revokedAgain, err := db.GetTokenByID(ctx, token.ID)
+	require.NoError(t, err, "Failed to get token after the second revocation")
+	assert.Equal(t, revoked, revokedAgain)
+
+	// Activate the token twice and remove the limit.
+	for range 2 {
+		require.NoError(t, db.UpdateToken(ctx, token.ID, new(true), ptrInt(0)), "Failed to activate token")
+		activated, err := db.GetTokenByID(ctx, token.ID)
+		require.NoError(t, err, "Failed to get activated token")
+		assert.True(t, activated.IsActive)
+		assert.Nil(t, activated.DeactivatedAt)
+		assert.Nil(t, activated.MaxRequests)
+		assert.Equal(t, 1, activated.RequestCount)
+	}
 }
 
 // TestMySQLIntegration_AuditEvents tests audit event operations on MySQL.

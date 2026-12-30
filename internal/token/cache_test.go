@@ -281,8 +281,10 @@ func (s *countingStore) IncrementTokenUsage(ctx context.Context, tokenString str
 }
 
 func (s *countingStore) CreateToken(ctx context.Context, token TokenData) error { return nil }
-func (s *countingStore) UpdateToken(ctx context.Context, token TokenData) error { return nil }
-func (s *countingStore) ListTokens(ctx context.Context) ([]TokenData, error)    { return nil, nil }
+func (s *countingStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	return nil
+}
+func (s *countingStore) ListTokens(ctx context.Context) ([]TokenData, error) { return nil, nil }
 func (s *countingStore) GetTokensByProjectID(ctx context.Context, projectID string) ([]TokenData, error) {
 	return nil, nil
 }
@@ -638,7 +640,7 @@ func (m *StrictMockTokenStore) CreateToken(ctx context.Context, td TokenData) er
 	return nil
 }
 
-func (m *StrictMockTokenStore) UpdateToken(ctx context.Context, td TokenData) error {
+func (m *StrictMockTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	return nil
 }
 

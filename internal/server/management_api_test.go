@@ -24,7 +24,6 @@ import (
 // MockTokenStore with methods that return testable results
 type MockTokenStoreExtended struct {
 	*mock.Mock
-	tokens []token.TokenData
 }
 
 func (m *MockTokenStoreExtended) GetTokenByID(ctx context.Context, tokenID string) (token.TokenData, error) {
@@ -43,25 +42,11 @@ func (m *MockTokenStoreExtended) IncrementTokenUsage(ctx context.Context, tokenI
 }
 
 func (m *MockTokenStoreExtended) CreateToken(ctx context.Context, td token.TokenData) error {
-	args := m.Called(ctx, td)
-	if args.Error(0) == nil {
-		m.tokens = append(m.tokens, td)
-	}
-	return args.Error(0)
+	return m.Called(ctx, td).Error(0)
 }
 
-func (m *MockTokenStoreExtended) UpdateToken(ctx context.Context, td token.TokenData) error {
-	args := m.Called(ctx, td)
-	if args.Error(0) == nil {
-		// Update token in mock storage
-		for i, token := range m.tokens {
-			if token.Token == td.Token {
-				m.tokens[i] = td
-				break
-			}
-		}
-	}
-	return args.Error(0)
+func (m *MockTokenStoreExtended) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
+	return m.Called(ctx, id, isActive, maxRequests).Error(0)
 }
 
 func (m *MockTokenStoreExtended) GetTokensByProjectID(ctx context.Context, projectID string) ([]token.TokenData, error) {
@@ -925,6 +910,7 @@ func TestHandleTokenByID(t *testing.T) {
 	server, tokenStore, _ := setupServerAndMocks(t)
 
 	testToken := token.TokenData{
+		ID:           "stored-id",
 		Token:        "sk-test123456789",
 		ProjectID:    "project-1",
 		IsActive:     true,
@@ -937,7 +923,7 @@ func TestHandleTokenByID(t *testing.T) {
 	// Setup mocks
 	tokenStore.On("GetTokenByID", mock.Anything, "sk-test123456789").Return(testToken, nil)
 	tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, errors.New("not found"))
-	tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil)
+	tokenStore.On("UpdateToken", mock.Anything, "stored-id", mock.Anything, mock.Anything).Return(nil)
 
 	t.Run("GET_Token_Success", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/manage/tokens/sk-test123456789", nil)
@@ -1097,6 +1083,7 @@ func TestHandleUpdateToken(t *testing.T) {
 	server, tokenStore, _ := setupServerAndMocks(t)
 
 	testToken := token.TokenData{
+		ID:           "stored-id", // The write uses the stored ID, never the ID from the URL.
 		Token:        "sk-test123456789",
 		ProjectID:    "project-1",
 		IsActive:     true,
@@ -1108,7 +1095,7 @@ func TestHandleUpdateToken(t *testing.T) {
 
 	t.Run("Success_IsActive", func(t *testing.T) {
 		tokenStore.On("GetTokenByID", mock.Anything, "sk-test123456789").Return(testToken, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "stored-id", new(false), (*int)(nil)).Return(nil).Once()
 
 		reqBody := map[string]interface{}{
 			"is_active": false,
@@ -1132,7 +1119,7 @@ func TestHandleUpdateToken(t *testing.T) {
 
 	t.Run("Success_MaxRequests", func(t *testing.T) {
 		tokenStore.On("GetTokenByID", mock.Anything, "sk-test123456789").Return(testToken, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "stored-id", (*bool)(nil), intPtr(2000)).Return(nil).Once()
 
 		reqBody := map[string]interface{}{
 			"max_requests": 2000,
@@ -1201,7 +1188,7 @@ func TestHandleUpdateToken(t *testing.T) {
 
 	t.Run("UpdateStorageError", func(t *testing.T) {
 		tokenStore.On("GetTokenByID", mock.Anything, "sk-storage-error").Return(testToken, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(errors.New("storage error")).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "stored-id", new(false), (*int)(nil)).Return(errors.New("storage error")).Once()
 
 		reqBody := map[string]interface{}{
 			"is_active": false,
@@ -1223,6 +1210,7 @@ func TestHandleRevokeToken(t *testing.T) {
 	server, tokenStore, _ := setupServerAndMocks(t)
 
 	testToken := token.TokenData{
+		ID:           "stored-id", // The write uses the stored ID, never the ID from the URL.
 		Token:        "sk-test123456789",
 		ProjectID:    "project-1",
 		IsActive:     true,
@@ -1244,7 +1232,7 @@ func TestHandleRevokeToken(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		tokenStore.On("GetTokenByID", mock.Anything, "sk-revoke-success").Return(testToken, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "stored-id", new(false), (*int)(nil)).Return(nil).Once()
 
 		req := httptest.NewRequest("DELETE", "/manage/tokens/sk-revoke-success", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1282,7 +1270,7 @@ func TestHandleRevokeToken(t *testing.T) {
 
 	t.Run("StorageError", func(t *testing.T) {
 		tokenStore.On("GetTokenByID", mock.Anything, "sk-storage-error").Return(testToken, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(errors.New("storage error")).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "stored-id", new(false), (*int)(nil)).Return(errors.New("storage error")).Once()
 
 		req := httptest.NewRequest("DELETE", "/manage/tokens/sk-storage-error", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1305,13 +1293,13 @@ func TestHandleBulkRevokeProjectTokens(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		testTokens := []token.TokenData{
-			{Token: "sk-token1", ProjectID: "project-1", IsActive: true},
-			{Token: "sk-token2", ProjectID: "project-1", IsActive: false}, // Already revoked
+			{ID: "id-1", Token: "sk-token1", ProjectID: "project-1", IsActive: true},
+			{ID: "id-2", Token: "sk-token2", ProjectID: "project-1", IsActive: false}, // Already revoked
 		}
 
 		projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(testProject, nil).Once()
 		tokenStore.On("GetTokensByProjectID", mock.Anything, "project-1").Return(testTokens, nil).Once()
-		tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "id-1", new(false), (*int)(nil)).Return(nil).Once()
 
 		req := httptest.NewRequest("POST", "/manage/projects/project-1/tokens/revoke", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1452,22 +1440,17 @@ func TestHandleBulkRevokeProjectTokens_EdgeCases(t *testing.T) {
 	t.Run("Partial_Revocation_Failures", func(t *testing.T) {
 		// Test case where some tokens fail to revoke
 		testTokens := []token.TokenData{
-			{Token: "sk-token1", ProjectID: "project-1", IsActive: true},
-			{Token: "sk-token2", ProjectID: "project-1", IsActive: true},
-			{Token: "sk-token3", ProjectID: "project-1", IsActive: false}, // Already revoked
+			{ID: "id-1", Token: "sk-token1", ProjectID: "project-1", IsActive: true},
+			{ID: "id-2", Token: "sk-token2", ProjectID: "project-1", IsActive: true},
+			{ID: "id-3", Token: "sk-token3", ProjectID: "project-1", IsActive: false}, // Already revoked
 		}
 
 		projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(testProject, nil).Once()
 		tokenStore.On("GetTokensByProjectID", mock.Anything, "project-1").Return(testTokens, nil).Once()
 
 		// First token update succeeds, second fails
-		tokenStore.On("UpdateToken", mock.Anything, mock.MatchedBy(func(td token.TokenData) bool {
-			return td.Token == "sk-token1"
-		})).Return(nil).Once()
-
-		tokenStore.On("UpdateToken", mock.Anything, mock.MatchedBy(func(td token.TokenData) bool {
-			return td.Token == "sk-token2"
-		})).Return(errors.New("storage error")).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "id-1", new(false), (*int)(nil)).Return(nil).Once()
+		tokenStore.On("UpdateToken", mock.Anything, "id-2", new(false), (*int)(nil)).Return(errors.New("storage error")).Once()
 
 		req := httptest.NewRequest("POST", "/manage/projects/project-1/tokens/revoke", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1510,7 +1493,7 @@ func TestHandleUpdateProject_WithTokenRevocation(t *testing.T) {
 	projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(testProject, nil)
 	projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(nil)
 	tokenStore.On("GetTokensByProjectID", mock.Anything, "project-1").Return(testTokens, nil)
-	tokenStore.On("UpdateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil)
+	tokenStore.On("UpdateToken", mock.Anything, mock.Anything, new(false), (*int)(nil)).Return(nil)
 
 	t.Run("Deactivate_Project_With_Token_Revocation", func(t *testing.T) {
 		reqBody := map[string]interface{}{

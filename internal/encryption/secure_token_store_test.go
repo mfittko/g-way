@@ -23,7 +23,14 @@ type mockTokenStore struct {
 	getByProjectErr error
 	incrementCalls  []string
 	createCalls     []token.TokenData
-	updateCalls     []token.TokenData
+	updateCalls     []updateCall
+}
+
+// updateCall holds the arguments of one UpdateToken call.
+type updateCall struct {
+	id          string
+	isActive    *bool
+	maxRequests *int
 }
 
 func newMockTokenStore() *mockTokenStore {
@@ -31,7 +38,6 @@ func newMockTokenStore() *mockTokenStore {
 		tokens:         make(map[string]token.TokenData),
 		incrementCalls: []string{},
 		createCalls:    []token.TokenData{},
-		updateCalls:    []token.TokenData{},
 	}
 }
 
@@ -87,17 +93,13 @@ func (m *mockTokenStore) CreateToken(ctx context.Context, td token.TokenData) er
 	return nil
 }
 
-func (m *mockTokenStore) UpdateToken(ctx context.Context, td token.TokenData) error {
+func (m *mockTokenStore) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.updateError != nil {
 		return m.updateError
 	}
-	m.updateCalls = append(m.updateCalls, td)
-	if _, ok := m.tokens[td.Token]; !ok {
-		return errors.New("token not found")
-	}
-	m.tokens[td.Token] = td
+	m.updateCalls = append(m.updateCalls, updateCall{id, isActive, maxRequests})
 	return nil
 }
 
@@ -398,69 +400,17 @@ func TestSecureTokenStore_IncrementTokenUsage(t *testing.T) {
 }
 
 func TestSecureTokenStore_UpdateToken(t *testing.T) {
-	hasher := NewTokenHasher()
 	mock := newMockTokenStore()
-	store := NewSecureTokenStore(mock, hasher)
-	ctx := context.Background()
+	store := NewSecureTokenStore(mock, NewTokenHasher())
 
-	originalToken := "sk-test-token"
-	hashedToken := hasher.CreateLookupKey(originalToken)
-
-	// Add token directly to mock
-	mock.tokens[hashedToken] = token.TokenData{
-		Token:     hashedToken,
-		ProjectID: "proj-1",
-		IsActive:  true,
-	}
-
-	// Update with plaintext token (should be hashed)
-	td := token.TokenData{
-		Token:     originalToken,
-		ProjectID: "proj-1",
-		IsActive:  false,
-	}
-	if err := store.UpdateToken(ctx, td); err != nil {
+	isActive, maxRequests := new(false), new(5)
+	if err := store.UpdateToken(context.Background(), "token-id", isActive, maxRequests); err != nil {
 		t.Fatalf("update failed: %v", err)
 	}
 
-	// Verify the token was hashed
-	if len(mock.updateCalls) != 1 {
-		t.Fatalf("expected 1 update call, got %d", len(mock.updateCalls))
-	}
-	if mock.updateCalls[0].Token != hashedToken {
-		t.Errorf("update should use hashed token")
-	}
-}
-
-func TestSecureTokenStore_UpdateAlreadyHashed(t *testing.T) {
-	hasher := NewTokenHasher()
-	mock := newMockTokenStore()
-	store := NewSecureTokenStore(mock, hasher)
-	ctx := context.Background()
-
-	originalToken := "sk-test-token"
-	hashedToken := hasher.CreateLookupKey(originalToken)
-
-	// Add token directly to mock
-	mock.tokens[hashedToken] = token.TokenData{
-		Token:     hashedToken,
-		ProjectID: "proj-1",
-		IsActive:  true,
-	}
-
-	// Update with already hashed token (should NOT double-hash)
-	td := token.TokenData{
-		Token:     hashedToken, // Already hashed (64 char hex)
-		ProjectID: "proj-1",
-		IsActive:  false,
-	}
-	if err := store.UpdateToken(ctx, td); err != nil {
-		t.Fatalf("update failed: %v", err)
-	}
-
-	// Verify the token was NOT double-hashed
-	if mock.updateCalls[0].Token != hashedToken {
-		t.Errorf("already hashed token should not be re-hashed")
+	// The ID is not hashed, and both fields arrive unchanged.
+	if len(mock.updateCalls) != 1 || mock.updateCalls[0] != (updateCall{"token-id", isActive, maxRequests}) {
+		t.Errorf("unexpected update calls: %+v", mock.updateCalls)
 	}
 }
 
@@ -545,10 +495,9 @@ func TestSecureTokenStore_ErrorHandling(t *testing.T) {
 	t.Run("UpdateToken error", func(t *testing.T) {
 		mock := newMockTokenStore()
 		mock.updateError = errors.New("db error")
-		mock.tokens["hash"] = token.TokenData{Token: "hash"}
 		store := NewSecureTokenStore(mock, hasher)
 
-		err := store.UpdateToken(ctx, token.TokenData{Token: "hash"})
+		err := store.UpdateToken(ctx, "token-id", new(false), nil)
 		if err == nil {
 			t.Error("expected error, got nil")
 		}

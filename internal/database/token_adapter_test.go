@@ -60,12 +60,7 @@ func TestDBTokenStoreAdapter_UpdateToken_Integration(t *testing.T) {
 	require.NoError(t, err)
 
 	// Update the token using the retrieved ID
-	retrievedToken.IsActive = false
-	retrievedToken.MaxRequests = intPtr(2000)
-	retrievedToken.RequestCount = 100
-
-	// This should hit the UpdateToken method with 0% coverage
-	err = adapter.UpdateToken(context.Background(), retrievedToken)
+	err = adapter.UpdateToken(context.Background(), retrievedToken.ID, new(false), new(2000))
 	require.NoError(t, err)
 
 	// Verify the update worked
@@ -74,7 +69,6 @@ func TestDBTokenStoreAdapter_UpdateToken_Integration(t *testing.T) {
 
 	assert.Equal(t, false, verifyToken.IsActive)
 	assert.Equal(t, intPtr(2000), verifyToken.MaxRequests)
-	assert.Equal(t, 100, verifyToken.RequestCount)
 }
 
 func TestDBTokenStoreAdapter_GetTokenByToken_NotFound(t *testing.T) {
