@@ -23,7 +23,7 @@ export class ServerFixture {
    */
   async start(): Promise<void> {
     // Ensure bin directory exists and binary is built
-    if (!fs.existsSync('./bin/llm-proxy')) {
+    if (!fs.existsSync('./bin/gway')) {
       throw new Error('LLM proxy binary not found. Run "make build" first.');
     }
 
@@ -37,7 +37,7 @@ export class ServerFixture {
     }
 
     // Start the server process
-    this.serverProcess = spawn('./bin/llm-proxy', ['server'], {
+    this.serverProcess = spawn('./bin/gway', ['server'], {
       env: {
         ...process.env,
         MANAGEMENT_TOKEN: this.managementToken,

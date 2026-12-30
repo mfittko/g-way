@@ -23,6 +23,7 @@ type Event struct {
 	TokenID         string // Obfuscated token, never the raw token; always set like ProjectID
 	Model           string // Model that the request names; empty when the proxy did not inspect the body
 	ImageInputs     int    // Number of image inputs in the request; zero like an empty Model
+	StreamID        string `json:"-"` // Redis message ID, set on delivery; empty for the in-memory bus
 }
 
 // EventBus is a simple interface for publishing events to subscribers.
@@ -137,4 +138,4 @@ func (b *InMemoryEventBus) Stats() (published, dropped int) {
 }
 
 // Note: Legacy Redis LIST backend has been removed. Use Redis Streams for production
-// deployments requiring durability and guaranteed delivery.
+// deployments requiring durability and at-least-once delivery.

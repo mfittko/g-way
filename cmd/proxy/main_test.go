@@ -12,9 +12,13 @@ import (
 	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/api"
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestNewBenchmarkHTTPClient_ConfiguresReusableTransport(t *testing.T) {
@@ -52,6 +56,38 @@ func TestNewDispatcherConfig_Batching(t *testing.T) {
 			cfg := newDispatcherConfig(tt.service, 250)
 			assert.Equal(t, tt.wantBatch, cfg.BatchSize, "batch size")
 			assert.Equal(t, tt.wantWorkers, cfg.Workers, "workers")
+		})
+	}
+}
+
+func TestSetStreamTimes(t *testing.T) {
+	const defaultBlock, defaultClaim = 5 * time.Second, 30 * time.Second
+	tests := []struct {
+		block, claim         string
+		wantBlock, wantClaim time.Duration
+		wantWarnings         []string
+	}{
+		{"", "", defaultBlock, defaultClaim, nil},
+		{"2s", "7s", 2 * time.Second, 7 * time.Second, nil},
+		{"0", "7s", defaultBlock, 7 * time.Second, []string{"REDIS_STREAM_BLOCK_TIME"}},
+		{"2s", "0", 2 * time.Second, defaultClaim, []string{"REDIS_STREAM_CLAIM_TIME"}},
+		{"0s", "-1s", defaultBlock, defaultClaim, []string{"REDIS_STREAM_BLOCK_TIME", "REDIS_STREAM_CLAIM_TIME"}},
+		{"-1s", "30", defaultBlock, defaultClaim, []string{"REDIS_STREAM_BLOCK_TIME", "REDIS_STREAM_CLAIM_TIME"}},
+	}
+	for _, tt := range tests {
+		t.Run("block="+tt.block+" claim="+tt.claim, func(t *testing.T) {
+			t.Setenv("REDIS_STREAM_BLOCK_TIME", tt.block)
+			t.Setenv("REDIS_STREAM_CLAIM_TIME", tt.claim)
+			core, logs := observer.New(zap.WarnLevel)
+			config := eventbus.DefaultRedisStreamsConfig()
+			setStreamTimes(zap.New(core), &config)
+
+			assert.Equal(t, tt.wantBlock, config.BlockTimeout, "block time")
+			assert.Equal(t, tt.wantClaim, config.ClaimMinIdleTime, "claim time")
+			assert.Equal(t, len(tt.wantWarnings), logs.Len(), "warnings")
+			for _, name := range tt.wantWarnings {
+				assert.Equal(t, 1, logs.FilterMessage("Invalid "+name+" value; using default").Len(), "warnings for %s", name)
+			}
 		})
 	}
 }
@@ -104,6 +140,34 @@ func TestCommandHelp(t *testing.T) {
 				t.Error("Expected help output, got empty string")
 			}
 		})
+	}
+}
+
+func TestHelp_NamesTheCommandGway(t *testing.T) {
+	rootCmd.InitDefaultHelpCmd()
+	rootCmd.InitDefaultCompletionCmd() // Cobra adds "completion" only at the start
+
+	seen := map[string]bool{}
+	var check func(cmd *cobra.Command)
+	check = func(cmd *cobra.Command) {
+		seen[cmd.CommandPath()] = true
+		// The defaults come from the environment of the caller, for example LOG_FILE.
+		cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			old := f.DefValue
+			t.Cleanup(func() { f.DefValue = old })
+			f.DefValue = ""
+		})
+		text := strings.Join([]string{cmd.Short, cmd.Long, cmd.Example, cmd.UsageString()}, "\n")
+		assert.Contains(t, text, "gway", cmd.CommandPath())
+		assert.NotContains(t, strings.ReplaceAll(text, "data/llm-proxy.db", ""), "llm-proxy", cmd.CommandPath())
+		for _, sub := range cmd.Commands() {
+			check(sub)
+		}
+	}
+	check(rootCmd)
+
+	for _, path := range []string{"gway", "gway benchmark", "gway migrate encrypt", "gway completion bash"} {
+		assert.True(t, seen[path], "%q was not checked", path)
 	}
 }
 

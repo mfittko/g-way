@@ -229,7 +229,7 @@ func runInteractiveSetup() {
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
-		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
+		fmt.Println("You can run migrations manually later with: gway migrate up")
 	}
 }
 
@@ -278,7 +278,7 @@ func runNonInteractiveSetup() {
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
-		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
+		fmt.Println("You can run migrations manually later with: gway migrate up")
 	}
 }
 
@@ -319,6 +319,27 @@ func newDispatcherConfig(service string, batchSize int) dispatcher.Config {
 		RetryBackoff:  time.Second,
 		PluginName:    service,
 	}
+}
+
+// streamDuration returns the duration in an environment variable, or the fallback if the variable is empty or invalid.
+// Zero is invalid: a block time of 0 blocks the read without end, and a claim time of 0 takes events that are in progress.
+func streamDuration(logger *zap.Logger, name string, fallback time.Duration) time.Duration {
+	value := os.Getenv(name)
+	if value == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		logger.Warn("Invalid "+name+" value; using default", zap.String(name, value), zap.Error(err), zap.Duration("default", fallback))
+		return fallback
+	}
+	return d
+}
+
+// setStreamTimes sets the block time and the claim time from the environment. The values in config are the defaults.
+func setStreamTimes(logger *zap.Logger, config *eventbus.RedisStreamsConfig) {
+	config.BlockTimeout = streamDuration(logger, "REDIS_STREAM_BLOCK_TIME", config.BlockTimeout)
+	config.ClaimMinIdleTime = streamDuration(logger, "REDIS_STREAM_CLAIM_TIME", config.ClaimMinIdleTime)
 }
 
 // runDispatcher is the main function for the dispatcher command
@@ -392,22 +413,7 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 				config.MaxLen = maxLen
 			}
 		}
-		if blockTimeStr := os.Getenv("REDIS_STREAM_BLOCK_TIME"); blockTimeStr != "" {
-			blockTime, err := time.ParseDuration(blockTimeStr)
-			if err != nil {
-				logger.Warn("Invalid REDIS_STREAM_BLOCK_TIME value; using default", zap.String("REDIS_STREAM_BLOCK_TIME", blockTimeStr), zap.Error(err), zap.Duration("default", config.BlockTimeout))
-			} else {
-				config.BlockTimeout = blockTime
-			}
-		}
-		if claimTimeStr := os.Getenv("REDIS_STREAM_CLAIM_TIME"); claimTimeStr != "" {
-			claimTime, err := time.ParseDuration(claimTimeStr)
-			if err != nil {
-				logger.Warn("Invalid REDIS_STREAM_CLAIM_TIME value; using default", zap.String("REDIS_STREAM_CLAIM_TIME", claimTimeStr), zap.Error(err), zap.Duration("default", config.ClaimMinIdleTime))
-			} else {
-				config.ClaimMinIdleTime = claimTime
-			}
-		}
+		setStreamTimes(logger, &config)
 		if batchSizeStr := os.Getenv("REDIS_STREAM_BATCH_SIZE"); batchSizeStr != "" {
 			batchSize, err := strconv.ParseInt(batchSizeStr, 10, 64)
 			if err != nil {
@@ -498,7 +504,7 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 
 func init() {
 	// Initialize root command
-	cobraRoot := &cobra.Command{Use: "llm-proxy"}
+	cobraRoot := &cobra.Command{Use: "gway"}
 	rootCmd = cobraRoot // Ensure rootCmd is initialized before any AddCommand calls
 
 	// Register setup command flags
@@ -1055,7 +1061,7 @@ Required flags:
   --concurrency, -c Number of concurrent workers
 
 Authentication:
-  Provide --token OR set the token in an env var and use --token-env (default: PROXY_TOKEN, matching llm-proxy openai chat).
+  Provide --token OR set the token in an env var and use --token-env (default: PROXY_TOKEN, matching gway openai chat).
 
 Optional flags:
   --json            JSON request body for POST requests
@@ -1066,7 +1072,7 @@ Latency breakdown:
   so the tool can split upstream vs proxy latency precisely.
 `,
 		Example: `  # Proxy (local)
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "http://localhost:8080" \
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
@@ -1074,7 +1080,7 @@ Latency breakdown:
     --json '{"model":"gpt-4.1-nano","messages":[{"role":"user","content":"hi"}]}'
 
   # OpenAI (direct)
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "https://api.openai.com/v1" \
     --endpoint "/chat/completions" \
     --token "$OPENAI_API_KEY" \
@@ -1082,7 +1088,7 @@ Latency breakdown:
     --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
 
   # Show sample responses and headers per status code
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "http://localhost:8080" \
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
@@ -1536,8 +1542,8 @@ Latency breakdown:
 	benchmarkCmd.Flags().String("endpoint", "", "API endpoint to benchmark (required)")
 	benchmarkCmd.Flags().String("token", "", "Token for authentication (prefer --token-env)")
 	// --token-env keeps secrets out of shell history while still allowing users to pick their own env var name.
-	// Default matches other commands (e.g. llm-proxy openai chat).
-	benchmarkCmd.Flags().String("token-env", "PROXY_TOKEN", "Environment variable name containing the token (default: PROXY_TOKEN; matches llm-proxy openai chat)")
+	// Default matches other commands (e.g. gway openai chat).
+	benchmarkCmd.Flags().String("token-env", "PROXY_TOKEN", "Environment variable name containing the token (default: PROXY_TOKEN; matches gway openai chat)")
 	benchmarkCmd.Flags().IntP("requests", "r", 1, "Total number of requests to send (required)")
 	benchmarkCmd.Flags().IntP("concurrency", "c", 1, "Number of concurrent workers (required)")
 	benchmarkCmd.Flags().String("json", "", "Optional JSON string to use as the POST body for each request")

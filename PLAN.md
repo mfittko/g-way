@@ -62,7 +62,7 @@ This document outlines the implementation plan for a transparent proxy for OpenA
    - The event bus is always enabled by default, with a larger buffer for high-throughput scenarios.
    - Middleware captures and restores the request body for all events, and the event context is richer for diagnostics and debugging.
    - The proxy/middleware emits events to the event bus; one or more dispatcher services subscribe and deliver events to their respective backends (file, Helicone, Lunary, AWS EventBridge, etc.).
-   - **File Logging**: Persistent event logging is now handled by a file dispatcher, either via the new `dispatcher` CLI command or the `--file-event-log` flag on the server. The dispatcher writes events to a JSONL file, with event transformation (e.g., OpenAI) applied before writing.
+   - **File Logging**: Persistent event logging is now handled by a file dispatcher, either via the new `dispatcher` CLI command or, with the in-memory bus only, the `--file-event-log` flag on the server. The dispatcher writes events to a JSONL file, with event transformation (e.g., OpenAI) applied before writing.
    - **Error Handling & Retry Strategies:**
      - The event bus and all dispatchers implement robust error handling and retry logic, with exponential backoff and dead-letter/fallback mechanisms.
      - All errors, retries, and failures are logged and exposed via metrics for monitoring and alerting.
@@ -176,7 +176,7 @@ _Optional/experimental features (e.g., alerting, tracing, benchmarks) are tracke
 - Implement async event bus (in-memory and Redis backends) with fan-out, batching, retry logic, and graceful shutdown.
 - Refactor middleware to emit all API instrumentation events to the event bus, capturing and restoring request bodies and providing richer event context.
 - Implement dispatcher CLI with pluggable backends (file, Helicone, CloudWatch, etc.).
-- File logging is handled by the file dispatcher (run as a CLI with `--service file`) or via the `--file-event-log` flag on the server.
+- File logging is handled by the file dispatcher (run as a CLI with `--service file`) or, with the in-memory bus only, via the `--file-event-log` flag on the server.
 - All event delivery is async, batched, and non-blocking.
 - zap logger remains for app-level logs only.
 - Add configuration for enabling/disabling dispatchers and event bus backends.
@@ -487,5 +487,5 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 
 ## Migration/Upgrade Notes
 - The event bus is now always enabled by default; configuration options have changed.
-- For persistent event logging, use the new dispatcher command or the `--file-event-log` flag.
+- For persistent event logging, use the new dispatcher command or, with the in-memory bus only, the `--file-event-log` flag.
 - OpenAI token counting is now accurate and uses tiktoken-go for all prompt/completion calculations.

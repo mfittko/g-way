@@ -184,7 +184,7 @@ OBSERVABILITY_BUFFER_SIZE=10000
 ### Redis Streams Event Bus (Recommended for Production)
 
 ```bash
-# Use Redis Streams for distributed event handling with guaranteed delivery
+# Use Redis Streams for distributed event handling with at-least-once delivery
 LLM_PROXY_EVENT_BUS=redis-streams
 REDIS_ADDR=redis:6379
 REDIS_STREAM_KEY=llm-proxy-events
