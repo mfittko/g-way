@@ -167,6 +167,42 @@ func TestSetupConfig_WriteConfigFile(t *testing.T) {
 		}
 	})
 
+	t.Run("refuses an existing file", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "existing.env")
+		if err := os.WriteFile(configPath, []byte("ENCRYPTION_KEY=invented\n"), 0600); err != nil {
+			t.Fatalf("failed to create test file: %v", err)
+		}
+		config := &SetupConfig{
+			ConfigPath:   configPath,
+			OpenAIAPIKey: "sk-test-key",
+			DatabasePath: filepath.Join(tmpDir, "test.db"),
+			ListenAddr:   ":8080",
+		}
+
+		err := config.WriteConfigFile()
+		if err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("error = %v, want a refusal", err)
+		}
+		content, err := os.ReadFile(configPath)
+		if err != nil || string(content) != "ENCRYPTION_KEY=invented\n" {
+			t.Errorf("file changed: content %q, error %v", content, err)
+		}
+	})
+
+	t.Run("fails if the file cannot be created", func(t *testing.T) {
+		config := &SetupConfig{
+			ConfigPath:   filepath.Join(t.TempDir(), strings.Repeat("x", 300)), // longer than a file name can be
+			OpenAIAPIKey: "sk-test-key",
+			DatabasePath: filepath.Join(tmpDir, "test.db"),
+			ListenAddr:   ":8080",
+		}
+
+		err := config.WriteConfigFile()
+		if err == nil || !strings.Contains(err.Error(), "failed to create config file") {
+			t.Errorf("error = %v, want a create error", err)
+		}
+	})
+
 	t.Run("validates before writing", func(t *testing.T) {
 		config := &SetupConfig{
 			ConfigPath: filepath.Join(tmpDir, "invalid.env"),
