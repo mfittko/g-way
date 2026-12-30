@@ -121,8 +121,6 @@ func safeRawMessageOrBase64(data []byte, headers map[string][]string) (json.RawM
 	// Try direct JSON unmarshal if not already tried
 	if decompressErr != nil && json.Unmarshal(data, &js) == nil {
 		return js, ""
-	} else if decompressErr != nil {
-		log.Printf("[transformer] The compressed body is not valid JSON")
 	}
 	// If valid UTF-8, try to parse as JSON string or OpenAI event stream
 	if utf8.Valid(decompressed) {
