@@ -686,7 +686,8 @@ The dispatcher checks the backlog three times per `REDIS_STREAM_CLAIM_TIME`, whi
 - The number of unread events is the `lag` of `XINFO GROUPS`. It needs Redis 7.0 or newer. An older version reports no lag, so the dispatcher counts only the pending events.
 - Redis cannot always calculate the lag, for example after somebody deleted entries from the stream. The dispatcher then logs `[eventbus] Warning: Redis cannot report the backlog of group llm-proxy-dispatchers`.
 - When Redis does not answer, the dispatcher logs `[eventbus] Failed to read the backlog` with the error.
-- Redis can delete undelivered events without an earlier warning in two cases:
+- Redis can delete undelivered events without an earlier warning in these cases:
+  - No dispatcher of the consumer group runs, so nothing checks the backlog.
   - The backlog grows from below 80 percent to above the limit between two checks.
   - A single old event stays pending while more newer events than the limit arrive. Redis then deletes the old event, although the backlog is small.
 - A higher limit needs more memory in Redis. One entry with a 100 KB response uses about 134 KB, so 10000 such entries use about 1.3 GB.
