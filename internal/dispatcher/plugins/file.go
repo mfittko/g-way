@@ -1,9 +1,11 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/sofatutor/llm-proxy/internal/dispatcher"
@@ -13,6 +15,8 @@ import (
 type FilePlugin struct {
 	filePath string
 	file     *os.File
+	partial  []byte // encoded batch of a write that stopped
+	written  int    // number of bytes of partial that are in the file
 }
 
 // NewFilePlugin creates a new file plugin
@@ -45,21 +49,29 @@ func (p *FilePlugin) SendEvents(ctx context.Context, events []dispatcher.EventPa
 		return fmt.Errorf("file plugin not initialized")
 	}
 
+	var data []byte
 	for _, event := range events {
 		line, err := json.Marshal(event)
 		if err != nil {
-			return fmt.Errorf("failed to marshal event: %w", err)
+			return &dispatcher.PermanentBackendError{Msg: "failed to encode an event for the file"}
 		}
-
-		// Write JSON line with newline
-		if _, err := p.file.Write(append(line, '\n')); err != nil {
-			return fmt.Errorf("failed to write to file: %w", err)
-		}
+		data = append(append(data, line...), '\n')
 	}
 
-	// Ensure data is written to disk
+	// Continue a write that stopped, but never with another batch
+	if !bytes.Equal(data, p.partial) {
+		p.partial, p.written = data, 0
+	}
+	n, err := p.file.Write(data[p.written:])
+	p.written += n
+	if err != nil {
+		return fmt.Errorf("failed to write to file: %w", err)
+	}
+	p.partial, p.written = nil, 0
+
+	// The batch is in the file, so another attempt would only append it again.
 	if err := p.file.Sync(); err != nil {
-		return fmt.Errorf("failed to sync file: %w", err)
+		log.Printf("[file] Failed to sync: %v", err)
 	}
 
 	return nil

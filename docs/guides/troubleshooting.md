@@ -463,13 +463,17 @@ A restart of the admin service signs out every administrator, also with "Keep me
 **Causes**:
 - Redis TTL/trimming before dispatcher reads
 - Dispatcher falling behind
+- The backend refuses an event. The dispatcher logs `Dropping events that the backend does not accept` with the request IDs.
+- The dispatcher waits for the backend, for example because of a wrong API key. It logs `Failed to send batch, retrying with exponential backoff` with the status.
 
 **Solutions**:
 - Increase Redis retention settings
-- Scale dispatcher batch size
+- Correct the API key or the endpoint if the log shows status 401, 403 or 404
+- For the file service, increase `--batch-size`. It has no effect for Lunary and Helicone, which get one event in each request and up to 20 requests at the same time.
+- Run more dispatcher instances with the same `REDIS_CONSUMER_GROUP`
 - Monitor dispatcher lag
 
-See [Instrumentation Guide - Production Reliability](instrumentation.md#production-reliability-warning-event-retention--loss).
+See [Instrumentation Guide - Redis Streams Backend](../observability/instrumentation.md#redis-streams-backend-recommended-for-production).
 
 ## Performance Issues
 

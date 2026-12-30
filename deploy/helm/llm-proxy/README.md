@@ -773,7 +773,7 @@ The dispatcher is an optional separate workload that consumes events from the ev
 | `dispatcher.apiKey.existingSecret.name` | Name of existing Secret containing API key | `""` |
 | `dispatcher.apiKey.existingSecret.key` | Key within the Secret for API key | `"DISPATCHER_API_KEY"` |
 | `dispatcher.config.bufferSize` | Event bus buffer size | `1000` |
-| `dispatcher.config.batchSize` | Events per batch | `100` |
+| `dispatcher.config.batchSize` | Events in each write. Applies only to the `file` service. `lunary` and `helicone` get one event in each request. | `100` |
 | `dispatcher.persistence.enabled` | Enable PVC for file backend | `true` |
 | `dispatcher.persistence.size` | PVC size | `10Gi` |
 | `dispatcher.persistence.storageClass` | Storage class for PVC | `""` |
