@@ -92,13 +92,13 @@ flowchart TD
     Request["Client Request"] --> Middleware
     
     subgraph Middleware["Middleware Chain"]
-        RequestID["Request ID Middleware"] --> Logging["Logging Middleware"]
+        Timeout["Timeout Middleware (idle limit)"] --> RequestID["Request ID Middleware"]
+        RequestID --> Logging["Logging Middleware"]
         Logging --> Cache["Cache Middleware"]
         Cache --> Instrumentation["Instrumentation Middleware"]
         Instrumentation --> Audit["Audit Middleware"]
         Audit --> Validation["Token Validation Middleware"] 
-        Validation --> Timeout["Timeout Middleware"]
-        Timeout --> Metrics["Metrics Middleware"]
+        Validation --> Metrics["Metrics Middleware"]
     end
     
     Middleware --> Director["Director Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]

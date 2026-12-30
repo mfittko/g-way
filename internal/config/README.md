@@ -73,7 +73,7 @@ The `Config` struct is organized into logical sections:
 | Field | Type | Description | Default |
 |-------|------|-------------|---------|
 | `ListenAddr` | `string` | Server listen address | `:8080` |
-| `RequestTimeout` | `time.Duration` | Upstream API request timeout | `30s` |
+| `RequestTimeout` | `time.Duration` | Limit for receiving a request, and for responses of all routes outside `/v1/` | `30s` |
 | `MaxRequestSize` | `int64` | Max incoming request size (bytes) | `10485760` (10MB) |
 | `MaxConcurrentReqs` | `int` | Max concurrent requests | `100` |
 

@@ -65,10 +65,11 @@ type ProxyConfig struct {
 	// AllowedMethods is a whitelist of HTTP methods that can be used
 	AllowedMethods []string
 
-	// RequestTimeout is the maximum duration for a complete request
+	// RequestTimeout is the idle limit of a call. The call ends when the client gets no response
+	// data for this time. A value of 0 or less means 10 minutes.
 	RequestTimeout time.Duration
 
-	// ResponseHeaderTimeout is the time to wait for response headers
+	// ResponseHeaderTimeout is an optional shorter limit for the upstream response header. 0 means none.
 	ResponseHeaderTimeout time.Duration
 
 	// FlushInterval is how often to flush streaming responses

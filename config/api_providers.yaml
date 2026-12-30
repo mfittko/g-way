@@ -56,10 +56,13 @@ apis:
       # - DELETE
       - OPTIONS
     
-    # Timeout settings in seconds
+    # Timeout settings
     timeouts:
-      request: 120s
-      response_header: 30s
+      # Idle limit: a call ends when the client gets no response data for this time.
+      # The built-in fallback config has the same value.
+      # Optional: response_header sets a shorter limit for the upstream response header.
+      # A non-streamed answer sends its header only when the generation is complete.
+      request: 600s
       idle_connection: 90s
       flush_interval: 10ms
     
@@ -98,8 +101,7 @@ apis:
     allowed_methods:
       - POST
     timeouts:
-      request: 120s
-      response_header: 30s
+      request: 600s
       idle_connection: 90s
       flush_interval: 10ms
     connection:
@@ -121,8 +123,7 @@ apis:
   #     - GET
   #     - POST
   #   timeouts:
-  #     request: 60s
-  #     response_header: 20s
+  #     request: 600s
   #     idle_connection: 60s
   #     flush_interval: 200ms
   #   connection:

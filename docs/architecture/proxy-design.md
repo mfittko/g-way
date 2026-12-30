@@ -73,9 +73,9 @@ The core proxy component that orchestrates request/response handling:
 
 Middleware functions that process requests before they reach the proxy:
 
-1. **LoggingMiddleware**: Logs request details with timing information
-2. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
-3. **TimeoutMiddleware**: Adds a context timeout to limit request duration
+1. **TimeoutMiddleware**: Outermost middleware. Ends a call when the client gets no response data for the time of `timeouts.request`
+2. **LoggingMiddleware**: Logs request details with timing information
+3. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
 4. **MetricsMiddleware**: Collects performance metrics on requests
 
 ### Request Processing Flow
@@ -119,7 +119,7 @@ The proxy is designed to be highly configurable:
 
 1. **Target API**: Change base URL in configuration to proxy to any API
 2. **Allowed Endpoints/Methods**: Configure security restrictions
-3. **Timeout Settings**: Control request timeouts, response header timeouts, and streaming flush intervals
+3. **Timeout Settings**: Control the idle limit of a call, the optional response header limit, and streaming flush intervals
 4. **Connection Pooling**: Fine-tune connection settings for optimal performance
 
 ## Testing Strategy
