@@ -135,15 +135,15 @@ func (m *MigrationRunner) Down() error {
 func (m *MigrationRunner) postgresProvider() (*goose.Provider, error) {
 	// The provider looks for its version table only in the current schema. If the table is in another
 	// schema of the search_path, the provider would create a second one and run all migrations again.
-	var tableSchema, currentSchema string
+	var tableSchema, searchPath, currentSchema string
 	err := m.db.QueryRow(`
-		SELECT n.nspname, current_schema()
+		SELECT n.nspname, quote_ident(n.nspname), current_schema()
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE c.oid = to_regclass($1) AND n.nspname <> current_schema()
-	`, goose.DefaultTablename).Scan(&tableSchema, &currentSchema)
+	`, goose.DefaultTablename).Scan(&tableSchema, &searchPath, &currentSchema)
 	if err == nil {
 		return nil, fmt.Errorf("the version table %s is in schema %q, but the current schema is %q; set search_path=%s in DATABASE_URL",
-			goose.DefaultTablename, tableSchema, currentSchema, tableSchema)
+			goose.DefaultTablename, tableSchema, currentSchema, searchPath)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("failed to find the schema of the version table: %w", err)

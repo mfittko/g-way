@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,36 +248,46 @@ func TestPostgresIntegration_NothingPendingNeedsNoLock(t *testing.T) {
 }
 
 func TestPostgresIntegration_VersionTableInOtherSchema(t *testing.T) {
-	u := newPostgresDatabase(t)
-	dir := migrationsDir(t, "-- +goose Up\nCREATE TABLE a (id int);\n-- +goose Down\nDROP TABLE a;\n")
-	db := openPostgres(t, u)
-	runner := NewMigrationRunner(db, dir)
-	require.NoError(t, runner.Up())
+	// The second name needs SQL quotes, because PostgreSQL folds an unquoted name to lower case.
+	for _, quoted := range []string{"public", `"MyApp"`} {
+		schema := strings.Trim(quoted, `"`)
+		t.Run(schema, func(t *testing.T) {
+			u := newPostgresDatabase(t)
+			query := u.Query()
+			// As in the default search_path, the schema with the name of the user comes first.
+			query.Set("search_path", `"$user",`+quoted)
+			u.RawQuery = query.Encode()
+			dir := migrationsDir(t, "-- +goose Up\nCREATE TABLE a (id int);\n-- +goose Down\nDROP TABLE a;\n")
+			db := openPostgres(t, u)
+			_, err := db.Exec("CREATE SCHEMA IF NOT EXISTS " + quoted)
+			require.NoError(t, err)
+			runner := NewMigrationRunner(db, dir)
+			require.NoError(t, runner.Up())
 
-	// The default search_path starts with the schema that has the name of the user.
-	_, err := db.Exec("CREATE SCHEMA AUTHORIZATION CURRENT_USER")
-	require.NoError(t, err)
-	var user string
-	require.NoError(t, db.QueryRow("SELECT current_schema()").Scan(&user))
-	require.NotEqual(t, "public", user)
-	writeMigrationFile(t, dir, "00002_b.sql", "-- +goose Up\nCREATE TABLE b (id int);\n")
+			_, err = db.Exec("CREATE SCHEMA AUTHORIZATION CURRENT_USER")
+			require.NoError(t, err)
+			var user string
+			require.NoError(t, db.QueryRow("SELECT current_schema()").Scan(&user))
+			require.NotEqual(t, schema, user)
+			writeMigrationFile(t, dir, "00002_b.sql", "-- +goose Up\nCREATE TABLE b (id int);\n")
 
-	for _, run := range []func() error{runner.Up, runner.Down} {
-		err := run()
-		require.ErrorContains(t, err, `"public"`)
-		assert.ErrorContains(t, err, fmt.Sprintf("%q", user))
-		assert.ErrorContains(t, err, "set search_path=public in DATABASE_URL")
+			for _, run := range []func() error{runner.Up, runner.Down} {
+				err := run()
+				require.ErrorContains(t, err, fmt.Sprintf("is in schema %q", schema))
+				assert.ErrorContains(t, err, fmt.Sprintf("%q", user))
+				assert.ErrorContains(t, err, "set search_path="+quoted+" in DATABASE_URL")
+			}
+			assert.Zero(t, queryInt(t, db, "SELECT count(*) FROM pg_tables WHERE schemaname = $1", user))
+			assert.Equal(t, 2, queryInt(t, db, "SELECT count(*) FROM pg_tables WHERE schemaname = $1", schema),
+				"only a and goose_db_version may exist")
+
+			query.Set("search_path", quoted)
+			u.RawQuery = query.Encode()
+			recovered := openPostgres(t, u)
+			require.NoError(t, NewMigrationRunner(recovered, dir).Up(), "the recovery in the error must work")
+			assert.Zero(t, queryInt(t, recovered, "SELECT count(*) FROM "+quoted+".b"))
+		})
 	}
-	assert.Zero(t, queryInt(t, db, "SELECT count(*) FROM pg_tables WHERE schemaname = $1", user))
-	assert.Equal(t, 2, queryInt(t, db, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"),
-		"only a and goose_db_version may exist")
-
-	query := u.Query()
-	query.Set("search_path", "public")
-	u.RawQuery = query.Encode()
-	recovered := openPostgres(t, u)
-	require.NoError(t, NewMigrationRunner(recovered, dir).Up(), "the recovery in the error must work")
-	assert.Zero(t, queryInt(t, recovered, "SELECT count(*) FROM public.b"))
 }
 
 func TestPostgresIntegration_SetupErrors(t *testing.T) {
