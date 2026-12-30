@@ -445,10 +445,10 @@ The Prometheus endpoint exposes the following metrics:
 
 | Label | Values |
 |-------|--------|
-| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. |
+| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
 | `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
-| `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. |
+| `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
 | `source` | Who answered: `provider`, `proxy` or `cache`. |
 
 The proxy reads the model of `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/responses` and `/v1/messages`.
