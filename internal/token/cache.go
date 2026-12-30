@@ -323,25 +323,24 @@ func (cv *CachedValidator) cacheToken(ctx context.Context, tokenID string) {
 	}
 }
 
-// InvalidateToken removes the token with the given ID (UUID) from the cache.
+// InvalidateToken removes every entry of the token with the given ID (UUID) from the cache.
 // It searches by ID, because a caller of the management API does not know the token string.
+// One ID can have several keys, because a case-insensitive database also finds a case variant of the token string.
 // On a nil validator it does nothing.
 func (cv *CachedValidator) InvalidateToken(id string) {
 	if cv == nil {
 		return
 	}
-	var tokenString string
-	found := false
+	var keys []string
 	cv.cacheMutex.RLock()
 	for key, entry := range cv.cache {
 		if entry.Data.ID == id {
-			tokenString, found = key, true
-			break
+			keys = append(keys, key)
 		}
 	}
 	cv.cacheMutex.RUnlock()
-	if found {
-		cv.invalidateCache(tokenString)
+	for _, key := range keys {
+		cv.invalidateCache(key)
 	}
 }
 

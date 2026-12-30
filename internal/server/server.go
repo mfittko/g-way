@@ -1756,7 +1756,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 	// Check if already inactive
 	if !tokenData.IsActive {
 		// Another process can have revoked the token while this process still caches it.
-		s.tokenCache.InvalidateToken(tokenID)
+		// Use the stored ID, because PostgreSQL and MySQL also find an uppercase ID from the URL.
+		s.tokenCache.InvalidateToken(tokenData.ID)
 		s.logger.Warn("token already revoked", zap.String("token_id", tokenID), zap.String("request_id", requestID))
 
 		// Audit: token revoke success (idempotent)
