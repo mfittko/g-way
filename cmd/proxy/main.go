@@ -229,7 +229,7 @@ func runInteractiveSetup() {
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
-		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
+		fmt.Println("You can run migrations manually later with: gway migrate up")
 	}
 }
 
@@ -278,7 +278,7 @@ func runNonInteractiveSetup() {
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
-		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
+		fmt.Println("You can run migrations manually later with: gway migrate up")
 	}
 }
 
@@ -504,7 +504,7 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 
 func init() {
 	// Initialize root command
-	cobraRoot := &cobra.Command{Use: "llm-proxy"}
+	cobraRoot := &cobra.Command{Use: "gway"}
 	rootCmd = cobraRoot // Ensure rootCmd is initialized before any AddCommand calls
 
 	// Register setup command flags
@@ -1061,7 +1061,7 @@ Required flags:
   --concurrency, -c Number of concurrent workers
 
 Authentication:
-  Provide --token OR set the token in an env var and use --token-env (default: PROXY_TOKEN, matching llm-proxy openai chat).
+  Provide --token OR set the token in an env var and use --token-env (default: PROXY_TOKEN, matching gway openai chat).
 
 Optional flags:
   --json            JSON request body for POST requests
@@ -1072,7 +1072,7 @@ Latency breakdown:
   so the tool can split upstream vs proxy latency precisely.
 `,
 		Example: `  # Proxy (local)
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "http://localhost:8080" \
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
@@ -1080,7 +1080,7 @@ Latency breakdown:
     --json '{"model":"gpt-4.1-nano","messages":[{"role":"user","content":"hi"}]}'
 
   # OpenAI (direct)
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "https://api.openai.com/v1" \
     --endpoint "/chat/completions" \
     --token "$OPENAI_API_KEY" \
@@ -1088,7 +1088,7 @@ Latency breakdown:
     --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
 
   # Show sample responses and headers per status code
-  llm-proxy benchmark \
+  gway benchmark \
     --base-url "http://localhost:8080" \
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
@@ -1542,8 +1542,8 @@ Latency breakdown:
 	benchmarkCmd.Flags().String("endpoint", "", "API endpoint to benchmark (required)")
 	benchmarkCmd.Flags().String("token", "", "Token for authentication (prefer --token-env)")
 	// --token-env keeps secrets out of shell history while still allowing users to pick their own env var name.
-	// Default matches other commands (e.g. llm-proxy openai chat).
-	benchmarkCmd.Flags().String("token-env", "PROXY_TOKEN", "Environment variable name containing the token (default: PROXY_TOKEN; matches llm-proxy openai chat)")
+	// Default matches other commands (e.g. gway openai chat).
+	benchmarkCmd.Flags().String("token-env", "PROXY_TOKEN", "Environment variable name containing the token (default: PROXY_TOKEN; matches gway openai chat)")
 	benchmarkCmd.Flags().IntP("requests", "r", 1, "Total number of requests to send (required)")
 	benchmarkCmd.Flags().IntP("concurrency", "c", 1, "Number of concurrent workers (required)")
 	benchmarkCmd.Flags().String("json", "", "Optional JSON string to use as the POST body for each request")

@@ -15,7 +15,9 @@ TEST_CMD := $(if $(shell test -x "$(GOTESTSUM)" && echo "exists"),$(GOTESTSUM) -
 
 # Binary names
 BINDIR=bin
-PROXY_BINARY=$(BINDIR)/llm-proxy
+PROXY_BINARY=$(BINDIR)/gway
+# The former command name, a link to the binary
+PROXY_LINK=$(BINDIR)/llm-proxy
 IMAGE?=llm-proxy:latest
 RUN_FLAGS?=--rm
 MOUNTS?=-v $(PWD)/tmp/llm-proxy-data:/app/data
@@ -24,6 +26,7 @@ all: test build
 
 build: | $(BINDIR)
 	$(GOBUILD) -o $(PROXY_BINARY) ./cmd/proxy
+	ln -sf gway $(PROXY_LINK)
 
 $(BINDIR):
 	@mkdir -p $(BINDIR)
@@ -78,7 +81,7 @@ lint:
 
 clean:
 	$(GOCLEAN)
-	rm -f $(PROXY_BINARY)
+	rm -f $(PROXY_BINARY) $(PROXY_LINK)
 
 run: build
 	./$(PROXY_BINARY)
@@ -121,6 +124,9 @@ docker-smoke:
 	echo "Healthcheck failed"; \
 	docker logs llm-proxy || true; \
 	exit 1
+	# Both command names must work without a path
+	docker exec llm-proxy gway --help >/dev/null
+	docker exec llm-proxy llm-proxy --help >/dev/null
 
 
 # API documentation

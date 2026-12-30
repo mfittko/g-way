@@ -17,6 +17,12 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 - **Weak management tokens stop the start** ([#34](https://github.com/mfittko/g-way/issues/34)): The proxy and the admin service exit at the start if `MANAGEMENT_TOKEN` has fewer than 16 characters or is the example value of `.env.example`. `llm-proxy setup` refuses the same tokens and writes no file. The error names the reason and the command `openssl rand -base64 32`. Before the update, set a new value for both services if your token is weak. Scripts and CLI calls that use the old token need the new one.
 - **Cache and `Vary`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer caches a response that varies on a request header other than `Accept`, `Accept-Encoding`, `Accept-Language` or `Origin`, also when the client asks for a lifetime.
 - **Cache entries** ([#29](https://github.com/mfittko/g-way/issues/29)): Entries from an earlier version are no longer used. In Redis, they end with their lifetime.
+- **The command is now `gway`** ([#70](https://github.com/mfittko/g-way/issues/70)): `llm-proxy` continues to work as a second name of the same program, with the same commands, flags, settings, data and exit codes. These points differ:
+  - The help, the usage text after an error and some messages show `gway`. A script that compares this text needs a change.
+  - `completion` writes a script for `gway`, also when you run `llm-proxy completion`. A profile that runs `source <(llm-proxy completion bash)` then completes `gway` and no longer `llm-proxy`. A completion file from an earlier version continues to work for `llm-proxy`.
+  - In the container, the process has the name `gway`. A check such as `pgrep llm-proxy` needs the new name.
+  - In the image and in `bin/`, `llm-proxy` is a symbolic link to `gway`. `cp` and `COPY --from` copy the program. `docker cp` copies only the link, so use `-L` or the path `/app/bin/gway`.
+  - Images up to `v0.2.0` have no `gway`. Before a rollback, change scripts that call `gway` back to `llm-proxy`.
 
 ### Fixed
 

@@ -28,7 +28,7 @@ const (
 	brokenLineMarker      = "QBA1QBB2QBC3QBD4QBE5QB"
 )
 
-// cliChildMarker makes the test binary behave like the llm-proxy binary.
+// cliChildMarker makes the test binary behave like the gway binary.
 // The daemon inherits it, so "server -d" starts a server and not the tests.
 const cliChildMarker = "LLM_PROXY_TEST_CLI_CHILD"
 
@@ -40,7 +40,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// newCLIChild prepares "llm-proxy <args>" with only the given environment in a new directory without a .env file.
+// newCLIChild prepares "gway <args>" with only the given environment in a new directory without a .env file.
 // The cleanup stops the child and the processes that it started.
 func newCLIChild(t *testing.T, env []string, args ...string) *exec.Cmd {
 	t.Helper()
