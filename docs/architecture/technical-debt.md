@@ -187,7 +187,7 @@ This register tracks all known technical debt, workarounds, and future improveme
 **GitHub Issue**: [#116](https://github.com/sofatutor/llm-proxy/issues/116) (included in optimizations)
 
 **Description**:
-- Proxy is intentionally minimal (authorization header replacement and the `include_usage` option, see [Key Design Principles](architecture.md#key-design-principles))
+- Proxy is intentionally minimal (authorization header replacement, the `include_usage` option and decompressed answers on four paths, see [Key Design Principles](architecture.md#key-design-principles))
 - No pluggable transformation pipeline
 - Future providers may need custom transformations
 - Would require middleware-style architecture

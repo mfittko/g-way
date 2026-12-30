@@ -187,11 +187,31 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 }
 
 const (
-	// maxTailBytes is the size of the stream end that is kept after the capture limit.
+	// maxTailBytes is the capacity of a TailBuffer.
 	maxTailBytes = 16 * 1024
 	// truncationMarker is an SSE comment that replaces the dropped middle of a long stream.
 	truncationMarker = ": response truncated by llm-proxy\n\n"
 )
+
+// TailBuffer keeps the last 16 KB of the appended bytes.
+type TailBuffer struct {
+	buf     []byte
+	dropped bool
+}
+
+// Append adds b and drops the oldest bytes beyond the capacity.
+func (t *TailBuffer) Append(b []byte) {
+	if over := len(t.buf) + len(b) - maxTailBytes; over > 0 {
+		t.dropped = true
+		fromTail := min(over, len(t.buf))
+		t.buf = t.buf[:copy(t.buf, t.buf[fromTail:])]
+		b = b[over-fromTail:]
+	}
+	t.buf = append(t.buf, b...)
+}
+
+// Bytes returns the kept bytes. They are valid until the next Append.
+func (t *TailBuffer) Bytes() []byte { return t.buf }
 
 // captureResponseWriter wraps http.ResponseWriter to capture status and body while supporting streaming.
 type captureResponseWriter struct {
@@ -200,8 +220,7 @@ type captureResponseWriter struct {
 	body          bytes.Buffer
 	maxBodyBytes  int64
 	capturedBytes int64
-	tail          []byte // last bytes after the capture limit, for uncompressed event streams only
-	dropped       bool   // bytes between body and tail were dropped
+	tail          TailBuffer // last bytes after the capture limit, for uncompressed event streams only
 }
 
 func (w *captureResponseWriter) WriteHeader(code int) {
@@ -227,7 +246,7 @@ func (w *captureResponseWriter) Write(b []byte) (int, error) {
 		}
 	}
 	if len(uncaptured) > 0 && w.isPlainEventStream() {
-		w.keepTail(uncaptured)
+		w.tail.Append(uncaptured)
 	}
 	return w.ResponseWriter.Write(b)
 }
@@ -237,21 +256,10 @@ func (w *captureResponseWriter) isPlainEventStream() bool {
 		strings.HasPrefix(strings.ToLower(w.Header().Get("Content-Type")), "text/event-stream")
 }
 
-// keepTail appends b to the tail and drops the oldest bytes beyond maxTailBytes.
-func (w *captureResponseWriter) keepTail(b []byte) {
-	if over := len(w.tail) + len(b) - maxTailBytes; over > 0 {
-		w.dropped = true
-		fromTail := min(over, len(w.tail))
-		w.tail = w.tail[:copy(w.tail, w.tail[fromTail:])]
-		b = b[over-fromTail:]
-	}
-	w.tail = append(w.tail, b...)
-}
-
 // eventBody returns the captured body with the tail of a long stream, so that the final usage chunk survives.
 func (w *captureResponseWriter) eventBody() []byte {
-	head, tail := w.body.Bytes(), w.tail
-	if !w.dropped {
+	head, tail := w.body.Bytes(), w.tail.Bytes()
+	if !w.tail.dropped {
 		return append(head, tail...)
 	}
 	// Keep whole lines only: a cut character would make the whole body invalid UTF-8.

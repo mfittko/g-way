@@ -717,8 +717,8 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 }
 
 // inspectRequestBody records the requested model for the project metrics. For the event of an observed
-// LLM call, it records the model and the number of image inputs, and it requests the usage chunk of a
-// streamed chat completion.
+// LLM call, it records the model and the number of image inputs. For both, it requests the usage chunk
+// of a streamed chat completion.
 // A body that is not a JSON object is forwarded unchanged.
 func inspectRequestBody(r *http.Request) {
 	info, observed := callInfoFrom(r.Context()), middleware.IsObserved(r.Context())
@@ -758,10 +758,9 @@ func inspectRequestBody(r *http.Request) {
 	if info != nil {
 		info.model = model
 	}
-	if !observed {
-		return
+	if observed {
+		middleware.SetRequestContent(r.Context(), model, countMessageImages(fields["messages"])+countMessageImages(fields["input"]))
 	}
-	middleware.SetRequestContent(r.Context(), model, countMessageImages(fields["messages"])+countMessageImages(fields["input"]))
 
 	if r.URL.Path != "/v1/chat/completions" {
 		return
@@ -879,6 +878,12 @@ func (p *TransparentProxy) Handler() http.Handler {
 
 		// Only the proxy may set the body hash of the cache key.
 		r.Header.Del("X-Body-Hash")
+
+		// Without this header, the transport asks for gzip itself and returns a plain body with readable
+		// token counts. The cache key contains the header, so remove it before the lookup.
+		if reportsUsage(r) {
+			r.Header.Del("Accept-Encoding")
+		}
 
 		// --- Token extraction and validation (moved from director) ---
 		authHeader := r.Header.Get("Authorization")

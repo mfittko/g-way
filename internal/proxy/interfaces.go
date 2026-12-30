@@ -109,7 +109,7 @@ type ProxyConfig struct {
 	// Project active guard configuration
 	EnforceProjectActive bool // Whether to enforce project active status
 
-	// ProjectMetrics adds the request metrics with the labels project, model, route, status and source
+	// ProjectMetrics adds the request and token metrics with the labels project, model, route, status, source and type
 	ProjectMetrics bool
 
 	// --- HTTP cache (global, opt-in; set programmatically, not via YAML) ---

@@ -91,7 +91,7 @@ type Config struct {
 	// Monitoring
 	EnableMetrics        bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
 	MetricsPath          string // Path for metrics endpoint
-	EnableProjectMetrics bool   // Whether the Prometheus page has the request metrics with projects and models
+	EnableProjectMetrics bool   // Whether the Prometheus page has the request and token metrics with projects and models
 
 	// Cleanup
 	TokenCleanupInterval time.Duration // Interval for cleaning up expired tokens

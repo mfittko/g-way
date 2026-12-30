@@ -189,7 +189,7 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `EnableMetrics` | `bool` | Enable metrics endpoint | `true` |
 | `MetricsPath` | `string` | Metrics endpoint path | `/metrics` |
-| `EnableProjectMetrics` | `bool` | Add request metrics by project and model to the Prometheus page | `false` |
+| `EnableProjectMetrics` | `bool` | Add request and token metrics by project and model to the Prometheus page | `false` |
 
 ### Cleanup
 

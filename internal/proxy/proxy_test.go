@@ -2123,14 +2123,15 @@ func decodeExact(t *testing.T, body []byte) map[string]any {
 
 func TestHandler_AddsIncludeUsageToStreamedChatCompletions(t *testing.T) {
 	type received struct {
-		body          []byte
-		contentLength int64
-		chunked       bool
+		body           []byte
+		contentLength  int64
+		chunked        bool
+		acceptEncoding string
 	}
 	requests := make(chan received, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		requests <- received{body, r.ContentLength, len(r.TransferEncoding) > 0}
+		requests <- received{body, r.ContentLength, len(r.TransferEncoding) > 0, r.Header.Get("Accept-Encoding")}
 	}))
 	defer upstream.Close()
 
@@ -2176,12 +2177,14 @@ func TestHandler_AddsIncludeUsageToStreamedChatCompletions(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost, front.URL+tt.path, body)
 			require.NoError(t, err)
 			req.Header.Set("Authorization", "Bearer "+observedToken)
+			req.Header.Set("Accept-Encoding", "br")
 			res, err := front.Client().Do(req)
 			require.NoError(t, err)
 			defer func() { _ = res.Body.Close() }()
 			require.Equal(t, http.StatusOK, res.StatusCode)
 
 			got := <-requests
+			assert.NotContains(t, got.acceptEncoding, "br")
 			if tt.wantOptions == "" {
 				assert.Equal(t, tt.body, string(got.body))
 				assert.Equal(t, tt.chunked, got.chunked)

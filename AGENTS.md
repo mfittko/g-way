@@ -17,7 +17,7 @@ This file provides essential context and rules for both human and AI contributor
 **What:** A transparent, secure proxy for OpenAI's API with token management, rate limiting, logging, and admin UI.
 
 **Key Features:**
-- **Transparent Proxying** - Minimal request/response transformation, authorization header replacement and the `include_usage` option (see [Key Design Principles](docs/architecture/architecture.md#key-design-principles))
+- **Transparent Proxying** - Minimal request/response transformation, authorization header replacement, the `include_usage` option and decompressed answers on four paths (see [Key Design Principles](docs/architecture/architecture.md#key-design-principles))
 - **Withering Tokens** - Short-lived tokens with expiration, revocation, and rate limiting
 - **Project-based Access Control** - Multi-tenant architecture with isolated API keys
 - **Async Event System** - Non-blocking instrumentation and observability

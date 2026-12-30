@@ -39,10 +39,12 @@ func callInfoFrom(ctx context.Context) *callInfo {
 
 // requestMetrics holds the metrics that ProxyConfig.ProjectMetrics adds.
 type requestMetrics struct {
-	requests  *prometheus.CounterVec
-	duration  *prometheus.HistogramVec
-	firstByte *prometheus.HistogramVec
-	running   prometheus.Gauge
+	requests     *prometheus.CounterVec
+	duration     *prometheus.HistogramVec
+	firstByte    *prometheus.HistogramVec
+	running      prometheus.Gauge
+	tokens       *prometheus.CounterVec
+	withoutUsage *prometheus.CounterVec
 
 	mu     sync.Mutex
 	models map[string]struct{} // names that the provider answered with a 2xx status
@@ -64,6 +66,12 @@ func newRequestMetrics() *requestMetrics {
 		running: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "llm_proxy_requests_running", Help: "Number of API requests in progress",
 		}),
+		tokens: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llm_proxy_tokens_total", Help: "Total number of tokens that the provider reported",
+		}, []string{"project", "model", "type"}),
+		withoutUsage: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llm_proxy_responses_without_usage_total", Help: "Total number of successful provider answers without token counts",
+		}, []string{"project"}),
 		models: map[string]struct{}{},
 	}
 }
@@ -72,7 +80,7 @@ func (m *requestMetrics) collectors() []prometheus.Collector {
 	if m == nil {
 		return nil
 	}
-	return []prometheus.Collector{m.requests, m.duration, m.firstByte, m.running}
+	return []prometheus.Collector{m.requests, m.duration, m.firstByte, m.running, m.tokens, m.withoutUsage}
 }
 
 // Describe implements prometheus.Collector.
@@ -89,7 +97,8 @@ func (p *TransparentProxy) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// recordProviderAnswer marks the provider as the source of res and accepts the model of a 2xx answer as a label.
+// recordProviderAnswer marks the provider as the source of res. For a 2xx answer, it accepts the model as a label
+// and counts the tokens. Call it before anything reads the body of res.
 func (p *TransparentProxy) recordProviderAnswer(res *http.Response) {
 	info := callInfoFrom(res.Request.Context())
 	// The proxy supports no protocol switch and answers 502 itself.
@@ -101,6 +110,7 @@ func (p *TransparentProxy) recordProviderAnswer(res *http.Response) {
 		return
 	}
 	m := p.requestMetrics
+	m.recordUsage(res, info)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.models) < maxModelLabels && info.model != "" {

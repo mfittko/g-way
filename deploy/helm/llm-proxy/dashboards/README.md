@@ -195,8 +195,10 @@ The dashboard uses the following Prometheus metrics exposed by LLM Proxy:
 | `llm_proxy_request_duration_seconds` | histogram | `model`, `route` |
 | `llm_proxy_time_to_first_byte_seconds` | histogram | `model`, `route` |
 | `llm_proxy_requests_running` | gauge | none |
+| `llm_proxy_tokens_total` | counter | `project`, `model`, `type` |
+| `llm_proxy_responses_without_usage_total` | counter | `project` |
 
-For complete metrics documentation, see [docs/observability/instrumentation.md](../../../docs/observability/instrumentation.md).
+For complete metrics documentation, see [docs/observability/instrumentation.md](../../../../docs/observability/instrumentation.md).
 
 ## Example Queries
 

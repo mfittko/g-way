@@ -474,7 +474,7 @@ The chart supports optional Prometheus metrics scraping in two modes:
 
 #### Project Metrics and the Ingress Check
 
-With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests and tokens by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
 
 The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
 
@@ -625,6 +625,8 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_request_duration_seconds` - Histogram of the duration of provider answers by `model` and `route`
 - `llm_proxy_time_to_first_byte_seconds` - Histogram of the time to the first byte of provider answers by `model` and `route`
 - `llm_proxy_requests_running` - Requests in progress
+- `llm_proxy_tokens_total` - Tokens that the provider reported by `project`, `model` and `type`
+- `llm_proxy_responses_without_usage_total` - Provider answers without token counts by `project`
 
 **Go Runtime Metrics:**
 - `llm_proxy_goroutines` - Number of goroutines
@@ -633,7 +635,7 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_gc_runs_total` - Total GC runs
 - And more...
 
-See [Instrumentation Documentation](../../docs/observability/instrumentation.md#prometheus-metrics-endpoint) for complete metric list and example queries.
+See [Instrumentation Documentation](../../../docs/observability/instrumentation.md#prometheus-metrics-endpoint) for complete metric list and example queries.
 
 ### Resource Limits
 
