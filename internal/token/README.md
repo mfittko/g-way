@@ -158,7 +158,7 @@ See [Distributed Rate Limiting Documentation](../../docs/observability/distribut
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `TTL` | Time-to-live for cache entries | 5 minutes |
+| `TTL` | Time-to-live for cache entries | 30 seconds |
 | `MaxSize` | Maximum number of cached entries | 1000 |
 | `EnableCleanup` | Enable automatic cache cleanup | true |
 | `CleanupInterval` | Interval between cleanup runs | 1 minute |
@@ -195,7 +195,7 @@ See [Distributed Rate Limiting Documentation](../../docs/observability/distribut
 
 | Symptom | Cause | Solution |
 |---------|-------|----------|
-| Stale data after update | Cache TTL | Reduce TTL or clear cache |
+| Stale data after update | Another process changed the token | Wait for the TTL, or call `InvalidateToken` with the token ID |
 | High memory usage | Large cache | Reduce MaxSize |
 | Slow validation | Cache misses | Increase MaxSize or TTL |
 

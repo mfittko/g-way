@@ -71,7 +71,7 @@ type CachedValidator struct {
 
 // CacheOptions defines the options for the token cache
 type CacheOptions struct {
-	// Time-to-live for cache entries (default: 5 minutes)
+	// Time-to-live for cache entries (default: 30 seconds)
 	TTL time.Duration
 
 	// Maximum size of the cache (default: 1000)
@@ -87,7 +87,7 @@ type CacheOptions struct {
 // DefaultCacheOptions returns the default cache options
 func DefaultCacheOptions() CacheOptions {
 	return CacheOptions{
-		TTL:             5 * time.Minute,
+		TTL:             30 * time.Second,
 		MaxSize:         1000,
 		EnableCleanup:   true,
 		CleanupInterval: 1 * time.Minute,
@@ -320,6 +320,28 @@ func (cv *CachedValidator) cacheToken(ctx context.Context, tokenID string) {
 	// Evict if over capacity
 	if cv.maxCacheSize > 0 && len(cv.cache) > cv.maxCacheSize {
 		cv.evictOldest()
+	}
+}
+
+// InvalidateToken removes the token with the given ID (UUID) from the cache.
+// It searches by ID, because a caller of the management API does not know the token string.
+// On a nil validator it does nothing.
+func (cv *CachedValidator) InvalidateToken(id string) {
+	if cv == nil {
+		return
+	}
+	var tokenString string
+	found := false
+	cv.cacheMutex.RLock()
+	for key, entry := range cv.cache {
+		if entry.Data.ID == id {
+			tokenString, found = key, true
+			break
+		}
+	}
+	cv.cacheMutex.RUnlock()
+	if found {
+		cv.invalidateCache(tokenString)
 	}
 }
 

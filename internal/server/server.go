@@ -50,6 +50,7 @@ type Server struct {
 	usageStatsAgg *token.UsageStatsAggregator
 	tokenHasher   encryption.TokenHasherInterface // Optional hasher for encryption support
 	enrollLimiter *token.MemoryRateLimiter        // Global /enroll limit, nil when enrollment is disabled
+	tokenCache    *token.CachedValidator          // Token cache of the proxy, nil until initializeAPIRoutes runs
 }
 
 // ServerOption is a functional option for configuring the server.
@@ -419,7 +420,7 @@ func (s *Server) initializeAPIRoutes() error {
 		s.logger.Info("Usage stats aggregator started", zap.Int("buffer_size", usageCfg.BufferSize))
 	}
 
-	cachedValidator := token.NewCachedValidator(tokenValidator)
+	s.tokenCache = token.NewCachedValidator(tokenValidator)
 
 	obsCfg := middleware.ObservabilityConfig{
 		Enabled:              s.config.ObservabilityEnabled,
@@ -450,7 +451,10 @@ func (s *Server) initializeAPIRoutes() error {
 		)
 	}
 
-	proxyHandler, err := proxy.NewTransparentProxyWithAudit(*proxyConfig, cachedValidator, projectStore, s.logger, s.auditLogger, obsCfg)
+	// The management handlers write through the same caches, so a change applies to the next request.
+	s.projectStore = projectStore
+
+	proxyHandler, err := proxy.NewTransparentProxyWithAudit(*proxyConfig, s.tokenCache, projectStore, s.logger, s.auditLogger, obsCfg)
 	if err != nil {
 		return fmt.Errorf("failed to initialize proxy: %w", err)
 	}
@@ -996,7 +1000,6 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Handle project activation/deactivation
-	var shouldRevokeTokens bool
 	if req.IsActive != nil {
 		if *req.IsActive != project.IsActive {
 			project.IsActive = *req.IsActive
@@ -1007,11 +1010,6 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 				now := time.Now().UTC()
 				project.DeactivatedAt = &now
 				updatedFields = append(updatedFields, "deactivated_at")
-
-				// Check if tokens should be revoked when deactivating
-				if req.RevokeTokens != nil && *req.RevokeTokens {
-					shouldRevokeTokens = true
-				}
 			} else {
 				// Reactivating project, clear deactivated timestamp
 				project.DeactivatedAt = nil
@@ -1033,28 +1031,28 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Revoke project tokens if requested
-	var revokedTokensCount int
+	// Revoke project tokens if requested, also when the project was already inactive
+	shouldRevokeTokens := req.RevokeTokens != nil && *req.RevokeTokens
+	var revocation revocationCounts
 	if shouldRevokeTokens {
-		tokens, err := s.tokenStore.GetTokensByProjectID(ctx, id)
+		revocation, err = s.revokeProjectTokens(ctx, id)
+		if err == nil && revocation.failed > 0 {
+			err = fmt.Errorf("failed to revoke %d of %d tokens", revocation.failed, revocation.total)
+		}
 		if err != nil {
-			s.logger.Warn("failed to get project tokens for revocation", zap.String("project_id", id), zap.Error(err))
-		} else {
-			// Revoke all active tokens for this project
-			for _, token := range tokens {
-				if token.IsActive {
-					token.IsActive = false
-					token.DeactivatedAt = nowPtrUTC()
-					if err := s.tokenStore.UpdateToken(ctx, token); err != nil {
-						s.logger.Warn("failed to revoke token during project deactivation",
-							zap.String("token_id", token.ID),
-							zap.String("project_id", id),
-							zap.Error(err))
-					} else {
-						revokedTokensCount++
-					}
-				}
-			}
+			s.logger.Error("project updated, but token revocation failed", zap.String("project_id", id), zap.Error(err))
+
+			// Audit: project update failure - the project is saved, but tokens can still be active
+			_ = s.auditLogger.Log(s.auditEvent(audit.ActionProjectUpdate, audit.ActorManagement, audit.ResultFailure, r, requestID).
+				WithProjectID(id).
+				WithError(err).
+				WithDetail("error_type", "token revocation failed").
+				WithDetail("updated_fields", updatedFields).
+				WithDetail("tokens_revoked", revocation.revoked).
+				WithDetail("failed_count", revocation.failed))
+
+			http.Error(w, `{"error":"project updated, but not all tokens are revoked; repeat the request"}`, http.StatusInternalServerError)
+			return
 		}
 	}
 
@@ -1067,7 +1065,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		WithDetail("project_name", project.Name)
 
 	if shouldRevokeTokens {
-		auditEvent.WithDetail("tokens_revoked", revokedTokensCount)
+		auditEvent.WithDetail("tokens_revoked", revocation.revoked)
 	}
 	_ = s.auditLogger.Log(auditEvent)
 
@@ -1092,6 +1090,49 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Allow", "GET, PATCH")
 	http.Error(w, `{"error":"method not allowed","message":"project deletion is not permitted"}`, http.StatusMethodNotAllowed)
+}
+
+// updateToken writes the token and drops it from the token cache of this process.
+// It also drops the token after a store error, because the database can have applied the change.
+func (s *Server) updateToken(ctx context.Context, td token.TokenData) error {
+	err := s.tokenStore.UpdateToken(ctx, td)
+	s.tokenCache.InvalidateToken(td.ID)
+	return err
+}
+
+// revocationCounts is the result of revokeProjectTokens.
+type revocationCounts struct {
+	total, revoked, alreadyRevoked, failed int
+}
+
+// revokeProjectTokens tries to revoke every token of the project and counts the results.
+// The error reports only a failed token list.
+func (s *Server) revokeProjectTokens(ctx context.Context, projectID string) (revocationCounts, error) {
+	tokens, err := s.tokenStore.GetTokensByProjectID(ctx, projectID)
+	if err != nil {
+		return revocationCounts{}, fmt.Errorf("failed to get project tokens: %w", err)
+	}
+	counts := revocationCounts{total: len(tokens)}
+	for _, td := range tokens {
+		if !td.IsActive {
+			// Another process can have revoked the token while this process still caches it.
+			s.tokenCache.InvalidateToken(td.ID)
+			counts.alreadyRevoked++
+			continue
+		}
+		td.IsActive = false
+		td.DeactivatedAt = nowPtrUTC()
+		if err := s.updateToken(ctx, td); err != nil {
+			s.logger.Warn("failed to revoke project token",
+				zap.String("token_id", td.ID),
+				zap.String("project_id", projectID),
+				zap.Error(err))
+			counts.failed++
+			continue
+		}
+		counts.revoked++
+	}
+	return counts, nil
 }
 
 // POST /manage/projects/{id}/tokens/revoke - Bulk revoke all tokens for a project
@@ -1128,8 +1169,7 @@ func (s *Server) handleBulkRevokeProjectTokens(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Get all tokens for the project
-	tokens, err := s.tokenStore.GetTokensByProjectID(ctx, projectID)
+	counts, err := s.revokeProjectTokens(ctx, projectID)
 	if err != nil {
 		s.logger.Error("failed to get tokens for bulk revoke", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
 
@@ -1143,62 +1183,40 @@ func (s *Server) handleBulkRevokeProjectTokens(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Count and revoke active tokens
-	var revokedCount, alreadyRevokedCount int
-	var failedRevocations []string
-
-	for _, token := range tokens {
-		if !token.IsActive {
-			alreadyRevokedCount++
-			continue
-		}
-
-		// Revoke the token
-		token.IsActive = false
-		token.DeactivatedAt = nowPtrUTC()
-
-		if err := s.tokenStore.UpdateToken(ctx, token); err != nil {
-			s.logger.Warn("failed to revoke individual token during bulk revoke",
-				zap.String("token_id", token.ID),
-				zap.String("project_id", projectID),
-				zap.Error(err))
-			failedRevocations = append(failedRevocations, token.ID)
-		} else {
-			revokedCount++
-		}
-	}
-
 	s.logger.Info("bulk token revocation completed",
 		zap.String("project_id", projectID),
-		zap.Int("revoked_count", revokedCount),
-		zap.Int("already_revoked_count", alreadyRevokedCount),
-		zap.Int("failed_count", len(failedRevocations)),
+		zap.Int("revoked_count", counts.revoked),
+		zap.Int("already_revoked_count", counts.alreadyRevoked),
+		zap.Int("failed_count", counts.failed),
 		zap.String("request_id", requestID),
 	)
 
-	// Audit: bulk revoke success
-	_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenRevokeBatch, audit.ActorManagement, audit.ResultSuccess, r, requestID).
+	// Return summary response
+	response := map[string]interface{}{
+		"revoked_count":         counts.revoked,
+		"already_revoked_count": counts.alreadyRevoked,
+		"total_tokens":          counts.total,
+	}
+	status, result := http.StatusOK, audit.ResultSuccess
+	if counts.failed > 0 {
+		status, result = http.StatusInternalServerError, audit.ResultFailure
+		response["error"] = "failed to revoke all tokens; repeat the request"
+		response["failed_count"] = counts.failed
+	}
+
+	// Audit: bulk revoke result
+	_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenRevokeBatch, audit.ActorManagement, result, r, requestID).
 		WithProjectID(projectID).
 		WithRequestID(requestID).
 		WithHTTPMethod(r.Method).
 		WithEndpoint(r.URL.Path).
-		WithDetail("total_tokens", len(tokens)).
-		WithDetail("revoked_count", revokedCount).
-		WithDetail("already_revoked_count", alreadyRevokedCount).
-		WithDetail("failed_count", len(failedRevocations)))
-
-	// Return summary response
-	response := map[string]interface{}{
-		"revoked_count":         revokedCount,
-		"already_revoked_count": alreadyRevokedCount,
-		"total_tokens":          len(tokens),
-	}
-
-	if len(failedRevocations) > 0 {
-		response["failed_count"] = len(failedRevocations)
-	}
+		WithDetail("total_tokens", counts.total).
+		WithDetail("revoked_count", counts.revoked).
+		WithDetail("already_revoked_count", counts.alreadyRevoked).
+		WithDetail("failed_count", counts.failed))
 
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
 		s.logger.Error("failed to encode bulk revoke response", zap.Error(err))
 	}
@@ -1657,7 +1675,7 @@ func (s *Server) handleUpdateToken(w http.ResponseWriter, r *http.Request, token
 	}
 
 	// Update token in store
-	if err := s.tokenStore.UpdateToken(ctx, tokenData); err != nil {
+	if err := s.updateToken(ctx, tokenData); err != nil {
 		s.logger.Error("failed to update token", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
 		// Audit: token update failure - storage error
@@ -1737,6 +1755,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 
 	// Check if already inactive
 	if !tokenData.IsActive {
+		// Another process can have revoked the token while this process still caches it.
+		s.tokenCache.InvalidateToken(tokenID)
 		s.logger.Warn("token already revoked", zap.String("token_id", tokenID), zap.String("request_id", requestID))
 
 		// Audit: token revoke success (idempotent)
@@ -1756,7 +1776,7 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 	tokenData.IsActive = false
 	tokenData.DeactivatedAt = nowPtrUTC()
 
-	if err := s.tokenStore.UpdateToken(ctx, tokenData); err != nil {
+	if err := s.updateToken(ctx, tokenData); err != nil {
 		s.logger.Error("failed to revoke token", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
 		// Audit: token revoke failure - storage error

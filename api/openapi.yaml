@@ -112,7 +112,7 @@ paths:
           $ref: '#/components/responses/InternalServerError'
     patch:
       summary: Update project
-      description: Updates an existing project (partial update; name and/or api_key)
+      description: Updates an existing project (partial update)
       operationId: updateProject
       tags:
         - Projects
@@ -138,7 +138,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
-          $ref: '#/components/responses/InternalServerError'
+          description: >-
+            Internal server error. With `revoke_tokens`, also sent if the token list or a revocation fails.
+            The other changes are then already saved. Repeat the same request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Delete project
       description: Deletes a project and all associated tokens
@@ -194,10 +200,6 @@ paths:
                     type: integer
                     description: Total number of tokens for the project
                     example: 7
-                  failed_count:
-                    type: integer
-                    description: Number of tokens that failed to revoke
-                    example: 0
                 required:
                   - revoked_count
                   - already_revoked_count
@@ -213,7 +215,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          $ref: '#/components/responses/InternalServerError'
+          description: >-
+            A revocation failed. The server tried every token, and the body contains the counts.
+            If the server could not read the project tokens, the body contains only `error`. Repeat the request.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "failed to revoke all tokens; repeat the request"
+                  revoked_count:
+                    type: integer
+                    description: Number of tokens successfully revoked
+                    example: 4
+                  already_revoked_count:
+                    type: integer
+                    description: Number of tokens that were already inactive
+                    example: 2
+                  total_tokens:
+                    type: integer
+                    description: Total number of tokens for the project
+                    example: 7
+                  failed_count:
+                    type: integer
+                    description: Number of tokens that failed to revoke
+                    example: 1
+                required:
+                  - error
 
   /manage/tokens:
     get:
@@ -652,6 +682,11 @@ components:
         is_active:
           type: boolean
           description: Whether the project is active
+        revoke_tokens:
+          type: boolean
+          description: >-
+            If true, revokes all active tokens of the project, also if the project is already inactive.
+            The field is only valid together with `is_active` set to false.
       # No required fields; partial update
 
     Token:

@@ -1475,11 +1475,13 @@ func TestHandleBulkRevokeProjectTokens_EdgeCases(t *testing.T) {
 
 		server.handleBulkRevokeProjectTokens(w, req)
 
-		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 
 		var response map[string]interface{}
 		err := json.NewDecoder(w.Body).Decode(&response)
 		require.NoError(t, err)
+		assert.NotEmpty(t, response["error"])
 		assert.Equal(t, float64(1), response["revoked_count"])
 		assert.Equal(t, float64(1), response["already_revoked_count"])
 		assert.Equal(t, float64(3), response["total_tokens"])

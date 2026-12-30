@@ -147,7 +147,9 @@ The Admin UI displays key usage metrics:
 2. Click the **Revoke** action button
 3. Confirm the revocation
 
-The token immediately becomes unusable.
+### When a Change Applies
+
+A revocation or a new request limit applies at once on the proxy process that handles it. It applies within 30 seconds on other proxy processes. A request that already runs continues.
 
 ### Revoke from Project Page
 
@@ -163,7 +165,9 @@ To revoke all tokens for a project:
 2. Click **Revoke All Tokens**
 3. Confirm the action
 
-> **Warning**: Bulk revocation affects all tokens immediately and cannot be undone.
+If a revocation fails, the page shows an error. The other tokens are then already revoked. Repeat the action.
+
+> **Warning**: Bulk revocation affects all tokens of the project and cannot be undone.
 
 ### When to Revoke Tokens
 
