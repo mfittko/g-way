@@ -125,11 +125,13 @@ func restrictSQLiteFiles(path string) {
 	// SQLite puts -wal and -shm next to the target of a symlink.
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		path = target
-	} else if target, err := os.Readlink(path); err == nil { // the target does not exist yet
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(path), target)
+	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil { // .. in a target counts from the real directory
+		if target, err := os.Readlink(path); err == nil { // the target does not exist yet
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(dir, target)
+			}
+			path = target
 		}
-		path = target
 	}
 
 	// O_EXCL never opens an existing file: closing it would remove the SQLite locks of this process.

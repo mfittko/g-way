@@ -147,8 +147,9 @@ The members of the group of an existing file can still read it. On some systems,
 |---|---|---|
 | Binary on a host | `LOG_FILE`, `AUDIT_LOG_FILE`, the event file, the SQLite files | A log collector, backup job or administrator with another user ID. Members of the group keep the access to existing files and lose it for new files. The user root keeps all access. |
 | Docker image | `/app/data` and `/app/logs` with mode 0750, UID 100 | Nobody for named volumes. Other users had no access to the directories before. |
-| `docker-compose.yml` | `./tmp/llm-proxy-data`, `./tmp/llm-proxy-logs` with `events.jsonl` on the host | On a Linux host, the user who runs compose can no longer read `events.jsonl` directly. Use `docker compose exec logger cat /app/logs/events.jsonl`. The containers share UID 100 and keep the access. |
-| Helm chart | `/app/data` of the proxy, `/app/data/events.jsonl` on the volume of the dispatcher | Nobody in the pods of the chart, which all use UID 100. An added container with another user ID and the same `fsGroup` keeps the access to existing files and loses it for new files. |
+| `docker-compose.yml` | `./tmp/llm-proxy-data/audit.log` and `./tmp/llm-proxy-logs/events.jsonl` on the host | On a Linux host, the user who runs compose can no longer read these files directly. Use `docker compose exec llm-proxy cat /app/data/audit.log` and `docker compose exec logger cat /app/logs/events.jsonl`. The containers share UID 100 and keep the access. |
+| Helm chart, proxy | `/app/data` with `audit.log` and the SQLite files | Nobody in the pods of the chart, which all use UID 100. The default volume is an `emptyDir`, so each new pod creates new files with mode 0600. An added container that reads them must run with user ID 100. |
+| Helm chart, dispatcher | `/app/data/events.jsonl` on the persistent volume | Nobody in the pods of the chart. An added container with another user ID and the same `fsGroup` keeps the access to existing files and loses it for new files. |
 
 To keep a reader, add its user to a group and run these commands once for each file. A restart keeps this mode.
 
@@ -157,7 +158,14 @@ chgrp <group> <file>
 chmod 640 <file>
 ```
 
-The reader also needs access to the directory, for example with mode 750 and the same group. For the database, run the commands also for `-wal` and `-shm` if these files exist. When SQLite creates them again, they get the mode of the database file and the group of the gway process.
+The reader also needs access to the directory, for example with mode 750 and the same group.
+
+For the database, run the commands also for `-wal` and `-shm` if these files exist. SQLite can delete these two files and create them again. They then get the mode of the database file, but their group can change. To keep the group, also run these commands for the directory of the database:
+
+```bash
+chgrp <group> <directory>
+chmod 2750 <directory>
+```
 
 With log rotation, `copytruncate` keeps the file and its mode, and a `create` line has no effect. If you rotate without `copytruncate`, put the mode into the `create` line, for example `create 640 <owner> <group>`, and restart gway after the rotation, because it keeps the old file open.
 
@@ -384,7 +392,7 @@ grep '"project_id":"proj-123"' /data/audit.log
 - **File Permissions**: gway creates the database file with mode 0600 and removes the rights of other users from an existing file. [File Modes](#file-modes) has the rule, its limit for group members, and the commands that keep a reader
 - **Directory Permissions**: Secure the data directory
   ```bash
-  chmod 750 ./data
+  chmod 700 ./data
   ```
 - **Encryption**: Consider SQLite encryption extensions for sensitive deployments
 - **Backup Security**: Encrypt database backups and secure backup storage

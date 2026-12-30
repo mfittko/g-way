@@ -207,7 +207,7 @@ curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
 
 2. **Check file permissions**
 
-   The user that runs gway must own the database file. New files have mode 0600.
+   The user that runs gway must be able to read and write the database file. New files have mode 0600, so only their owner has access.
    ```bash
    ls -l ./data/llm-proxy.db*
    ```

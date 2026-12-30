@@ -129,6 +129,19 @@ func TestSQLiteFileMode_Symlink(t *testing.T) {
 		open(link)
 		assertSQLiteModes(t, target, 0640)
 	})
+
+	t.Run("below a symlinked directory, .. counts from the real directory", func(t *testing.T) {
+		forEachOpener(t, func(t *testing.T, open func(string) *DB) {
+			dir := t.TempDir()
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "real", "nested"), 0700))
+			require.NoError(t, os.Symlink(filepath.Join("real", "nested"), filepath.Join(dir, "linked")))
+			require.NoError(t, os.Symlink(filepath.Join("..", "target.db"), filepath.Join(dir, "real", "nested", "link.db")))
+
+			open(filepath.Join(dir, "linked", "link.db")) // the target does not exist yet
+			assertSQLiteModes(t, filepath.Join(dir, "real", "target.db"), 0600)
+			assert.NoFileExists(t, filepath.Join(dir, "target.db"))
+		})
+	})
 }
 
 func TestSQLiteFileMode_PathWithQuery(t *testing.T) {
