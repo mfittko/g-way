@@ -108,7 +108,7 @@ llm-proxy setup [flags]
 - `--config string`: Path to configuration file (default: ".env")
 - `--interactive`: Run interactive setup
 - `--openai-key string`: OpenAI API Key
-- `--management-token string`: Management token for the proxy, at least 16 characters and different from the example value of `.env.example` (generated if not given)
+- `--management-token string`: Management token for the proxy, at least 16 characters and different from the example value of `.env.example` (default: `MANAGEMENT_TOKEN` from the environment; if both are empty, interactive setup asks for a token, and setup generates one when none is entered)
 - `--project string`: Name of the project to create (default: "DefaultProject")
 - `--duration int`: Duration of the token in hours (default: 24)
 - `--skip-project`: Skip project and token setup

@@ -756,7 +756,7 @@ func TestNew_ManagementToken(t *testing.T) {
 		wantError []string // nil: accepted
 	}{
 		{"empty", "", []string{"MANAGEMENT_TOKEN environment variable is required"}},
-		{"15 characters", rand.Text()[:15], []string{"MANAGEMENT_TOKEN", "at least 16 characters", command}},
+		{"15 characters", "QWA1QWB2QWC3QWD", []string{"MANAGEMENT_TOKEN", "at least 16 characters", command}},
 		{"15 characters of two bytes", strings.Repeat("ü", 15), []string{"MANAGEMENT_TOKEN", "at least 16 characters", command}},
 		{"example value of .env.example", example, []string{"MANAGEMENT_TOKEN", "example value of .env.example", command}},
 		{"16 random characters", rand.Text()[:16], nil},
