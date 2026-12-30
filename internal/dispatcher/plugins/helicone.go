@@ -63,8 +63,7 @@ func (p *HeliconePlugin) SendEvents(ctx context.Context, events []dispatcher.Eve
 			return err
 		}
 		if err := p.sendHeliconeEvent(ctx, payload); err != nil {
-			// Print payload for debugging on error
-			log.Printf("[helicone] Error sending event. Payload: %s", mustMarshalJSON(payload))
+			log.Printf("[helicone] Error sending event: RunID=%s: %v", event.RunID, err)
 			return err
 		}
 	}
@@ -211,22 +210,11 @@ func (p *HeliconePlugin) sendHeliconeEvent(ctx context.Context, payload map[stri
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == 500 {
-		buf := new(bytes.Buffer)
-		_, _ = buf.ReadFrom(resp.Body)
-		log.Printf("Helicone API error %d: %s", resp.StatusCode, buf.String())
-		return &dispatcher.PermanentBackendError{Msg: fmt.Sprintf("helicone API returned status 500: %s", buf.String())}
-	}
-	if resp.StatusCode == http.StatusBadRequest { // 400: treat as permanent (payload/schema issue)
-		buf := new(bytes.Buffer)
-		_, _ = buf.ReadFrom(resp.Body)
-		log.Printf("Helicone API error %d: %s", resp.StatusCode, buf.String())
-		return &dispatcher.PermanentBackendError{Msg: fmt.Sprintf("helicone API returned status 400: %s", buf.String())}
+	// The errors do not hold the response body, because it can repeat the prompt and the dispatcher logs the errors.
+	if resp.StatusCode == http.StatusInternalServerError || resp.StatusCode == http.StatusBadRequest { // 400: payload/schema issue
+		return &dispatcher.PermanentBackendError{Msg: fmt.Sprintf("helicone API returned status %d", resp.StatusCode)}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		buf := new(bytes.Buffer)
-		_, _ = buf.ReadFrom(resp.Body)
-		log.Printf("Helicone API error %d: %s", resp.StatusCode, buf.String())
 		return fmt.Errorf("helicone API returned status %d", resp.StatusCode)
 	}
 	return nil
@@ -236,13 +224,4 @@ func (p *HeliconePlugin) sendHeliconeEvent(ctx context.Context, payload map[stri
 func (p *HeliconePlugin) Close() error {
 	// Nothing to clean up for HTTP client
 	return nil
-}
-
-// mustMarshalJSON marshals v to JSON or returns an error string
-func mustMarshalJSON(v interface{}) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "<marshal error>"
-	}
-	return string(b)
 }

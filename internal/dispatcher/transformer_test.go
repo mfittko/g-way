@@ -3,11 +3,17 @@ package dispatcher
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"io"
+	"log"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/andybalholm/brotli"
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,6 +40,67 @@ func gzipBytes(t *testing.T, s string) []byte {
 	require.NoError(t, err)
 	require.NoError(t, zw.Close())
 	return buf.Bytes()
+}
+
+func TestTransform_UnreadableBodyIsLoggedWithoutContent(t *testing.T) {
+	const cutBody = `{"answer":"QNA1QNB2QNC3QND4QNE5QN`
+	const invalidBody = `QNA1QNB2QNC3QND4QNE5QN`
+
+	// A flush without a close gives a stream that ends too early.
+	var cutGzip, cutBrotli bytes.Buffer
+	gzipWriter, brotliWriter := gzip.NewWriter(&cutGzip), brotli.NewWriter(&cutBrotli)
+	for _, w := range []interface {
+		io.Writer
+		Flush() error
+	}{gzipWriter, brotliWriter} {
+		_, err := w.Write([]byte(cutBody))
+		require.NoError(t, err)
+		require.NoError(t, w.Flush())
+	}
+
+	tests := []struct {
+		name, encoding string
+		body           []byte
+		wantOutput     string
+		wantLog        string
+	}{
+		{"cut", "", []byte(cutBody), cutBody, "not valid JSON"},
+		{"invalid", "", []byte(invalidBody), invalidBody, "not valid JSON"},
+		{"complete gzip of a cut body", "gzip", gzipBytes(t, cutBody), cutBody, "not valid JSON"},
+		{"cut gzip", "gzip", cutGzip.Bytes(), cutBody, "Decompression failed"},
+		{"cut brotli", "br", cutBrotli.Bytes(), cutBody, "Decompression failed"},
+		{"no gzip", "gzip", []byte(cutBody), cutBody, "Decompression failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			oldOutput := log.Writer()
+			log.SetOutput(&logs)
+			defer log.SetOutput(oldOutput)
+
+			payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{
+				Method:          http.MethodPost,
+				Path:            "/v1/chat/completions",
+				ResponseHeaders: http.Header{"Content-Type": {"application/json"}, "Content-Encoding": {tt.encoding}},
+				ResponseBody:    tt.body,
+			})
+
+			require.NoError(t, err)
+			var output string
+			require.NoError(t, json.Unmarshal(payload.Output, &output))
+			assert.Equal(t, tt.wantOutput, output)
+			assert.Contains(t, logs.String(), tt.wantLog)
+			assert.NotContains(t, logs.String(), "invalid character") // this error quotes a byte of the body
+			for _, body := range [][]byte{[]byte(tt.wantOutput), tt.body} {
+				for i := 0; i+4 <= len(body); i++ {
+					part := body[i : i+4]
+					for _, form := range []string{string(part), hex.EncodeToString(part), base64.StdEncoding.EncodeToString(part[:3])} {
+						require.NotContains(t, strings.ToLower(logs.String()), strings.ToLower(form))
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestTransform_ProviderUsage(t *testing.T) {

@@ -1,12 +1,25 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 func TestHelicone_sendHeliconeEvent_StatusHandling(t *testing.T) {
@@ -83,7 +96,7 @@ func TestHelicone_sendHeliconeEvent_StatusHandling(t *testing.T) {
 		}
 	})
 
-	// 400 -> PermanentBackendError with body logged
+	// 400 -> PermanentBackendError
 	t.Run("status 400 bad request permanent", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
@@ -105,6 +118,134 @@ func TestHelicone_sendHeliconeEvent_StatusHandling(t *testing.T) {
 			t.Fatalf("expected PermanentBackendError, got %T: %v", err, err)
 		}
 	})
+}
+
+// lockedBuffer collects the lines of the standard logger and of the service.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+const failedRunID = "invented-run-id"
+
+// fixedRunIDTransformer is the default transformer with a known run ID.
+type fixedRunIDTransformer struct {
+	*dispatcher.DefaultEventTransformer
+}
+
+func (f fixedRunIDTransformer) Transform(evt eventbus.Event) (*dispatcher.EventPayload, error) {
+	payload, err := f.DefaultEventTransformer.Transform(evt)
+	if payload != nil {
+		payload.RunID = failedRunID
+	}
+	return payload, err
+}
+
+// Not parallel, because it replaces the output of the standard logger.
+func TestHelicone_FailedDeliveryIsLoggedWithoutContent(t *testing.T) {
+	// Invented values. The second letter makes every piece of four characters belong to one marker only.
+	const promptMarker = "QPA1QPB2QPC3QPD4QPE5QP"
+	const answerMarker = "QNA1QNB2QNC3QND4QNE5QN"
+	const keyMarker = "QKA1QKB2QKC3QKD4QKE5QK"
+	const errorMarker = "QEA1QEB2QEC3QED4QEE5QE"
+
+	tests := []struct {
+		name         string
+		status       int // 0: the server closes the connection
+		wantRequests int32
+		wantEntry    string
+	}{
+		{"status 400", http.StatusBadRequest, 1, "Permanent backend error, skipping batch"},
+		{"status 429", http.StatusTooManyRequests, 2, "Failed to send batch after all retries"},
+		{"status 500", http.StatusInternalServerError, 1, "Permanent backend error, skipping batch"},
+		{"closed connection", 0, 2, "Failed to send batch after all retries"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			var sawPrompt atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				body, _ := io.ReadAll(r.Body)
+				sawPrompt.Store(bytes.Contains(body, []byte(promptMarker)))
+				if tt.status == 0 {
+					panic(http.ErrAbortHandler) // closes the connection without an answer
+				}
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(errorMarker + r.Header.Get("Authorization")))
+				_, _ = w.Write(body)
+			}))
+			defer srv.Close()
+
+			logs := &lockedBuffer{}
+			oldOutput := log.Writer()
+			log.SetOutput(logs)
+			defer log.SetOutput(oldOutput)
+
+			plugin := NewHeliconePlugin()
+			require.NoError(t, plugin.Init(map[string]string{"api-key": keyMarker, "endpoint": srv.URL}))
+			bus := eventbus.NewInMemoryEventBus(10)
+			service, err := dispatcher.NewServiceWithBus(dispatcher.Config{
+				BatchSize:        1,
+				RetryAttempts:    1,
+				RetryBackoff:     time.Millisecond,
+				Plugin:           plugin,
+				EventTransformer: fixedRunIDTransformer{dispatcher.NewDefaultEventTransformer(true)},
+			}, zap.New(zapcore.NewCore(zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()), zapcore.AddSync(logs), zapcore.DebugLevel)), bus)
+			require.NoError(t, err)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- service.Run(ctx, false) }()
+			// The bus drops events without a subscriber, so publish until the plugin sent one.
+			require.Eventually(t, func() bool {
+				if requests.Load() == 0 {
+					bus.Publish(ctx, eventbus.Event{
+						Method:       http.MethodPost,
+						Path:         "/v1/chat/completions",
+						Status:       http.StatusOK,
+						RequestBody:  []byte(`{"prompt":"` + promptMarker + `"}`),
+						ResponseBody: []byte(`{"answer":"` + answerMarker + `"}`),
+					})
+				}
+				return strings.Contains(logs.String(), tt.wantEntry)
+			}, 10*time.Second, 50*time.Millisecond)
+			cancel()
+			require.NoError(t, <-done)
+
+			text := logs.String()
+			assert.True(t, sawPrompt.Load(), "the request to Helicone still has the prompt")
+			assert.GreaterOrEqual(t, requests.Load(), tt.wantRequests)
+			assert.Contains(t, text, failedRunID)
+			if tt.status != 0 {
+				assert.Contains(t, text, fmt.Sprintf("status %d", tt.status))
+			}
+			if tt.wantRequests == 1 {
+				assert.NotContains(t, text, "retrying")
+			}
+			for _, secret := range []string{promptMarker, answerMarker, keyMarker, errorMarker} {
+				for i := 0; i+4 <= len(secret); i++ {
+					if part := secret[i : i+4]; strings.Contains(text, part) {
+						t.Errorf("the log shows the part %q of %q:\n%s", part, secret, text)
+						break
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestHelicone_SendEvents_EdgeCases(t *testing.T) {

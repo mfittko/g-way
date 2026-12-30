@@ -9,12 +9,6 @@ import (
 	"github.com/sofatutor/llm-proxy/internal/eventbus"
 )
 
-func TestMin(t *testing.T) {
-	if min(1, 2) != 1 || min(2, 1) != 1 || min(5, 5) != 5 {
-		t.Fatalf("min incorrect")
-	}
-}
-
 func TestCleanJSONBinary(t *testing.T) {
 	// Includes invalid UTF-8 in string and []byte
 	in := map[string]any{

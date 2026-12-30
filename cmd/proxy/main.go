@@ -162,7 +162,6 @@ func runInteractiveSetup() {
 		if managementToken == "" {
 			// Generate a secure random token
 			managementToken = generateSecureToken(32)
-			fmt.Printf("Generated Management Token: %s\n", token.ObfuscateToken(managementToken))
 		}
 	}
 
@@ -225,7 +224,7 @@ func runInteractiveSetup() {
 		osExit(1)
 		return
 	}
-	fmt.Printf("Configuration written to %s\n", configPath)
+	fmt.Printf("Configuration written to %s\nThe file contains the management token.\n", configPath)
 
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
@@ -274,14 +273,18 @@ func runNonInteractiveSetup() {
 
 	// Update global variables for compatibility
 	managementToken = setupCfg.ManagementToken
-	fmt.Printf("Generated Management Token: %s\n", token.ObfuscateToken(managementToken))
-	fmt.Printf("Configuration written to %s\n", configPath)
+	fmt.Printf("Configuration written to %s\nThe file contains the management token.\n", configPath)
 
 	// Run migrations automatically during setup
 	if err := runMigrationsDuringSetup(); err != nil {
 		fmt.Printf("Warning: Failed to run migrations during setup: %v\n", err)
 		fmt.Println("You can run migrations manually later with: llm-proxy migrate up")
 	}
+}
+
+// hideFlagDefault keeps a secret from the environment out of the help text. The flag keeps its value.
+func hideFlagDefault(cmd *cobra.Command, name string) {
+	cmd.Flags().Lookup(name).DefValue = ""
 }
 
 // generateSecureToken generates a secure random token of the given length
@@ -491,6 +494,8 @@ func init() {
 	setupCmd.Flags().StringVar(&configPath, "config", config.EnvOrDefault("CONFIG", ".env"), "Path to the configuration file")
 	setupCmd.Flags().StringVar(&openAIAPIKey, "openai-key", config.EnvOrDefault("OPENAI_API_KEY", ""), "OpenAI API Key")
 	setupCmd.Flags().StringVar(&managementToken, "management-token", config.EnvOrDefault("MANAGEMENT_TOKEN", ""), "Management token for the proxy")
+	hideFlagDefault(setupCmd, "openai-key")
+	hideFlagDefault(setupCmd, "management-token")
 	setupCmd.Flags().StringVar(&databasePath, "db", config.EnvOrDefault("DATABASE_PATH", "data/llm-proxy.db"), "Path to SQLite database (default: data/llm-proxy.db, overridden by DATABASE_PATH env var or --db flag)")
 	setupCmd.Flags().StringVar(&listenAddr, "addr", config.EnvOrDefault("LISTEN_ADDR", "localhost:8080"), "Address to listen on")
 	setupCmd.Flags().BoolVar(&interactiveSetup, "interactive", config.EnvBoolOrDefault("INTERACTIVE", false), "Run interactive setup")
@@ -1538,6 +1543,7 @@ Latency breakdown:
 	dispatcherCmd.Flags().StringVar(&dispatcherService, "service", config.EnvOrDefault("DISPATCHER_SERVICE", "file"), "Dispatcher service type (file, lunary, helicone)")
 	dispatcherCmd.Flags().StringVar(&dispatcherEndpoint, "endpoint", config.EnvOrDefault("DISPATCHER_ENDPOINT", ""), "Dispatcher endpoint URL (file: path, lunary/helicone: API endpoint)")
 	dispatcherCmd.Flags().StringVar(&dispatcherAPIKey, "api-key", config.EnvOrDefault("LLM_PROXY_API_KEY", ""), "API key for external services (lunary, helicone)")
+	hideFlagDefault(dispatcherCmd, "api-key")
 	dispatcherCmd.Flags().IntVar(&dispatcherBuffer, "buffer", config.EnvIntOrDefault("DISPATCHER_BUFFER", 1000), "Event bus buffer size")
 	dispatcherCmd.Flags().IntVar(&dispatcherBatch, "batch-size", config.EnvIntOrDefault("DISPATCHER_BATCH_SIZE", 100), "Batch size for sending events")
 	dispatcherCmd.Flags().BoolVar(&dispatcherDetach, "detach", config.EnvBoolOrDefault("DISPATCHER_DETACH", false), "Run in background (daemon mode)")

@@ -95,12 +95,3 @@ func TestHeliconePayloadFromEvent_Usage(t *testing.T) {
 		})
 	}
 }
-
-func TestMustMarshalJSON_Error(t *testing.T) {
-	// Channels cannot be marshaled by encoding/json → force error
-	ch := make(chan int)
-	s := mustMarshalJSON(ch)
-	if s != "<marshal error>" {
-		t.Fatalf("expected '<marshal error>', got %q", s)
-	}
-}
