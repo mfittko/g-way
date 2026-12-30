@@ -755,7 +755,7 @@ secrets:
       key: ENCRYPTION_KEY
 ```
 
-**Important:** Without `ENCRYPTION_KEY`, the application will still function but will store API keys and tokens in plaintext. A warning will be displayed during installation.
+**Important:** Without `ENCRYPTION_KEY`, the server starts only if the database holds no encrypted or hashed value. It then stores API keys and tokens in plaintext, and the installation displays a warning. If the database holds such a value, the server refuses to start. See [Fail-Fast Enforcement](../../../docs/security/encryption.md#fail-fast-enforcement).
 
 
 ### Dispatcher Configuration
