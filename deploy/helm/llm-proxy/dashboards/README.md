@@ -187,6 +187,15 @@ The dashboard uses the following Prometheus metrics exposed by LLM Proxy:
 | `llm_proxy_gc_runs_total` | counter | Total number of GC runs |
 | `llm_proxy_gc_pause_total_seconds` | counter | Total GC pause time in seconds |
 
+`ENABLE_PROJECT_METRICS=true` adds the metrics below. The Helm chart sets it with `metrics.enabled`, and it then [refuses an ingress path that publishes the metrics page](../README.md#project-metrics-and-the-ingress-check). That check does not see an ingress outside the chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`. The dashboard does not use these metrics yet. Use them in your own panels.
+
+| Metric | Type | Labels |
+|--------|------|--------|
+| `llm_proxy_api_requests_total` | counter | `project`, `model`, `route`, `status`, `source` |
+| `llm_proxy_request_duration_seconds` | histogram | `model`, `route` |
+| `llm_proxy_time_to_first_byte_seconds` | histogram | `model`, `route` |
+| `llm_proxy_requests_running` | gauge | none |
+
 For complete metrics documentation, see [docs/observability/instrumentation.md](../../../docs/observability/instrumentation.md).
 
 ## Example Queries

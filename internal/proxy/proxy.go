@@ -37,6 +37,7 @@ type TransparentProxy struct {
 	logger               *zap.Logger
 	auditLogger          AuditLogger
 	metrics              *ProxyMetrics
+	requestMetrics       *requestMetrics // nil when ProxyConfig.ProjectMetrics is off
 	proxy                *httputil.ReverseProxy
 	targetURL            *url.URL
 	httpServer           *http.Server
@@ -198,6 +199,9 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 		metrics:              &ProxyMetrics{},
 		allowedMethodsHeader: allowedMethodsHeader,
 		targetURL:            targetURL,
+	}
+	if config.ProjectMetrics {
+		proxy.requestMetrics = newRequestMetrics()
 	}
 
 	// Initialize HTTP cache (enabled only when HTTPCacheEnabled is true)
@@ -431,6 +435,7 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 		if requestID, ok := res.Request.Context().Value(ctxKeyRequestID).(string); ok && requestID != "" {
 			res.Header.Set("X-Request-ID", requestID)
 		}
+		p.recordProviderAnswer(res)
 	}
 
 	// --- PATCH: Add X-UPSTREAM-REQUEST-STOP header ---
@@ -445,14 +450,6 @@ func (p *TransparentProxy) modifyResponse(res *http.Response) error {
 	// NOTE: Response metadata extraction (X-OpenAI-*) is intentionally not performed here.
 	// Reading/parsing response bodies in ModifyResponse can add latency/GC pressure on the hot path.
 	// Metadata extraction for logging/observability is handled asynchronously in the observability middleware.
-
-	// Update metrics
-	p.metrics.mu.Lock()
-	p.metrics.RequestCount++
-	if res.StatusCode >= 400 {
-		p.metrics.ErrorCount++
-	}
-	p.metrics.mu.Unlock()
 
 	// --- PATCH: Copy X-UPSTREAM-REQUEST-START from request to response ---
 	if res.Request != nil {
@@ -719,16 +716,23 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 	return true
 }
 
-// inspectRequestBody records the requested model and the number of image inputs for the event of an
-// observed LLM call, and requests the usage chunk of a streamed chat completion.
+// inspectRequestBody records the requested model for the project metrics. For the event of an observed
+// LLM call, it records the model and the number of image inputs, and it requests the usage chunk of a
+// streamed chat completion.
 // A body that is not a JSON object is forwarded unchanged.
 func inspectRequestBody(r *http.Request) {
-	if r.Body == nil || !strings.EqualFold(r.Method, http.MethodPost) || !middleware.IsObserved(r.Context()) {
+	info, observed := callInfoFrom(r.Context()), middleware.IsObserved(r.Context())
+	if r.Body == nil || !strings.EqualFold(r.Method, http.MethodPost) {
 		return
 	}
 	switch r.URL.Path {
 	case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+	case "/v1/embeddings", "/v1/completions":
+		observed = false // the events of these paths have no model
 	default:
+		return
+	}
+	if info == nil && !observed {
 		return
 	}
 
@@ -751,6 +755,12 @@ func inspectRequestBody(r *http.Request) {
 	}
 	var model string
 	_ = json.Unmarshal(fields["model"], &model) // a missing or non-string model stays empty
+	if info != nil {
+		info.model = model
+	}
+	if !observed {
+		return
+	}
 	middleware.SetRequestContent(r.Context(), model, countMessageImages(fields["messages"])+countMessageImages(fields["input"]))
 
 	if r.URL.Path != "/v1/chat/completions" {
@@ -912,6 +922,10 @@ func (p *TransparentProxy) Handler() http.Handler {
 		ctx = context.WithValue(ctx, ctxKeyCacheKey, key)
 		r = r.WithContext(ctx)
 		middleware.SetCallerIdentity(ctx, projectID, tokenStr)
+		info := callInfoFrom(ctx)
+		if info != nil {
+			info.project = projectID
+		}
 		// Defer upstream API key lookup until we actually need to proxy upstream.
 		// This keeps cache-hit latency low under concurrency.
 		var (
@@ -963,6 +977,9 @@ func (p *TransparentProxy) Handler() http.Handler {
 		// Use the result of the lookup with conditional handling (ETag/Last-Modified)
 		if p.cache != nil {
 			if serveHit {
+				if info != nil {
+					info.source = sourceCache
+				}
 				// If the client provided conditionals, respond 304 when validators match
 				if r.Method == http.MethodGet || r.Method == http.MethodHead {
 					if conditionalRequestMatches(r, cr.headers) {
@@ -1032,7 +1049,9 @@ func (p *TransparentProxy) Handler() http.Handler {
 	// The body limit is outside the observability middleware, which already reads the body.
 	handler = p.limitRequestBody(handler)
 
-	return p.TimeoutMiddleware(p.config.RequestTimeout)(handler)
+	handler = p.TimeoutMiddleware(p.config.RequestTimeout)(handler)
+
+	return p.MetricsMiddleware()(handler)
 }
 
 // requestTooLargeResponse is the 413 answer for a body above MaxRequestSize.
@@ -1054,8 +1073,12 @@ func (p *TransparentProxy) limitRequestBody(next http.Handler) http.Handler {
 			// MaxBytesReader does not unwrap. With another writer than the one of the server,
 			// the 413 answer waits for the rest of the body.
 			serverWriter := w
-			if iw, ok := w.(*idleTimeoutWriter); ok {
-				serverWriter = iw.ResponseWriter
+			for {
+				wrapper, ok := serverWriter.(interface{ Unwrap() http.ResponseWriter })
+				if !ok {
+					break
+				}
+				serverWriter = wrapper.Unwrap()
 			}
 			r.Body = http.MaxBytesReader(serverWriter, r.Body, limit)
 		}
@@ -1224,7 +1247,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			}
 
 			// Check if endpoint is allowed
-			if !p.isEndpointAllowed(r.URL) {
+			if _, ok := p.isEndpointAllowed(r.URL); !ok {
 				p.logger.Warn("Endpoint not allowed",
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path))
@@ -1351,7 +1374,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 // TimeoutMiddleware ends a call when the client gets no response data for the time of timeout.
 // The time counts from the request start and again from each piece of response data.
 // The limit cancels only the context that next receives, with the cause context.DeadlineExceeded.
-// It also replaces the write deadline of the server, so the middleware must be the outermost one.
+// It also replaces the write deadline of the server, so only MetricsMiddleware may be outside of it.
 func (p *TransparentProxy) TimeoutMiddleware(timeout time.Duration) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1400,38 +1423,6 @@ func (w *idleTimeoutWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// MetricsMiddleware collects metrics about requests
-func (p *TransparentProxy) MetricsMiddleware() Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			start := time.Now()
-
-			// Store start time in context
-			ctx := context.WithValue(r.Context(), ctxKeyRequestStart, start)
-
-			// Create response recorder to capture status code
-			rec := &responseRecorder{
-				ResponseWriter: w,
-				statusCode:     http.StatusOK,
-			}
-
-			// Process request
-			next.ServeHTTP(rec, r.WithContext(ctx))
-
-			// Record metrics
-			duration := time.Since(start)
-			p.metrics.mu.Lock()
-			p.metrics.RequestCount++
-			// Increment error count for status codes >= 400
-			if rec.statusCode >= 400 {
-				p.metrics.ErrorCount++
-			}
-			p.metrics.TotalResponseTime += duration
-			p.metrics.mu.Unlock()
-		})
-	}
-}
-
 // Shutdown gracefully shuts down the proxy
 func (p *TransparentProxy) Shutdown(ctx context.Context) error {
 	p.mu.Lock()
@@ -1459,26 +1450,26 @@ func (p *TransparentProxy) isMethodAllowed(method string) bool {
 	return false
 }
 
-// isEndpointAllowed checks if the path of u is in the allowed list. An empty list denies every path.
+// isEndpointAllowed returns the entry of the allowed list that matches the path of u. An empty list denies every path.
 // An entry matches exactly, or, when it ends in "/*", admits one or more further segments.
-func (p *TransparentProxy) isEndpointAllowed(u *url.URL) bool {
+func (p *TransparentProxy) isEndpointAllowed(u *url.URL) (string, bool) {
 	// The upstream receives the escaped path and may resolve dot segments or encoded
 	// slashes, so a path that is not in its plain form is denied.
 	if path.Clean(u.Path) != u.Path || strings.Contains(strings.ToLower(u.EscapedPath()), "%2f") {
-		return false
+		return "", false
 	}
 
 	for _, endpoint := range p.config.AllowedEndpoints {
 		if u.Path == endpoint {
-			return true
+			return endpoint, true
 		}
 		// The clean path has no trailing slash, so a match on "/v1/images/" has a further segment.
 		if prefix, ok := strings.CutSuffix(endpoint, "/*"); ok && strings.HasPrefix(u.Path, prefix+"/") {
-			return true
+			return endpoint, true
 		}
 	}
 
-	return false
+	return "", false
 }
 
 // responseRecorder is a wrapper for http.ResponseWriter that records the status code

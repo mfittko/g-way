@@ -10,6 +10,8 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 
 ### Changed
 
+- **Breaking: the chart refuses a published metrics page** ([#57](https://github.com/mfittko/g-way/issues/57)): `helm upgrade` fails with `metrics.enabled` when a path in `ingress.hosts` publishes the metrics page, for example the default path `/`. This also applies to an installation that uses only the totals. The running release stays. Publish only the needed paths, for example `/v1` and `/health`, or set `env.ENABLE_PROJECT_METRICS` to `"false"`. The [chart README](deploy/helm/llm-proxy/README.md#project-metrics-and-the-ingress-check) lists the refused paths.
+- **Totals count every request** ([#57](https://github.com/mfittko/g-way/issues/57)): `llm_proxy_requests_total`, `llm_proxy_errors_total` and `/metrics` now also count streams, cache hits, denied requests and failed connections. The values rise. Check alerts with fixed limits.
 - **Breaking: the server refuses `--file-event-log` with Redis Streams** ([#36](https://github.com/mfittko/g-way/issues/36)): If `--file-event-log` or `FILE_EVENT_LOG` is set and `LLM_PROXY_EVENT_BUS` is not `in-memory`, the server exits with an error. `redis-streams` is the default. Before, the server took events from the dispatcher. Set `LLM_PROXY_EVENT_BUS=in-memory`, or remove the setting and run `llm-proxy dispatcher --service file --endpoint <path>` with its own `REDIS_CONSUMER_GROUP`. The dispatcher writes a [different JSON format](docs/observability/instrumentation.md#event-format) than the server flag, so change programs that read the file.
 - **Publish time in the payload** ([#36](https://github.com/mfittko/g-way/issues/36)): With Redis Streams, the `timestamp` of a dispatcher payload is the time at which the proxy published the event. Before, it was the time at which the dispatcher handled it.
 - **Redis 7.0 or newer** ([#36](https://github.com/mfittko/g-way/issues/36)): The dispatcher needs this version. With Redis 6.2, events that are trimmed before their delivery stay pending and block the recovery of other events.
@@ -23,6 +25,10 @@ The format is based on [Common Changelog](https://common-changelog.org/).
   - In the container, the process has the name `gway`. A check such as `pgrep llm-proxy` needs the new name.
   - In the image and in `bin/`, `llm-proxy` is a symbolic link to `gway`. `cp` and `COPY --from` copy the program. `docker cp` copies only the link, so use `-L` or the path `/app/bin/gway`.
   - Images up to `v0.2.0` have no `gway`. Before a rollback, change scripts that call `gway` back to `llm-proxy`.
+
+### Added
+
+- **Request metrics by project and model** ([#57](https://github.com/mfittko/g-way/issues/57)): `ENABLE_PROJECT_METRICS=true` adds the number of requests, their duration, the time to the first byte and the running requests to `/metrics/prometheus`. The default is `false`. The Helm chart sets `true` with `metrics.enabled`, so the page then shows project IDs and model names. The [instrumentation guide](docs/observability/instrumentation.md#request-metrics-by-project-and-model) describes each metric and label.
 
 ### Fixed
 
