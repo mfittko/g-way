@@ -777,6 +777,11 @@ components:
             $ref: '#/components/schemas/Error'
     Unauthorized:
       description: Unauthorized
+      headers:
+        X-Request-ID:
+          description: Unique request identifier for tracing
+          schema:
+            type: string
       content:
         application/json:
           schema:
@@ -795,6 +800,11 @@ components:
             $ref: '#/components/schemas/Error'
     TooManyRequests:
       description: Too many requests
+      headers:
+        X-Request-ID:
+          description: Unique request identifier for tracing
+          schema:
+            type: string
       content:
         application/json:
           schema:

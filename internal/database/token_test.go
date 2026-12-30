@@ -470,6 +470,48 @@ func TestIncrementTokenUsage_EnforcesMaxRequests(t *testing.T) {
 	require.Equal(t, 3, got.RequestCount)
 }
 
+// The proxy logs these errors, so they must not contain any part of the token.
+func TestIncrementTokenUsage_ErrorContainsNoTokenPart(t *testing.T) {
+	const secretToken = "sk-FIRSTmiddle-of-the-tokenLAST"
+
+	tests := []struct {
+		name    string
+		setup   string
+		wantErr string
+	}{
+		{
+			name:    "usage check fails",
+			setup:   `UPDATE tokens SET request_count = 'invalid'`,
+			wantErr: "failed to check token usage",
+		},
+		{
+			name:    "no row updated for a usable token",
+			setup:   `CREATE TRIGGER ignore_token_update BEFORE UPDATE ON tokens BEGIN SELECT RAISE(IGNORE); END`,
+			wantErr: "no rows updated",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, cleanup := testDB(t)
+			defer cleanup()
+			ctx := context.Background()
+
+			p := proxy.Project{ID: "proj-usage-redact", Name: "Usage Redact Test", APIKey: "key", IsActive: true, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			require.NoError(t, db.CreateProject(ctx, p))
+			maxRequests := 3
+			require.NoError(t, db.CreateToken(ctx, Token{Token: secretToken, ProjectID: p.ID, IsActive: true, MaxRequests: &maxRequests, CreatedAt: time.Now()}))
+			_, err := db.db.ExecContext(ctx, tt.setup)
+			require.NoError(t, err)
+
+			err = db.IncrementTokenUsage(ctx, secretToken)
+			require.ErrorContains(t, err, tt.wantErr)
+			require.NotContains(t, err.Error(), secretToken[:8])
+			require.NotContains(t, err.Error(), secretToken[len(secretToken)-4:])
+		})
+	}
+}
+
 func TestGetTokenByID_NotFound(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
