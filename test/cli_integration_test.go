@@ -2,6 +2,7 @@ package test
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,7 @@ func TestCLI_Help(t *testing.T) {
 }
 
 func TestCLI_Setup_NonInteractive(t *testing.T) {
-	outputFile := "test.env"
+	outputFile := filepath.Join(t.TempDir(), "test.env")
 	cmd := exec.Command("go", "run", "../cmd/proxy", "setup", "--openai-key", "test-key", "--config", outputFile)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -30,5 +31,4 @@ func TestCLI_Setup_NonInteractive(t *testing.T) {
 	if _, err := exec.Command("test", "-f", outputFile).Output(); err != nil {
 		t.Errorf("Expected %s to be created, but it was not", outputFile)
 	}
-	_ = exec.Command("rm", "-f", outputFile).Run()
 }
