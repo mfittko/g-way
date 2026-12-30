@@ -299,7 +299,7 @@ func TestHandler_ModelLabelIsLimited(t *testing.T) {
 	assert.Equal(t, "model-0", send("model-0", "refused"), "an accepted name stays")
 }
 
-func TestHandler_ProjectMetricsLeaveTheRequestUnchanged(t *testing.T) {
+func TestHandler_ProjectMetricsLeaveAnUnstreamedRequestUnchanged(t *testing.T) {
 	const body = `{"model":"gpt-4o", "stream":false}`
 	var got string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

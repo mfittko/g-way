@@ -247,7 +247,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory if Redis unavaila
 
 **Actual Architecture**:
 - Based on `httputil.ReverseProxy` with custom Director and ModifyResponse
-- Minimal transformation: Authorization header replacement and the `include_usage` option (see [Key Design Principles](architecture.md#key-design-principles))
+- Minimal transformation: Authorization header replacement, the `include_usage` option and decompressed answers on four paths (see [Key Design Principles](architecture.md#key-design-principles))
 - Streaming support: True pass-through with optional capture for caching
 - Allowlist-based: Endpoints and methods validated against YAML config
 

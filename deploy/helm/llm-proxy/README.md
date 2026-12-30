@@ -635,7 +635,7 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_gc_runs_total` - Total GC runs
 - And more...
 
-See [Instrumentation Documentation](../../docs/observability/instrumentation.md#prometheus-metrics-endpoint) for complete metric list and example queries.
+See [Instrumentation Documentation](../../../docs/observability/instrumentation.md#prometheus-metrics-endpoint) for complete metric list and example queries.
 
 ### Resource Limits
 

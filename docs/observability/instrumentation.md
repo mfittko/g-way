@@ -151,7 +151,7 @@ Other keys of the provider's usage object, such as `prompt_tokens_details`, stay
 
 OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled or `ENABLE_PROJECT_METRICS=true`, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. The file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
 
-The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A compressed stream that is longer than the capture limit has no such tail and loses its usage.
+The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A stream that stays compressed, for example on a path that keeps its encoding such as `/v1/messages`, has no such tail. If it is longer than the capture limit, it loses its usage.
 
 ## Example: Enabling Persistent Logging in Docker
 `FILE_EVENT_LOG` needs the in-memory bus:
@@ -450,7 +450,7 @@ The Prometheus endpoint exposes the following metrics:
 | `llm_proxy_time_to_first_byte_seconds` | histogram | `model`, `route` | Time from the request to the first body byte, or to the header of an answer without a body. Only for answers of the provider |
 | `llm_proxy_requests_running` | gauge | none | Requests in progress |
 | `llm_proxy_tokens_total` | counter | `project`, `model`, `type` | Tokens that the provider reported |
-| `llm_proxy_responses_without_usage_total` | counter | `project` | Provider answers with a 2xx status and without token counts |
+| `llm_proxy_responses_without_usage_total` | counter | `project` | Provider answers with a 2xx status and without token counts to `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, and all 2xx provider answers of `/v1/messages`. Other paths do not count |
 
 | Label | Values |
 |-------|--------|
