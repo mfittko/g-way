@@ -465,7 +465,7 @@ LOG_LEVEL=debug
 # Check cache headers
 curl -v -H "Authorization: Bearer $TOKEN" \
   http://localhost:8080/v1/models
-# Look for X-PROXY-CACHE: hit vs miss
+# Look for X-PROXY-CACHE: hit vs stored
 ```
 
 ### Memory Usage High

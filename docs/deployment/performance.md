@@ -75,7 +75,7 @@ REDIS_CACHE_KEY_PREFIX=llmproxy:cache:
 
 Check cache hit rates via response headers:
 - `X-PROXY-CACHE: hit` - Served from cache
-- `X-PROXY-CACHE: miss` - Fetched from upstream
+- `X-PROXY-CACHE: stored` - Fetched from upstream and stored
 - `Cache-Status: stored` - Response was cached
 
 ```bash
@@ -83,7 +83,7 @@ Check cache hit rates via response headers:
 curl -v -H "Authorization: Bearer $TOKEN" \
   http://localhost:8080/v1/models 2>&1 | grep -i cache
 
-# Expected first request: X-PROXY-CACHE: miss
+# Expected first request: X-PROXY-CACHE: stored
 # Expected second request: X-PROXY-CACHE: hit
 ```
 

@@ -485,11 +485,11 @@ llm-proxy manage cache purge \
   --url "/v1/models" \
   --management-token your-token
 
-# Purge by prefix (bulk)
+# Purge by prefix (bulk). The value is the start of an X-PROXY-CACHE-KEY response header
 llm-proxy manage cache purge \
   --method GET \
   --url "/v1/models" \
-  --prefix "models:" \
+  --prefix "<hash>|<project ID>|" \
   --management-token your-token
 
 # JSON output
@@ -632,7 +632,7 @@ The benchmark tool provides detailed timing information:
 
 **Cache Headers:**
 When testing cache behavior, look for these response headers:
-- `X-PROXY-CACHE`: `hit` or `miss`
+- `X-PROXY-CACHE`: `hit`, `conditional-hit`, `bypass` or `stored`. Other misses, including a stream from the upstream, have no such header
 - `X-PROXY-CACHE-KEY`: Cache key used for the request
 - `Cache-Status`: `hit`, `miss`, `bypass`, `stored`, or `conditional-hit`
 

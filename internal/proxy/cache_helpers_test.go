@@ -80,6 +80,16 @@ func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 		t.Fatalf("expected one encoded value to differ from two parameters")
 	}
 
+	// A query that does not parse goes to the upstream unchanged, so it has its own key
+	seen := map[string]string{}
+	for _, q := range []string{"", "limit=1", "limit=1;x", "a=%zz"} {
+		k := CacheKeyFromRequest(&http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: q}}, "p")
+		if other, ok := seen[k]; ok {
+			t.Fatalf("expected the queries %q and %q to have different keys", other, q)
+		}
+		seen[k] = q
+	}
+
 	// Different Accept should change key
 	r2 := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"text/plain"}}, URL: &url.URL{Path: "/v1/x", RawQuery: "a=1&b=2"}}
 	k2 := CacheKeyFromRequest(r2, "p")

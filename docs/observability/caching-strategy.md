@@ -39,7 +39,7 @@ A cache key has these parts:
 {hash of method, path and query}|{project ID}|{hash of header values}|body={hash}|ttl={lifetime}
 ```
 
-1. **Method, path and query**: The query names are sorted
+1. **Method, path and query**: The query names are sorted. A query that does not parse is used unchanged
 2. **Project ID**: It comes from the validated token, so a project receives only its own entries
 3. **Header values**: The headers that the upstream names in `Vary`, or `Accept`, `Accept-Encoding` and `Accept-Language`
 4. **Body hash**: Only for POST. The proxy computes it and ignores an `X-Body-Hash` header of the client. A chunked body, or a body above `HTTP_CACHE_MAX_OBJECT_BYTES`, has no hash, and the request does not use the cache

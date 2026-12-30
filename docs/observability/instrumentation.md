@@ -326,12 +326,14 @@ The proxy includes HTTP response caching that integrates with the instrumentatio
 
 ### Cache Response Headers
 
-When caching is enabled (`HTTP_CACHE_ENABLED=true`), the proxy adds observability headers to all responses:
+When caching is enabled (`HTTP_CACHE_ENABLED=true`), the proxy adds observability headers to responses:
 
-- **`X-PROXY-CACHE`**: Indicates cache result
+- **`X-PROXY-CACHE`**: Indicates cache result. A miss has this header only when the proxy stores the response before it sends the headers, so a stream from the upstream has none
   - `hit`: Response served from cache
-  - `miss`: Response not in cache, fetched from upstream
-- **`X-PROXY-CACHE-KEY`**: The cache key used for the request (useful for debugging cache behavior)
+  - `conditional-hit`: Conditional request (e.g., `If-None-Match`) resulted in 304
+  - `bypass`: A cached response exists, but its `Cache-Control` does not permit its use for this request
+  - `stored`: Response fetched from upstream and stored
+- **`X-PROXY-CACHE-KEY`**: The cache key used for the request (useful for debugging cache behavior). Sent only together with `X-PROXY-CACHE`
 - **`Cache-Status`**: Standard HTTP cache status header
   - `hit`: Cache hit, response served from cache
   - `miss`: Cache miss, response fetched from upstream
@@ -376,7 +378,7 @@ Content-Type: application/json
 
 # Cache miss response
 HTTP/1.1 200 OK
-X-PROXY-CACHE: miss
+X-PROXY-CACHE: stored
 X-PROXY-CACHE-KEY: <hash>|<project ID>|<hash>|body=<hash>|ttl=max=<seconds>
 Cache-Status: stored
 Content-Type: application/json

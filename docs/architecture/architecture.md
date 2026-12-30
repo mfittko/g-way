@@ -146,7 +146,7 @@ flowchart LR
     CacheStore --> Storage
     
     Response --> Headers["Response Headers"]
-    Headers --> |"X-PROXY-CACHE: hit/miss"| Client["Client"]
+    Headers --> |"X-PROXY-CACHE: hit/bypass/stored"| Client["Client"]
     Headers --> |"Cache-Status: hit/miss/bypass"| Client
     Headers --> |"X-PROXY-CACHE-KEY: key"| Client
 ```

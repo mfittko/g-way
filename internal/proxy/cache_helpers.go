@@ -15,8 +15,13 @@ import (
 // CacheKeyPrefix returns the first part of the key of every cache entry for the method and URL,
 // for all projects and header values.
 func CacheKeyPrefix(method string, u *url.URL) string {
+	// A query that does not parse goes to the upstream unchanged, so the key uses it unchanged.
+	query := u.RawQuery
+	if values, err := url.ParseQuery(u.RawQuery); err == nil {
+		query = values.Encode()
+	}
 	// Host/scheme are intentionally excluded to keep keys stable across proxy ↔ upstream phases.
-	sum := sha256.Sum256([]byte(method + "|" + u.Path + "|" + u.Query().Encode()))
+	sum := sha256.Sum256([]byte(method + "|" + u.Path + "|" + query))
 	return hex.EncodeToString(sum[:]) + "|"
 }
 
