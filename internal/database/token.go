@@ -64,7 +64,7 @@ func (d *DB) GetTokenByID(ctx context.Context, id string) (Token, error) {
 
 	var token Token
 	var expiresAt, lastUsedAt, deactivatedAt sql.NullTime
-	var maxRequests sql.NullInt32
+	var maxRequests sql.NullInt64
 
 	err := d.QueryRowContextRebound(ctx, query, id).Scan(
 		&token.ID,
@@ -96,7 +96,7 @@ func (d *DB) GetTokenByID(ctx context.Context, id string) (Token, error) {
 		token.DeactivatedAt = &deactivatedAt.Time
 	}
 	if maxRequests.Valid {
-		maxReq := int(maxRequests.Int32)
+		maxReq := int(maxRequests.Int64)
 		token.MaxRequests = &maxReq
 	}
 
@@ -113,7 +113,7 @@ func (d *DB) GetTokenByToken(ctx context.Context, tokenString string) (Token, er
 
 	var token Token
 	var expiresAt, lastUsedAt, deactivatedAt sql.NullTime
-	var maxRequests sql.NullInt32
+	var maxRequests sql.NullInt64
 
 	err := d.QueryRowContextRebound(ctx, query, tokenString).Scan(
 		&token.ID,
@@ -145,7 +145,7 @@ func (d *DB) GetTokenByToken(ctx context.Context, tokenString string) (Token, er
 		token.DeactivatedAt = &deactivatedAt.Time
 	}
 	if maxRequests.Valid {
-		maxReq := int(maxRequests.Int32)
+		maxReq := int(maxRequests.Int64)
 		token.MaxRequests = &maxReq
 	}
 
@@ -277,7 +277,7 @@ func (d *DB) IncrementTokenUsage(ctx context.Context, tokenID string) error {
 			isActive     bool
 			expiresAt    sql.NullTime
 			requestCount int
-			maxRequests  sql.NullInt32
+			maxRequests  sql.NullInt64
 		)
 		checkQuery := `SELECT is_active, expires_at, request_count, max_requests FROM tokens WHERE token = ?`
 		err := d.QueryRowContextRebound(ctx, checkQuery, tokenID).Scan(&isActive, &expiresAt, &requestCount, &maxRequests)
@@ -296,8 +296,8 @@ func (d *DB) IncrementTokenUsage(ctx context.Context, tokenID string) error {
 				return token.ErrTokenExpired
 			}
 		}
-		if maxRequests.Valid && maxRequests.Int32 > 0 {
-			if requestCount >= int(maxRequests.Int32) {
+		if maxRequests.Valid && maxRequests.Int64 > 0 {
+			if requestCount >= int(maxRequests.Int64) {
 				return token.ErrTokenRateLimit
 			}
 		}
@@ -401,7 +401,7 @@ func (d *DB) queryTokens(ctx context.Context, query string, args ...interface{})
 	for rows.Next() {
 		var token Token
 		var expiresAt, lastUsedAt, deactivatedAt sql.NullTime
-		var maxRequests sql.NullInt32
+		var maxRequests sql.NullInt64
 
 		if err := rows.Scan(
 			&token.ID,
@@ -429,7 +429,7 @@ func (d *DB) queryTokens(ctx context.Context, query string, args ...interface{})
 			token.DeactivatedAt = &deactivatedAt.Time
 		}
 		if maxRequests.Valid {
-			maxReq := int(maxRequests.Int32)
+			maxReq := int(maxRequests.Int64)
 			token.MaxRequests = &maxReq
 		}
 
