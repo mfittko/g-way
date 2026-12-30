@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,6 +16,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestFilePlugin_FileMode(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0022))
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	start := func(runID string) os.FileMode {
+		plugin := NewFilePlugin()
+		require.NoError(t, plugin.Init(map[string]string{"endpoint": path}))
+		defer func() { _ = plugin.Close() }()
+		require.NoError(t, plugin.SendEvents(context.Background(), []dispatcher.EventPayload{{RunID: runID}}))
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		return info.Mode()
+	}
+
+	assert.Equal(t, os.FileMode(0600), start("first-run"), "new file")
+	require.NoError(t, os.Chmod(path, 0644))
+	assert.Equal(t, os.FileMode(0640), start("second-run"), "existing file")
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "first-run")
+	assert.Contains(t, string(data), "second-run")
+}
 
 func TestFilePlugin(t *testing.T) {
 	plugin := NewFilePlugin()

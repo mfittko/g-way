@@ -833,6 +833,7 @@ The dispatcher supports three backend services:
 - Creates PersistentVolumeClaim when `dispatcher.service=file` and `dispatcher.persistence.enabled=true` (enabled by default)
 - Default endpoint: `/app/data/events.jsonl`
 - No API key required
+- Creates the file with mode 0600. An added container that reads the file must run with the user ID of the chart (100). With another user ID and the same `fsGroup`, it can still read an existing file, but it cannot read a new one. [File Modes](../../../docs/deployment/security.md#file-modes) gives the commands that keep a reader.
 
 **Lunary Backend**:
 - Forwards events to [Lunary.ai](https://lunary.ai) for LLM observability
@@ -908,6 +909,10 @@ openssl rand -base64 32
 # Using /dev/urandom (Linux)
 head -c 32 /dev/urandom | base64
 ```
+
+### File Modes of the Proxy
+
+The proxy writes its audit log to `/app/data/audit.log` by default, and its SQLite file is in the same directory. The default `/app/data` volume of the proxy is an `emptyDir`, so each new pod creates new files with mode 0600. An added container in the proxy pod that reads these files must run with user ID 100. [File Modes](../../../docs/deployment/security.md#file-modes) has the full rule.
 
 ### PostgreSQL Connection Security
 

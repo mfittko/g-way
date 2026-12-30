@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,28 @@ func TestNewLogger_FileOutput(t *testing.T) {
 	data, err := os.ReadFile(logFile)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "\"foo\":\"bar\"")
+}
+
+func TestNewLogger_FileMode(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0022))
+	logFile := filepath.Join(t.TempDir(), "test.log")
+	start := func(message string) os.FileMode {
+		logger, err := NewLogger("info", "json", logFile)
+		require.NoError(t, err)
+		logger.Info(message)
+		info, err := os.Stat(logFile)
+		require.NoError(t, err)
+		return info.Mode()
+	}
+
+	assert.Equal(t, os.FileMode(0600), start("first"), "new file")
+	require.NoError(t, os.Chmod(logFile, 0644))
+	assert.Equal(t, os.FileMode(0640), start("second"), "existing file")
+
+	data, err := os.ReadFile(logFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "first")
+	assert.Contains(t, string(data), "second")
 }
 
 func TestNewLogger_StdoutOutput(t *testing.T) {

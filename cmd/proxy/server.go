@@ -22,6 +22,7 @@ import (
 	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"github.com/sofatutor/llm-proxy/internal/server"
 	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/sofatutor/llm-proxy/internal/utils"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 	"golang.org/x/term"
@@ -424,9 +425,12 @@ func runServerForeground() {
 
 	// File event log integration (single-process only)
 	if fileEventLogPath != "" {
-		f, err := os.OpenFile(fileEventLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		f, modeErr, err := utils.OpenAppend(fileEventLogPath)
 		if err != nil {
 			zapLogger.Fatal("Failed to open file event log", zap.Error(err))
+		}
+		if modeErr != nil {
+			zapLogger.Warn("Failed to remove the rights of other users from the file event log", zap.String("path", fileEventLogPath), zap.Error(modeErr))
 		}
 		bus := s.EventBus()
 		if bus != nil {

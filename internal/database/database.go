@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
+
+	"github.com/sofatutor/llm-proxy/internal/utils"
 
 	_ "github.com/mattn/go-sqlite3" // SQLite driver
 )
@@ -49,6 +53,8 @@ func New(config Config) (*DB, error) {
 	if err := ensureDirExists(filepath.Dir(config.Path)); err != nil {
 		return nil, fmt.Errorf("failed to create database directory: %w", err)
 	}
+
+	restrictSQLiteFiles(config.Path)
 
 	// Open connection
 	// NOTE: We persist and interpret timestamps in UTC to avoid timezone drift.
@@ -105,6 +111,45 @@ func ensureDirExists(dir string) error {
 		return fmt.Errorf("path %s exists and is not a directory", dir)
 	}
 	return nil
+}
+
+// restrictSQLiteFiles creates a missing database file with mode 0600, and SQLite gives this mode to new -wal and -shm files.
+// It removes the rights of other users from existing files. A failure is only a warning.
+// Call it before sql.Open.
+func restrictSQLiteFiles(path string) {
+	path, _, _ = strings.Cut(path, "?") // as the driver does
+	if path == "" || path == ":memory:" || strings.HasPrefix(path, "file:") {
+		return
+	}
+
+	// SQLite puts -wal and -shm next to the target of a symlink.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil { // .. in a target counts from the real directory
+		if target, err := os.Readlink(path); err == nil { // the target does not exist yet
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(dir, target)
+			}
+			path = target
+		}
+	}
+
+	// O_EXCL never opens an existing file: closing it would remove the SQLite locks of this process.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		err = f.Close()
+	}
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		log.Printf("Warning: failed to create the database file with mode 0600: %v", err)
+		return
+	}
+
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		err := utils.RemoveOtherRights(path + suffix)
+		if err != nil && (suffix == "" || !errors.Is(err, fs.ErrNotExist)) {
+			log.Printf("Warning: failed to remove the rights of other users from a database file: %v", err)
+		}
+	}
 }
 
 // getSchemaPath returns the path to the SQLite schema file.

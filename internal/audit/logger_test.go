@@ -5,12 +5,35 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewLogger_FileMode(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0022))
+	logPath := filepath.Join(t.TempDir(), "audit.log")
+	start := func() os.FileMode {
+		logger, err := NewLogger(LoggerConfig{FilePath: logPath})
+		require.NoError(t, err)
+		defer func() { _ = logger.Close() }()
+		require.NoError(t, logger.Log(NewEvent(ActionTokenCreate, ActorSystem, ResultSuccess)))
+		info, err := os.Stat(logPath)
+		require.NoError(t, err)
+		return info.Mode()
+	}
+
+	assert.Equal(t, os.FileMode(0600), start(), "new file")
+	require.NoError(t, os.Chmod(logPath, 0644))
+	assert.Equal(t, os.FileMode(0640), start(), "existing file")
+
+	data, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(string(data), "\n"), "events in the file")
+}
 
 func TestNewLogger(t *testing.T) {
 	t.Run("creates logger with valid file path", func(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/sofatutor/llm-proxy/internal/utils"
 )
 
 // FilePlugin implements file-based event logging
@@ -34,9 +35,12 @@ func (p *FilePlugin) Init(cfg map[string]string) error {
 	p.filePath = filePath
 
 	// Open file for writing
-	file, err := os.OpenFile(filePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	file, modeErr, err := utils.OpenAppend(filePath)
 	if err != nil {
 		return fmt.Errorf("failed to open file %s: %w", filePath, err)
+	}
+	if modeErr != nil {
+		log.Printf("[file] Warning: failed to remove the rights of other users from the event file: %v", modeErr)
 	}
 
 	p.file = file

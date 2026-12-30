@@ -2,10 +2,12 @@ package logging
 
 import (
 	"context"
+	"log"
 	"os"
 	"strings"
 
 	"github.com/sofatutor/llm-proxy/internal/obfuscate"
+	"github.com/sofatutor/llm-proxy/internal/utils"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -49,9 +51,12 @@ func NewLogger(level, format, filePath string) (*zap.Logger, error) {
 
 	var ws = zapcore.AddSync(os.Stdout)
 	if filePath != "" {
-		f, err := os.OpenFile(filePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		f, modeErr, err := utils.OpenAppend(filePath)
 		if err != nil {
 			return nil, err
+		}
+		if modeErr != nil {
+			log.Printf("Warning: failed to remove the rights of other users from the log file: %v", modeErr)
 		}
 		ws = f
 	}
