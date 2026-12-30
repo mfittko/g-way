@@ -9,9 +9,21 @@ Releases are automated through GitHub Actions workflows that trigger on git tags
 - **Version tags** (`v*`): Build Docker images and publish Helm charts for a semver tag
 - **Stable tags** (`v*-stable`): Run release validation and create a GitHub release with generated release notes for an already-published version tag
 
+## Published Addresses
+
+| Version | Image | Chart |
+|---|---|---|
+| 0.1.0 to 0.1.3 | `ghcr.io/sofatutor/llm-proxy` | `oci://ghcr.io/sofatutor/charts/llm-proxy` |
+| 0.1.4 and 0.2.0 | `ghcr.io/mfittko/g-way` | `oci://ghcr.io/mfittko/charts/llm-proxy` |
+| After 0.2.0 | `ghcr.io/mfittko/gway` | `oci://ghcr.io/mfittko/charts/llm-proxy` |
+
+For a chart up to 0.2.0, set `image.tag` to the version without `v`, because the default tag of these charts does not exist in the registry.
+
 ## Creating a Release
 
 ### 1. Prepare the Release
+
+Before you create the tag, replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date, for example `## v1.0.0 (January 31, 2027)`. If there is a date section above it, move the entries of that section into this version.
 
 Ensure all changes are merged to `main` and tests pass:
 
@@ -75,18 +87,18 @@ Pushing a tag triggers automated workflows:
 
 #### Docker Workflow (`.github/workflows/docker.yml`)
 - Builds multi-arch images (`linux/amd64`, `linux/arm64`)
-- Publishes to `ghcr.io/sofatutor/llm-proxy` with tags:
-  - `v1.0.0` (exact version)
+- Publishes to `ghcr.io/mfittko/gway` with tags:
+  - `1.0.0` (exact version)
   - `1.0` (major.minor)
   - `sha-xxxxxxx` (git commit SHA)
-  - `latest` (if from default branch)
+  - `latest` (each version tag, and each push to `main` after the smoke test)
 - Ignores stable tags so production cutover does not republish artifacts
 
 #### Helm Chart Workflow (`.github/workflows/helm-publish.yml`)
-- Updates `Chart.yaml` version and appVersion to match the git tag
+- Updates `Chart.yaml` version and appVersion to the version of the git tag, both without `v`
 - Runs `helm lint` and validation tests
 - Packages the chart
-- Publishes to `oci://ghcr.io/sofatutor/charts` as version `1.0.0`
+- Publishes to `oci://ghcr.io/mfittko/charts/llm-proxy` as version `1.0.0`
 - Ignores stable tags so production cutover reuses the previously published chart
 
 #### Release Workflow (`.github/workflows/release.yml`)
@@ -105,29 +117,29 @@ After the workflows complete (check GitHub Actions), verify:
 #### Docker Image
 ```bash
 # Pull the image
-docker pull ghcr.io/sofatutor/llm-proxy:v1.0.0
+docker pull ghcr.io/mfittko/gway:1.0.0
 
 # Verify it runs
-docker run --rm ghcr.io/sofatutor/llm-proxy:v1.0.0 --version
+docker run --rm ghcr.io/mfittko/gway:1.0.0 --help
 ```
 
 #### Helm Chart
 
-You can view available chart versions in the GitHub Container Registry UI at https://github.com/sofatutor/llm-proxy/pkgs/container/llm-proxy, or verify a specific version exists:
+You can view available chart versions in the GitHub Container Registry UI at https://github.com/mfittko/gway/pkgs/container/charts%2Fllm-proxy, or verify a specific version exists:
 
 ```bash
 # Pull the chart
-helm pull oci://ghcr.io/sofatutor/charts/llm-proxy --version 1.0.0
+helm pull oci://ghcr.io/mfittko/charts/llm-proxy --version 1.0.0
 
 # Verify the chart
-helm show chart oci://ghcr.io/sofatutor/charts/llm-proxy --version 1.0.0
+helm show chart oci://ghcr.io/mfittko/charts/llm-proxy --version 1.0.0
 ```
 
 #### GitHub Release
 
 For stable tags, verify that GitHub created the release automatically and generated release notes:
 
-1. Open https://github.com/sofatutor/llm-proxy/releases
+1. Open https://github.com/mfittko/gway/releases
 2. Confirm there is a release for `v1.0.0-stable`
 3. Confirm the release notes were generated and summarize the merged changes
 
@@ -135,13 +147,14 @@ For stable tags, verify that GitHub created the release automatically and genera
 
 Use this checklist for every production release:
 
-1. Merge approved changes to `main`
-2. Run `make build`, `make lint`, and `make test` locally
-3. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
-4. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
-5. Confirm `.github/workflows/release.yml` succeeds
-6. Confirm the GitHub release exists and includes generated release notes
-7. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
+1. Replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date
+2. Merge approved changes to `main`
+3. Run `make build`, `make lint`, and `make test` locally
+4. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
+5. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
+6. Confirm `.github/workflows/release.yml` succeeds
+7. Confirm the GitHub release exists and includes generated release notes
+8. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
 
 ## Versioning Strategy
 
@@ -161,15 +174,17 @@ The stable production contract is layered on top of semver:
 The Helm chart version matches the application version. When you push a tag `v1.2.3`:
 
 - Chart `version` is set to `1.2.3`
-- Chart `appVersion` is set to `v1.2.3`
-- Docker image default is `ghcr.io/sofatutor/llm-proxy:v1.2.3`
+- Chart `appVersion` is set to `1.2.3`
+- The default image tag is `1.2.3`
+
+The default `image.repository` in `values.yaml` is `llm-proxy`, which is no registry address. Each installation must set `image.repository` to `ghcr.io/mfittko/gway`.
 
 ## Troubleshooting
 
 ### Workflow Fails to Publish
 
 Check the GitHub Actions logs for errors:
-- https://github.com/sofatutor/llm-proxy/actions
+- https://github.com/mfittko/gway/actions
 
 Common issues:
 - Missing `packages: write` permission (should be set in workflow)
@@ -180,9 +195,9 @@ Common issues:
 
 ### Chart Not Found in GHCR
 
-Charts are published to the organization's GHCR, not the repository:
-- Correct: `oci://ghcr.io/sofatutor/charts/llm-proxy`
-- Incorrect: `oci://ghcr.io/sofatutor/llm-proxy`
+Charts are published to the registry of the user `mfittko`, under `charts`:
+- Correct: `oci://ghcr.io/mfittko/charts/llm-proxy`
+- Incorrect: `oci://ghcr.io/mfittko/gway` (this is the address of the image)
 
 ### Version Mismatch
 
@@ -193,16 +208,19 @@ If the chart version doesn't match the tag:
 
 ## Rolling Back a Release
 
+For a version up to 0.2.0, take the image address, the chart address and the `image.tag` setting from [Published Addresses](#published-addresses).
+
 If you need to roll back:
 
 1. **Docker**: Users can pull previous versions:
    ```bash
-   docker pull ghcr.io/sofatutor/llm-proxy:v1.0.0
+   docker pull ghcr.io/mfittko/gway:1.0.0
    ```
 
 2. **Helm**: Users can install previous chart versions:
    ```bash
-   helm install llm-proxy oci://ghcr.io/sofatutor/charts/llm-proxy --version 1.0.0
+   helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy --version 1.0.0 \
+     --set image.repository=ghcr.io/mfittko/gway
    ```
 
 3. **Delete the tag** (if release should not exist):
