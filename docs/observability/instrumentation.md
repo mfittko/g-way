@@ -724,7 +724,7 @@ The dispatcher logs a warning when a check finds a backlog of at least 80 percen
 
 The dispatcher checks the backlog three times per `REDIS_STREAM_CLAIM_TIME`, which is every 10 seconds by default. It repeats the warning at each check while the backlog stays high. Repair the backend, or raise `REDIS_STREAM_MAX_LEN` for the proxy and the dispatcher.
 
-- The proxy and the dispatcher need the same `REDIS_STREAM_MAX_LEN`. The proxy trims the stream at its own value, and the dispatcher compares the backlog with its own value. The Helm chart passes `env.REDIS_STREAM_MAX_LEN` to both. Put the number in quotes in a values file, because Helm writes 1000000 without quotes as `1e+06`, and both then use the default.
+- The proxy and the dispatcher need the same `REDIS_STREAM_MAX_LEN`. The proxy trims the stream at its own value, and the dispatcher compares the backlog with its own value. The Helm chart passes `env.REDIS_STREAM_MAX_LEN` to both.
 - With `REDIS_STREAM_MAX_LEN=0`, the stream has no limit and the dispatcher logs no warning.
 - The number of unread events is the `lag` of `XINFO GROUPS`. It needs Redis 7.0 or newer. An older version reports no lag, so the dispatcher counts only the pending events.
 - Redis cannot always calculate the lag, for example after somebody deleted entries from the stream. The dispatcher then logs `[eventbus] Warning: Redis cannot report the backlog of group llm-proxy-dispatchers`.

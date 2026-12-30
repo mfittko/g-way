@@ -402,7 +402,7 @@ if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
     echo "✗ Validation should have failed for in-memory event bus with dispatcher" >&2
     exit 1
 else
-    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis' or 'redis-streams'"; then
+    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis-streams'"; then
         echo "✓ Validation correctly rejected in-memory event bus with dispatcher"
     else
         echo "✗ Unexpected error message" >&2
@@ -422,7 +422,7 @@ if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
     echo "✗ Validation should have failed for default in-memory event bus" >&2
     exit 1
 else
-    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis' or 'redis-streams'"; then
+    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis-streams'"; then
         echo "✓ Validation correctly rejected default in-memory event bus"
     else
         echo "✗ Unexpected error message" >&2
@@ -443,13 +443,80 @@ if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
     echo "✗ Validation should have failed for invalid event bus type" >&2
     exit 1
 else
-    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis' or 'redis-streams'"; then
+    if echo "$TEMPLATE_OUTPUT" | grep -q "Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis-streams'"; then
         echo "✓ Validation correctly rejected invalid event bus type"
     else
         echo "✗ Unexpected error message" >&2
         echo "$TEMPLATE_OUTPUT" >&2
         exit 1
     fi
+fi
+echo ""
+
+# Test validation: event bus that the server does not know, without the dispatcher (should fail)
+echo "Testing validation: unknown event bus without the dispatcher..."
+for BUS in redis Redis ""; do
+    if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
+        --set redis.external.addr="redis.example.com:6379" \
+        --set env.LLM_PROXY_EVENT_BUS="$BUS" 2>&1); then
+        echo "✗ Validation should have failed for the event bus '${BUS}'" >&2
+        exit 1
+    elif ! echo "$TEMPLATE_OUTPUT" | grep -q "set it to 'redis-streams'"; then
+        echo "✗ Unexpected error message for the event bus '${BUS}'" >&2
+        echo "$TEMPLATE_OUTPUT" >&2
+        exit 1
+    fi
+done
+echo "✓ Validation correctly rejected an unknown event bus without the dispatcher"
+echo ""
+
+# Test validation: removed, empty or boolean event bus with the dispatcher (should fail)
+echo "Testing validation: removed, empty or boolean event bus with the dispatcher..."
+for BUS in redis "" true; do
+    if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
+        --set dispatcher.enabled=true \
+        --set redis.external.addr="redis.example.com:6379" \
+        --set env.LLM_PROXY_EVENT_BUS="$BUS" 2>&1); then
+        echo "✗ Validation should have failed for the event bus '${BUS}' with the dispatcher" >&2
+        exit 1
+    elif ! echo "$TEMPLATE_OUTPUT" | grep -q "to be 'redis-streams', but it is set to '${BUS}'"; then
+        echo "✗ Unexpected error message for the event bus '${BUS}' with the dispatcher" >&2
+        echo "$TEMPLATE_OUTPUT" >&2
+        exit 1
+    fi
+done
+echo "✓ Validation correctly rejected a removed, empty or boolean event bus with the dispatcher"
+echo ""
+
+# Test unquoted large numbers. Only a values file shows the error: Helm reads its numbers as floats.
+echo "Running helm template with large numbers in a values file..."
+if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" -f - 2>&1 << 'EOF'
+env:
+  LLM_PROXY_EVENT_BUS: redis-streams
+  REDIS_STREAM_MAX_LEN: 1000000
+redis:
+  external:
+    addr: redis.example.com:6379
+admin:
+  enabled: true
+dispatcher:
+  enabled: true
+  config:
+    bufferSize: 1000000
+    batchSize: 1000000
+EOF
+); then
+    # Proxy, admin workload, and three times in the dispatcher
+    NUMBER_COUNT=$(echo "$TEMPLATE_OUTPUT" | grep -c '"1000000"' || true)
+    if [ "$NUMBER_COUNT" -ne 5 ]; then
+        echo "✗ Expected the number 1000000 five times without an exponent (found: $NUMBER_COUNT)" >&2
+        exit 1
+    fi
+    echo "✓ helm template with large numbers rendered successfully"
+else
+    echo "✗ helm template with large numbers failed" >&2
+    echo "$TEMPLATE_OUTPUT" >&2
+    exit 1
 fi
 echo ""
 

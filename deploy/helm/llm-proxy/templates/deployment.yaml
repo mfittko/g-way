@@ -64,7 +64,7 @@ spec:
         {{- if .Values.env }}
         {{- range $key := keys .Values.env | sortAlpha }}
         - name: {{ $key }}
-          value: {{ index $.Values.env $key | quote }}
+          value: {{ include "llm-proxy.quote" (index $.Values.env $key) }}
         {{- end }}
         {{- end }}
         {{- if and .Values.metrics.enabled (not (hasKey .Values.env "ENABLE_PROJECT_METRICS")) }}

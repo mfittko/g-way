@@ -43,9 +43,9 @@ spec:
           - "--endpoint"
           - {{ include "llm-proxy.dispatcher.endpoint" . | quote }}
           - "--buffer"
-          - {{ .Values.dispatcher.config.bufferSize | quote }}
+          - {{ include "llm-proxy.quote" .Values.dispatcher.config.bufferSize }}
           - "--batch-size"
-          - {{ .Values.dispatcher.config.batchSize | quote }}
+          - {{ include "llm-proxy.quote" .Values.dispatcher.config.batchSize }}
         {{- $redisPasswordSecret := include "llm-proxy.redisPasswordSecretName" . }}
         {{- $dispatcherApiKeySecret := include "llm-proxy.dispatcher.apiKeySecretName" . }}
         env:
@@ -56,7 +56,7 @@ spec:
         {{- /* hasKey, because 0 is a valid value (unlimited) */}}
         {{- if hasKey .Values.env "REDIS_STREAM_MAX_LEN" }}
         - name: REDIS_STREAM_MAX_LEN
-          value: {{ .Values.env.REDIS_STREAM_MAX_LEN | quote }}
+          value: {{ include "llm-proxy.quote" .Values.env.REDIS_STREAM_MAX_LEN }}
         {{- end }}
         {{- if .Values.redis.external.addr }}
         - name: REDIS_ADDR

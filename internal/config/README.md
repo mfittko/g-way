@@ -209,7 +209,7 @@ The `Config` struct is organized into logical sections:
 
 | Field | Type | Description | Default |
 |-------|------|-------------|---------|
-| `EventBusBackend` | `string` | Event bus type: `redis`, `redis-streams`, `in-memory` | `redis` |
+| `EventBusBackend` | `string` | Event bus type: `redis-streams`, `in-memory` | `redis-streams` |
 | `RedisAddr` | `string` | Redis server address | `localhost:6379` |
 | `RedisDB` | `int` | Redis database number | `0` |
 
@@ -367,7 +367,7 @@ Complete mapping of environment variables to configuration fields:
 
 | Variable | Type | Field | Default |
 |----------|------|-------|---------|
-| `LLM_PROXY_EVENT_BUS` | string | `EventBusBackend` | `redis` |
+| `LLM_PROXY_EVENT_BUS` | string | `EventBusBackend` | `redis-streams` |
 | `REDIS_ADDR` | string | `RedisAddr` | `localhost:6379` |
 | `REDIS_DB` | int | `RedisDB` | `0` |
 

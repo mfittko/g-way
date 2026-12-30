@@ -170,11 +170,10 @@ env:
   DB_DRIVER: "sqlite"
   # Path to SQLite database file (used when DB_DRIVER=sqlite)
   DATABASE_PATH: "/app/data/llm-proxy.db"
-  # Event bus backend: in-memory (default), redis-streams, or redis
+  # Event bus backend: in-memory (default) or redis-streams
   # in-memory: Uses in-memory channel (single-process only, no Redis required)
   # redis-streams: Uses Redis Streams with consumer groups for durable, distributed delivery
-  # redis: Uses Redis List-based event queue
-  # NOTE: When using redis or redis-streams, you must configure redis.external.addr below
+  # NOTE: When using redis-streams, you must configure redis.external.addr below
   LLM_PROXY_EVENT_BUS: "in-memory"
 
 # Secrets configuration
@@ -359,7 +358,7 @@ redis:
   
   # External Redis configuration (recommended for production)
   external:
-    # Redis server address used when LLM_PROXY_EVENT_BUS is set to redis or redis-streams
+    # Redis server address used when LLM_PROXY_EVENT_BUS is set to redis-streams
     # Format: host:port (e.g., "redis.example.com:6379")
     # Leave empty when using in-memory event bus
     addr: ""

@@ -321,7 +321,7 @@ DATABASE_URL=postgres://user:pass@host:5432/llm_proxy?sslmode=require
 **Implementation**: `internal/eventbus/` (4 files) + `internal/dispatcher/` (17 files)
 
 **Actual Architecture**:
-- Event bus: In-memory (default) or Redis (recommended for production)
+- Event bus: Redis Streams (`redis-streams`, default, recommended for production) or in-memory. The Helm chart sets `in-memory`
 - Dispatcher: Standalone service or embedded
 - Backends: File (JSONL), Lunary, Helicone
 
@@ -329,14 +329,9 @@ DATABASE_URL=postgres://user:pass@host:5432/llm_proxy?sslmode=require
 - **In-Memory Bus**: Buffered channel, fan-out to multiple subscribers
   - **Limitation**: Single-process only, events lost on restart
   - **Use Case**: Development, single-instance deployments
-- **Redis Bus**: Redis list with TTL and max-length
-  - **Limitation**: Events can be lost if dispatcher lags significantly
+- **Redis Streams Bus**: Redis stream with a consumer group. An event stays pending until the backend accepts or refuses it, and another dispatcher takes over the pending events of a stopped or crashed one
+  - **Limitation**: Above `REDIS_STREAM_MAX_LEN`, Redis deletes the oldest events. An event can be sent twice. The [delivery guarantee](../observability/instrumentation.md#delivery-guarantee) lists each case
   - **Use Case**: Multi-process, distributed deployments
-
-**Known Issues & Workarounds**:
-- **Event Loss on Redis**: If dispatcher is down and Redis list expires, events are lost
-  - **Workaround**: Increase Redis TTL and max-length, monitor dispatcher lag
-  - **Future**: Redis Streams with consumer groups (Issue #112)
 
 **Performance Characteristics**:
 - Event publish: ~10-50µs (in-memory), ~1-2ms (Redis)
@@ -392,20 +387,13 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 
 ### Remaining Technical Debt
 
-#### 1. Event Loss Risk on Redis (Priority 2)
-- **Status**: Documented warning, mitigation planned
-- **Impact**: Events can be lost if dispatcher lags and Redis expires
-- **GitHub Issue**: [#112](https://github.com/sofatutor/llm-proxy/issues/112)
-- **Workaround**: Size Redis retention generously, monitor dispatcher lag
-- **Future**: Redis Streams with consumer groups for guaranteed delivery
-
-#### 2. Package READMEs Are Minimal (Priority 3)
+#### 1. Package READMEs Are Minimal (Priority 3)
 - **Status**: Most are 4-9 lines, just bullet points
 - **Impact**: Hard to understand package purpose and usage
 - **GitHub Issue**: [#115](https://github.com/sofatutor/llm-proxy/issues/115)
 - **Workaround**: Read code, check main docs
 
-#### 3. Token Timestamp Not Used (Priority 4)
+#### 2. Token Timestamp Not Used (Priority 4)
 - **Status**: UUIDv7 has timestamp but we don't extract it
 - **Impact**: Could use for cache key generation, debugging
 - **Workaround**: Use `created_at` from database
@@ -427,9 +415,9 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 - **AWS Solution**: Aurora PostgreSQL via DATABASE_URL from Secrets Manager
 
 ### 3. Redis Event Bus Requires Careful Tuning
-- **Issue**: Redis list can expire before dispatcher reads events
-- **Impact**: Event loss if dispatcher is down or lagging
-- **Workaround**: Set high TTL and max-length, monitor dispatcher lag
+- **Issue**: Redis deletes the oldest events when the backlog exceeds `REDIS_STREAM_MAX_LEN` (default 10000)
+- **Impact**: Event loss if the dispatcher is down or lags for too long
+- **Workaround**: Set `REDIS_STREAM_MAX_LEN` high enough for the proxy and the dispatcher, and alert on the [backlog warning](../observability/instrumentation.md#backlog-warning)
 - **AWS Solution**: ElastiCache Redis with proper sizing
 
 ### 4. Cache Hits Bypass Event Bus
@@ -459,7 +447,7 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 |---------|---------|------------------|-----------|--------|
 | OpenAI API | Primary API provider | HTTP REST | `internal/proxy/proxy.go` | ✅ Implemented |
 | Redis (Cache) | HTTP response cache | Redis client | `internal/proxy/cache_redis.go` | ✅ Implemented |
-| Redis (Events) | Event bus backend | Redis list | `internal/eventbus/eventbus.go` | ✅ Implemented |
+| Redis (Events) | Event bus backend | Redis Streams | `internal/eventbus/redis_streams.go` | ✅ Implemented |
 | Redis (Rate Limit) | Distributed rate limiting | Redis INCR | `internal/token/redis_ratelimit.go` | ✅ Implemented |
 | Lunary | Observability backend | HTTP REST | `internal/dispatcher/plugins/lunary.go` | ✅ Implemented |
 | Helicone | Observability backend | HTTP REST | `internal/dispatcher/plugins/helicone.go` | ✅ Implemented |
@@ -670,7 +658,6 @@ go test -v ./internal/token/
   - Production Readiness ([#182](https://github.com/sofatutor/llm-proxy/issues/182))
 
 **Remaining** ❌:
-- Durable event queue with guaranteed delivery ([#112](https://github.com/sofatutor/llm-proxy/issues/112))
 - Comprehensive package documentation ([#115](https://github.com/sofatutor/llm-proxy/issues/115))
 
 ---

@@ -62,7 +62,7 @@ spec:
           {{- if $hasEnv }}
           {{- range $key := keys .Values.env | sortAlpha }}
             - name: {{ $key }}
-              value: {{ index $.Values.env $key | quote }}
+              value: {{ include "llm-proxy.quote" (index $.Values.env $key) }}
           {{- end }}
           {{- end }}
           {{- if $managementTokenSecret }}

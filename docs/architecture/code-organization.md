@@ -146,7 +146,7 @@ For detailed documentation on each package, see the package-level README files l
 **Documentation**: [EventBus Package README](../../internal/eventbus/README.md)  
 **Key Components**:
 - `eventbus.go`: Core event bus interface and in-memory implementation
-- `redis.go`: Redis-based event bus for distributed deployments
+- `redis_streams.go`: Redis Streams event bus with consumer groups for distributed deployments
 - Event structures and serialization
 
 **Design Principles**:

@@ -89,7 +89,7 @@ The server accepts configuration via `config.Config`:
 | `MetricsPath` | Path for metrics endpoint | `/metrics` |
 | `AuditEnabled` | Enable audit logging | `false` |
 | `AuditLogFile` | Path to audit log file | - |
-| `EventBusBackend` | Event bus type (`redis`, `in-memory`) | `in-memory` |
+| `EventBusBackend` | Event bus type (`redis-streams`, `in-memory`) | `redis-streams` |
 
 ### Environment Variables
 
@@ -151,7 +151,7 @@ All unmatched routes are handled by the transparent proxy, forwarding requests t
 | "address already in use" | Port conflict | Change `ListenAddr` or stop conflicting process |
 | "failed to initialize logger" | Invalid log config | Check `LogLevel` and `LogFile` path |
 | "failed to initialize audit logger" | Invalid audit path | Ensure `AuditLogFile` directory exists |
-| "unknown event bus backend" | Invalid config | Use `redis` or `in-memory` |
+| "unknown event bus backend" | Invalid config | Use `redis-streams` or `in-memory` |
 
 ### Management API Returns 401
 

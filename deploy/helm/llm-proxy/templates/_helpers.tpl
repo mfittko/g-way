@@ -285,12 +285,22 @@ Validate PostgreSQL configuration
 {{- end }}
 
 {{/*
-Validate Redis configuration
+Quote a value. Helm reads a number of a values file as a float, and quote alone writes 1000000 as "1e+06"
+*/}}
+{{- define "llm-proxy.quote" -}}
+{{- ternary (toJson .) . (kindIs "float64" .) | quote }}
+{{- end }}
+
+{{/*
+Validate the event bus and its Redis configuration
 */}}
 {{- define "llm-proxy.validateRedisConfig" -}}
-{{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS | default "" }}
-{{- if or (eq $eventBus "redis") (eq $eventBus "redis-streams") }}
-  {{- if not .Values.redis.external.addr }}
+{{- if hasKey .Values.env "LLM_PROXY_EVENT_BUS" }}
+  {{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS }}
+  {{- if not (has $eventBus (list "in-memory" "redis-streams")) }}
+    {{- fail (printf "Configuration error: LLM_PROXY_EVENT_BUS is set to '%v'. The server accepts only 'redis-streams' and 'in-memory'. For Redis, set it to 'redis-streams'." $eventBus) }}
+  {{- end }}
+  {{- if and (eq $eventBus "redis-streams") (not .Values.redis.external.addr) }}
     {{- fail (printf "Configuration error: LLM_PROXY_EVENT_BUS is set to '%s' but redis.external.addr is empty. Please set redis.external.addr to your Redis server address (e.g., 'redis.example.com:6379') or change LLM_PROXY_EVENT_BUS to 'in-memory' for single-instance deployments." $eventBus) }}
   {{- end }}
 {{- end }}
@@ -388,11 +398,11 @@ Validate dispatcher configuration
 */}}
 {{- define "llm-proxy.validateDispatcherConfig" -}}
 {{- if .Values.dispatcher.enabled }}
-  {{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS | default "in-memory" }}
-  {{- if and (ne $eventBus "redis") (ne $eventBus "redis-streams") }}
-    {{- fail (printf "Configuration error: Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis' or 'redis-streams', but it is set to '%s'. Set LLM_PROXY_EVENT_BUS to a supported durable event bus type and configure redis.external.addr." $eventBus) }}
+  {{- $eventBus := .Values.env.LLM_PROXY_EVENT_BUS | default "" }}
+  {{- if not (has $eventBus (list "redis-streams")) }}
+    {{- fail (printf "Configuration error: Dispatcher requires LLM_PROXY_EVENT_BUS to be 'redis-streams', but it is set to '%v'. Set LLM_PROXY_EVENT_BUS to 'redis-streams' and configure redis.external.addr." $eventBus) }}
   {{- end }}
-  {{- if and (or (eq $eventBus "redis") (eq $eventBus "redis-streams")) (not .Values.redis.external.addr) }}
+  {{- if not .Values.redis.external.addr }}
     {{- fail (printf "Configuration error: Dispatcher is enabled with LLM_PROXY_EVENT_BUS='%s' but redis.external.addr is empty. Please set redis.external.addr to your Redis server address." $eventBus) }}
   {{- end }}
   {{- if and (ne .Values.dispatcher.service "file") (not .Values.dispatcher.apiKey.existingSecret.name) }}
