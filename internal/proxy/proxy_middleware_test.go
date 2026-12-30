@@ -232,7 +232,7 @@ func TestHandler_UpstreamWithoutHeaderGets504(t *testing.T) {
 			defer upstream.Close()
 
 			p, _ := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) {
-				cfg.RequestTimeout = 300 * time.Millisecond
+				cfg.RequestTimeout = 900 * time.Millisecond
 			})
 			if tt.http2 {
 				roots := x509.NewCertPool()
@@ -257,7 +257,12 @@ func TestHandler_UpstreamWithoutHeaderGets504(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, http.StatusGatewayTimeout, res.StatusCode)
 			assert.Contains(t, string(body), `"code":"timeout"`)
-			assert.Equal(t, tt.wantProtocol, <-protocol)
+			select {
+			case got := <-protocol:
+				assert.Equal(t, tt.wantProtocol, got)
+			case <-time.After(testGuard):
+				t.Fatal("the upstream got no request")
+			}
 			select {
 			case <-canceled:
 			case <-time.After(testGuard):

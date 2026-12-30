@@ -320,6 +320,8 @@ llm-proxy manage cache purge \
 
 3. **Invalid API key** - Verify the project's OpenAI API key is valid
 
+4. **Low `response_header` value** - An HTTP/2 upstream that sends no header within `timeouts.response_header` gives 502. Remove the line from the provider file `api_providers.yaml`, or raise it.
+
 ### 504 Gateway Timeout
 
 **Symptom**: `{"error": "Request timeout", "code": "timeout"}`, or a stream that ends with an incomplete body.

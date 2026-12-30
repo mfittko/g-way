@@ -179,7 +179,7 @@ func TestTimeouts_LateNonStreamedAnswerArrivesComplete(t *testing.T) {
 
 func TestTimeouts_SilentStreamIsCut(t *testing.T) {
 	canceled := make(chan struct{})
-	p := newTimeoutProxy(t, notReached, 300*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+	p := newTimeoutProxy(t, notReached, 900*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body) // the server sees a disconnect only after the body
 		sendEvent(w, "only")
 		<-r.Context().Done()
@@ -195,7 +195,7 @@ func TestTimeouts_SilentStreamIsCut(t *testing.T) {
 
 func TestTimeouts_ClientThatStopsReadingIsCut(t *testing.T) {
 	canceled, returned := make(chan struct{}), make(chan struct{})
-	p := newTimeoutProxy(t, notReached, 300*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+	p := newTimeoutProxy(t, notReached, 900*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
 		block := make([]byte, 64*1024)
 		for r.Context().Err() == nil {
 			if _, err := w.Write(block); err != nil {

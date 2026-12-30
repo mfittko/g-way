@@ -188,8 +188,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | 403 Forbidden | Project inactive or origin not allowed | Verify project status and AllowedOrigins |
 | 404 `endpoint_not_found` | Path not in the allowlist | Verify AllowedEndpoints |
 | 413 `request_too_large` | Body larger than MaxRequestSize | Send a smaller body or raise `MAX_REQUEST_SIZE` |
-| 502 Bad Gateway | Upstream API unreachable | Check network and TargetBaseURL |
-| 504 `timeout` | No response data within RequestTimeout, or no upstream header within ResponseHeaderTimeout | Raise `timeouts.request`, and remove or raise `timeouts.response_header` |
+| 502 Bad Gateway | Upstream API unreachable, or no header from an HTTP/2 upstream within ResponseHeaderTimeout | Check network and TargetBaseURL, and remove or raise `timeouts.response_header` |
+| 504 `timeout` | No response data within RequestTimeout, or no header from an HTTP/1.1 upstream within ResponseHeaderTimeout | Raise `timeouts.request`, and remove or raise `timeouts.response_header` |
 | Cache not working | Cache disabled or misconfigured | Verify HTTPCacheEnabled and backend config |
 
 ### Debug Headers
