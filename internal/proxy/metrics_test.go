@@ -300,7 +300,7 @@ func TestHandler_ModelLabelIsLimited(t *testing.T) {
 }
 
 func TestHandler_ProjectMetricsLeaveTheRequestUnchanged(t *testing.T) {
-	const body = `{"model":"gpt-4o", "stream":true}`
+	const body = `{"model":"gpt-4o", "stream":false}`
 	var got string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		received, _ := io.ReadAll(r.Body)

@@ -449,6 +449,8 @@ The Prometheus endpoint exposes the following metrics:
 | `llm_proxy_request_duration_seconds` | histogram | `model`, `route` | Time from the request to the last byte or the abort, only for answers of the provider |
 | `llm_proxy_time_to_first_byte_seconds` | histogram | `model`, `route` | Time from the request to the first body byte, or to the header of an answer without a body. Only for answers of the provider |
 | `llm_proxy_requests_running` | gauge | none | Requests in progress |
+| `llm_proxy_tokens_total` | counter | `project`, `model`, `type` | Tokens that the provider reported |
+| `llm_proxy_responses_without_usage_total` | counter | `project` | Provider answers with a 2xx status and without token counts |
 
 | Label | Values |
 |-------|--------|
@@ -457,8 +459,17 @@ The Prometheus endpoint exposes the following metrics:
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
 | `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
 | `source` | Who answered: `provider`, `proxy` or `cache`. |
+| `type` | `input`, `cached_input`, `cache_write` or `output`. The types do not overlap, so their sum is the total. `output` includes reasoning tokens. |
 
 The proxy reads the model of `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/responses` and `/v1/messages`.
+
+The proxy reads the token counts from the answers to `POST` requests to the first four of these paths. The counts need no observability, event bus or dispatcher, and they contain no estimates. These rules apply:
+
+- A cache hit and an answer with an error status add no tokens.
+- An answer without usage counts in `llm_proxy_responses_without_usage_total`. Examples are a stream that ends before its usage arrives, and a stream with `include_usage: false`. Every 2xx answer of `/v1/messages` counts there too, because the proxy does not read its usage.
+- The proxy searches the last 16 KB of an answer. In an answer of `/v1/responses`, the `metadata` of the client follows the usage. Very large metadata in a non-Latin script can push the usage out of this range, and the answer then counts as an answer without usage.
+- With `ENABLE_PROJECT_METRICS=true`, the proxy adds `stream_options.include_usage: true` to a streamed chat completion that does not set it, also when observability is off. The client then receives [one more chunk](#usage-of-streamed-chat-completions).
+- For the four paths, the proxy removes `Accept-Encoding` from the request, with any value of `ENABLE_PROJECT_METRICS`. The client receives an uncompressed answer. The provider can still send gzip to the proxy.
 
 #### Go Runtime Metrics
 
@@ -543,6 +554,9 @@ llm_proxy_cache_hits_total / (llm_proxy_cache_hits_total + llm_proxy_cache_misse
 
 # Requests per second by project and model (needs ENABLE_PROJECT_METRICS)
 sum by (project, model) (rate(llm_proxy_api_requests_total[5m]))
+
+# Tokens of the last day by project, model and type (needs ENABLE_PROJECT_METRICS)
+sum by (project, model, type) (increase(llm_proxy_tokens_total[1d]))
 
 # 95th percentile of the time to the first byte by model (needs ENABLE_PROJECT_METRICS)
 histogram_quantile(0.95, sum by (le, model) (rate(llm_proxy_time_to_first_byte_seconds_bucket[5m])))
