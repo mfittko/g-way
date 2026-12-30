@@ -8,30 +8,30 @@ nav_order: 2
 
 1) Build CLI
 ```bash
-go build -o llm-proxy ./cmd/proxy
+go build -o gway ./cmd/proxy
 ```
 
 Or build with database support:
 ```bash
 # With PostgreSQL support
-go build -tags postgres -o llm-proxy ./cmd/proxy
+go build -tags postgres -o gway ./cmd/proxy
 
 # With MySQL support
-go build -tags mysql -o llm-proxy ./cmd/proxy
+go build -tags mysql -o gway ./cmd/proxy
 
 # With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o llm-proxy ./cmd/proxy
+go build -tags "postgres,mysql" -o gway ./cmd/proxy
 ```
 
 2) Setup
 ```bash
-./llm-proxy setup --interactive
+./gway setup --interactive
 ```
 
 3) Start services
 ```bash
-./llm-proxy server
-./llm-proxy admin --management-token $MANAGEMENT_TOKEN
+./gway server
+./gway admin --management-token $MANAGEMENT_TOKEN
 ```
 
 3b) Start with Redis caching (optional)
@@ -40,7 +40,7 @@ go build -tags "postgres,mysql" -o llm-proxy ./cmd/proxy
 docker run -d --name redis -p 6379:6379 redis:alpine
 
 # Start proxy with caching
-HTTP_CACHE_ENABLED=true HTTP_CACHE_BACKEND=redis REDIS_ADDR=localhost:6379 ./llm-proxy server
+HTTP_CACHE_ENABLED=true HTTP_CACHE_BACKEND=redis REDIS_ADDR=localhost:6379 ./gway server
 ```
 
 3c) Start with PostgreSQL (optional)
@@ -49,7 +49,7 @@ HTTP_CACHE_ENABLED=true HTTP_CACHE_BACKEND=redis REDIS_ADDR=localhost:6379 ./llm
 docker compose --profile postgres up -d postgres
 
 # Start proxy with PostgreSQL (requires -tags postgres build)
-DB_DRIVER=postgres DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable ./llm-proxy server
+DB_DRIVER=postgres DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable ./gway server
 ```
 
 3d) Start with MySQL (optional)
@@ -58,19 +58,19 @@ DB_DRIVER=postgres DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmpro
 docker compose --profile mysql up -d mysql
 
 # Start proxy with MySQL (requires -tags mysql build)
-DB_DRIVER=mysql DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true ./llm-proxy server
+DB_DRIVER=mysql DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true ./gway server
 ```
 
 4) Generate a token
    - In the Admin UI: Tokens → Generate Token (recommended)
    - Or via CLI (replace IDs):
 ```bash
-llm-proxy manage token generate --project-id <project-id> --management-token $MANAGEMENT_TOKEN --duration 1440
+gway manage token generate --project-id <project-id> --management-token $MANAGEMENT_TOKEN --duration 1440
 ```
 
 5) Test chat via proxy (interactive)
 ```bash
-./llm-proxy openai chat --token $PROXY_TOKEN --model gpt-4.1-mini
+./gway openai chat --token $PROXY_TOKEN --model gpt-4.1-mini
 ```
 
 6) Test API via curl

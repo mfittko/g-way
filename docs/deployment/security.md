@@ -455,7 +455,7 @@ openssl rand -base64 32
 export ENCRYPTION_KEY=<your-base64-encoded-key>
 
 # Start the server - encryption is enabled automatically
-llm-proxy server
+gway server
 ```
 
 **Migrating Existing Data:**

@@ -21,7 +21,7 @@ By default, the binary is built without PostgreSQL support:
 go build ./cmd/proxy
 
 # Or with explicit flags
-go build -o llm-proxy ./cmd/proxy
+go build -o gway ./cmd/proxy
 ```
 
 ### Build with PostgreSQL Support
@@ -33,7 +33,7 @@ To enable PostgreSQL support, use the `postgres` build tag:
 go build -tags postgres ./cmd/proxy
 
 # Or with explicit flags
-go build -tags postgres -o llm-proxy ./cmd/proxy
+go build -tags postgres -o gway ./cmd/proxy
 ```
 
 ### Docker Build Variants
@@ -170,7 +170,7 @@ The PostgreSQL 15 database server.
 
 ### llm-proxy-postgres
 
-The llm-proxy server configured to use PostgreSQL.
+The gway server configured to use PostgreSQL.
 
 - **Port:** `8082` (to avoid conflict with SQLite version on `8080`)
 - **Depends on:** `postgres` (healthy), `redis` (started)

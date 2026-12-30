@@ -244,7 +244,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 4. **Start the proxy** (migrations run automatically):
 
    ```bash
-   llm-proxy server
+   gway server
    ```
 
 5. **Import data** (requires SQL syntax adaptation):

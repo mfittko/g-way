@@ -205,7 +205,7 @@ Operational purging is available via a management endpoint and CLI:
 
 - Endpoint: `POST /manage/cache/purge` (requires `MANAGEMENT_TOKEN`)
 - Body: `{ "method": "GET", "url": "/v1/models", "prefix": "optional-prefix" }`
-- CLI: `llm-proxy manage cache purge --method GET --url "/v1/models" [--prefix "..."]`
+- CLI: `gway manage cache purge --method GET --url "/v1/models" [--prefix "..."]`
 
 Without `prefix`, a purge deletes all variants of the method and URL for all projects. Audit logging records all purge operations.
 
@@ -264,7 +264,7 @@ flowchart TB
 
 The Event Dispatcher is a standalone service that can run:
 - **Embedded**: Within the main proxy process
-- **Standalone**: As a separate process using `llm-proxy dispatcher`
+- **Standalone**: As a separate process using `gway dispatcher`
 - **Distributed**: Multiple dispatcher instances with Redis
 
 **Key Features:**

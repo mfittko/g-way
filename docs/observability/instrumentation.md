@@ -59,13 +59,13 @@ For complete system observability, both should be enabled in production environm
 - With Redis Streams, run the dispatcher CLI. It writes events to a file or sends them to other backends. Run it with its own `REDIS_CONSUMER_GROUP` if another dispatcher service runs, see [Multiple Dispatcher Services](#multiple-dispatcher-services-fan-out):
 
 ```sh
-llm-proxy dispatcher --service file --endpoint ./data/events.jsonl
+gway dispatcher --service file --endpoint ./data/events.jsonl
 ```
 
 - With the in-memory bus, use the `--file-event-log` flag of the server. With another bus, the server refuses to start with this flag, because it would take events from the dispatcher:
 
 ```sh
-LLM_PROXY_EVENT_BUS=in-memory llm-proxy server --file-event-log ./data/events.jsonl
+LLM_PROXY_EVENT_BUS=in-memory gway server --file-event-log ./data/events.jsonl
 ```
 
 The two files have different JSON formats. The dispatcher writes the [payload for external services](#event-format).
@@ -189,16 +189,16 @@ The LLM Proxy now includes a powerful, pluggable dispatcher system for sending o
 
 ```bash
 # File output
-llm-proxy dispatcher --service file --endpoint events.jsonl
+gway dispatcher --service file --endpoint events.jsonl
 
 # Lunary integration
-llm-proxy dispatcher --service lunary --api-key $LUNARY_API_KEY
+gway dispatcher --service lunary --api-key $LUNARY_API_KEY
 
 # Helicone integration  
-llm-proxy dispatcher --service helicone --api-key $HELICONE_API_KEY
+gway dispatcher --service helicone --api-key $HELICONE_API_KEY
 
 # Custom endpoint for Lunary
-llm-proxy dispatcher --service lunary --api-key $LUNARY_API_KEY --endpoint https://custom.lunary.ai/v1/runs/ingest
+gway dispatcher --service lunary --api-key $LUNARY_API_KEY --endpoint https://custom.lunary.ai/v1/runs/ingest
 ```
 
 ### Configuration Options
@@ -313,10 +313,10 @@ Our implementation maps LLM Proxy events to the Helicone Manual Logger format as
 
 ```bash
 # Basic usage
-llm-proxy dispatcher --service helicone --api-key $HELICONE_API_KEY
+gway dispatcher --service helicone --api-key $HELICONE_API_KEY
 
 # Custom endpoint (e.g., for EU region)
-llm-proxy dispatcher --service helicone \
+gway dispatcher --service helicone \
   --api-key $HELICONE_API_KEY \
   --endpoint https://eu.api.helicone.ai/custom/v1/log
 ```
@@ -396,7 +396,7 @@ Content-Type: application/json
 Use the benchmark tool with `--debug` flag to inspect cache headers:
 
 ```bash
-llm-proxy benchmark \
+gway benchmark \
   --base-url "http://localhost:8080" \
   --endpoint "/v1/chat/completions" \
   --token "$PROXY_TOKEN" \
@@ -630,8 +630,8 @@ redis:
 Configure both the proxy and dispatcher to use Redis Streams:
 
 ```bash
-LLM_PROXY_EVENT_BUS=redis-streams llm-proxy server ...
-LLM_PROXY_EVENT_BUS=redis-streams llm-proxy dispatcher ...
+LLM_PROXY_EVENT_BUS=redis-streams gway server ...
+LLM_PROXY_EVENT_BUS=redis-streams gway dispatcher ...
 ```
 
 This enables full async event delivery and observability pipeline testing across processes.
@@ -669,7 +669,7 @@ The in-memory bus has no such guarantee. A full buffer drops events, and a resta
 Set the event bus backend to `redis-streams`:
 
 ```bash
-LLM_PROXY_EVENT_BUS=redis-streams llm-proxy server ...
+LLM_PROXY_EVENT_BUS=redis-streams gway server ...
 ```
 
 ### Configuration Options
@@ -702,7 +702,7 @@ export REDIS_STREAM_BLOCK_TIME=5s
 export REDIS_STREAM_CLAIM_TIME=30s
 export REDIS_STREAM_BATCH_SIZE=100
 
-llm-proxy server
+gway server
 ```
 
 ### How It Works
@@ -741,10 +741,10 @@ Redis Streams supports running multiple dispatcher instances that share the work
 
 ```bash
 # Instance 1
-REDIS_CONSUMER_NAME=dispatcher-1 llm-proxy dispatcher --service lunary
+REDIS_CONSUMER_NAME=dispatcher-1 gway dispatcher --service lunary
 
 # Instance 2 (on another host or container)
-REDIS_CONSUMER_NAME=dispatcher-2 llm-proxy dispatcher --service lunary
+REDIS_CONSUMER_NAME=dispatcher-2 gway dispatcher --service lunary
 ```
 
 Redis assigns each message to one consumer of the group at a time. If a consumer fails, its pending messages are automatically reassigned.
@@ -761,11 +761,11 @@ Example:
 ```bash
 # File logger consumes all events
 REDIS_CONSUMER_GROUP=llm-proxy-dispatchers-file \
-  llm-proxy dispatcher --service file --endpoint events.jsonl
+  gway dispatcher --service file --endpoint events.jsonl
 
 # Helicone logger also consumes all events
 REDIS_CONSUMER_GROUP=llm-proxy-dispatchers-helicone \
-  llm-proxy dispatcher --service helicone --api-key $HELICONE_API_KEY
+  gway dispatcher --service helicone --api-key $HELICONE_API_KEY
 ```
 
 ### Redis Streams vs In-Memory

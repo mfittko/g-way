@@ -105,16 +105,16 @@ See [Configuration Reference](getting-started/configuration.md) for the complete
 
 ```bash
 # Start server
-llm-proxy server
+gway server
 
 # Interactive setup
-llm-proxy setup --interactive
+gway setup --interactive
 
 # Create project
-llm-proxy manage project create --name "My Project" --openai-key sk-...
+gway manage project create --name "My Project" --openai-key sk-...
 
 # Generate token
-llm-proxy manage token generate --project-id <id> --duration 24
+gway manage token generate --project-id <id> --duration 24
 ```
 
 ### Key Endpoints

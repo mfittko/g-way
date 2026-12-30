@@ -37,7 +37,7 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 ## Quick Reference - Critical Files & Entry Points
 
 ### Main Entry Points
-- **Primary CLI**: `cmd/proxy/main.go` - Main llm-proxy command with all subcommands
+- **Primary CLI**: `cmd/proxy/main.go` - Main gway command with all subcommands
 - **Event Dispatcher**: `cmd/eventdispatcher/main.go` - Standalone dispatcher service
 - **Server Startup**: `internal/server/server.go:New()` - HTTP server initialization
 
@@ -405,7 +405,7 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 ### 1. Environment Variables Are Critical
 - **Issue**: Many settings have no defaults, server won't start without them
 - **Required**: `MANAGEMENT_TOKEN` (no default, must be set)
-- **Workaround**: Use `llm-proxy setup --interactive` to generate `.env`
+- **Workaround**: Use `gway setup --interactive` to generate `.env`
 - **AWS Solution**: ECS injects from Secrets Manager/SSM automatically
 
 ### 2. Database Driver Selection
@@ -520,10 +520,10 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 **Build Commands**:
 ```bash
 # Build binaries (SQLite only)
-make build  # Creates bin/llm-proxy
+make build  # Creates bin/gway
 
 # Build with PostgreSQL support
-go build -tags postgres -o bin/llm-proxy ./cmd/proxy
+go build -tags postgres -o bin/gway ./cmd/proxy
 
 # Build Docker image
 make docker-build  # Creates llm-proxy:latest
@@ -688,7 +688,7 @@ make test-coverage-ci # CI-style coverage (matches CI)
 **"MANAGEMENT_TOKEN required" Error**:
 ```bash
 # Solution without a .env file: create it (setup refuses an existing file)
-llm-proxy setup --interactive
+gway setup --interactive
 # Solution with an existing .env file: append the token on a new line
 printf '\nMANAGEMENT_TOKEN=%s\n' "$(uuidgen)" >> .env
 ```
@@ -696,7 +696,7 @@ printf '\nMANAGEMENT_TOKEN=%s\n' "$(uuidgen)" >> .env
 **"Database is locked" Error (SQLite)**:
 ```bash
 # Solution: Switch to PostgreSQL for production
-DB_DRIVER=postgres DATABASE_URL=postgres://... ./bin/llm-proxy server
+DB_DRIVER=postgres DATABASE_URL=postgres://... ./bin/gway server
 ```
 
 **Admin UI Not Accessible**:
@@ -734,7 +734,7 @@ curl http://localhost:8081/admin/
 ### For Human Developers
 
 **Quick Start**:
-1. Run `llm-proxy setup --interactive`
+1. Run `gway setup --interactive`
 2. Run `make test` to verify setup
 3. Run `make run` to start server
 4. Read `docs/README.md` for documentation index

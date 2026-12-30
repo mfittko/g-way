@@ -81,7 +81,7 @@ docker run -d \
 git clone https://github.com/sofatutor/llm-proxy.git
 cd llm-proxy
 make build
-MANAGEMENT_TOKEN=your-secure-management-token ./bin/llm-proxy
+MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 ```
 
 ## Configuration (Essentials)
@@ -98,7 +98,7 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/llm-proxy
 - `AUDIT_CREATE_DIR`: Create audit log directories (default `true`)
 - `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is now always enabled
 - `OBSERVABILITY_BUFFER_SIZE`: Event buffer size for instrumentation events (default 1000)
-- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `llm-proxy dispatcher --service file` instead, with its own `REDIS_CONSUMER_GROUP` if [another dispatcher service](docs/observability/instrumentation.md#multiple-dispatcher-services-fan-out) runs.
+- `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `gway dispatcher --service file` instead, with its own `REDIS_CONSUMER_GROUP` if [another dispatcher service](docs/observability/instrumentation.md#multiple-dispatcher-services-fan-out) runs.
 
 ### Database Configuration
 The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
@@ -226,18 +226,18 @@ curl -H "Authorization: Bearer <withering-token>" \
 
 ## CLI Management Tool
 
-The CLI provides full management of projects and tokens via the `llm-proxy manage` command with lifecycle operations. All subcommands support the `--manage-api-base-url` flag (default: http://localhost:8080) and require a management token (via `--management-token` or `MANAGEMENT_TOKEN` env).
+The CLI provides full management of projects and tokens via the `gway manage` command with lifecycle operations. All subcommands support the `--manage-api-base-url` flag (default: http://localhost:8080) and require a management token (via `--management-token` or `MANAGEMENT_TOKEN` env).
 
 ### Project Management
 ```sh
 # List projects with activation status
-llm-proxy manage project list --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage project list --manage-api-base-url http://localhost:8080 --management-token <token>
 
 # Get project details
-llm-proxy manage project get <project-id> --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage project get <project-id> --manage-api-base-url http://localhost:8080 --management-token <token>
 
 # Create project (defaults to active)
-llm-proxy manage project create --name "My Project" --openai-key sk-... --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage project create --name "My Project" --openai-key sk-... --manage-api-base-url http://localhost:8080 --management-token <token>
 
 # Update project (supports activation changes)
 # Note: --is-active flag not yet available in CLI; use direct API calls for activation control
@@ -247,16 +247,16 @@ curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
   -d '{"is_active": false}'
 
 # CLI currently supports name and API key updates
-llm-proxy manage project update <project-id> --name "New Name" --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage project update <project-id> --name "New Name" --manage-api-base-url http://localhost:8080 --management-token <token>
 
 # Project deletion not supported (405) - use deactivation instead
-# llm-proxy manage project delete <project-id>  # This will fail with 405
+# gway manage project delete <project-id>  # This will fail with 405
 ```
 
 ### Token Management
 ```sh
 # Generate token (blocked if project inactive via API validation)
-llm-proxy manage token generate --project-id <project-id> --duration 24 --manage-api-base-url http://localhost:8080 --management-token <token>
+gway manage token generate --project-id <project-id> --duration 24 --manage-api-base-url http://localhost:8080 --management-token <token>
 
 # Note: Token listing, details, and revocation not yet available in CLI
 # Use direct API calls for these operations:
@@ -295,17 +295,17 @@ The LLM Proxy includes a powerful, pluggable dispatcher system for sending obser
 ### Basic Usage
 ```bash
 # File output  
-llm-proxy dispatcher --service file --endpoint events.jsonl
+gway dispatcher --service file --endpoint events.jsonl
 
 # Lunary integration
 export LLM_PROXY_API_KEY="your-lunary-api-key"
-llm-proxy dispatcher --service lunary
+gway dispatcher --service lunary
 
 # Helicone integration
-llm-proxy dispatcher --service helicone --api-key your-helicone-key
+gway dispatcher --service helicone --api-key your-helicone-key
 
 # Custom batch size and buffer
-llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 50 --buffer 2000
+gway dispatcher --service file --endpoint events.jsonl --batch-size 50 --buffer 2000
 ```
 
 `--batch-size` applies only to the file service. Lunary and Helicone get one event in each request, with up to 20 requests at the same time.
@@ -342,8 +342,8 @@ db:
 Set the event bus backend to Redis Streams (default) for production deployments:
 
 ```bash
-LLM_PROXY_EVENT_BUS=redis-streams llm-proxy server
-LLM_PROXY_EVENT_BUS=redis-streams llm-proxy dispatcher --service file --endpoint events.jsonl
+LLM_PROXY_EVENT_BUS=redis-streams gway server
+LLM_PROXY_EVENT_BUS=redis-streams gway dispatcher --service file --endpoint events.jsonl
 ```
 
 Redis Streams provides at-least-once delivery, consumer groups, and automatic crash recovery. For local development, you can use `in-memory` for single-process testing.

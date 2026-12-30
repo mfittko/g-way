@@ -76,12 +76,12 @@ Proxy API (requires withering token):
 
 ### **CLI Structure (Sparse Prime)**
 ```
-llm-proxy server              → Start HTTP server
-llm-proxy setup [--interactive] → Configure proxy
-llm-proxy manage project <cmd> → Project CRUD operations
-llm-proxy manage token <cmd>   → Token management
-llm-proxy dispatcher          → Event dispatcher service
-llm-proxy openai chat         → Interactive chat interface
+gway server              → Start HTTP server
+gway setup [--interactive] → Configure proxy
+gway manage project <cmd> → Project CRUD operations
+gway manage token <cmd>   → Token management
+gway dispatcher          → Event dispatcher service
+gway openai chat         → Interactive chat interface
 ```
 
 ### **Go Package Structure (Sparse Prime)**
@@ -120,7 +120,7 @@ ENCRYPTION_KEY=<base64-encoded-32-bytes>
 openssl rand -base64 32
 
 # Verify encryption status
-llm-proxy migrate encrypt-status
+gway migrate encrypt-status
 ```
 
 Save the key in a safe place before you set it as `ENCRYPTION_KEY`. Without the key, encrypted API keys cannot be recovered. To encrypt existing data, follow [Encrypting Existing Data](docs/security/encryption.md#encrypting-existing-data).

@@ -109,7 +109,7 @@ Use Kubernetes init containers or leader election:
 initContainers:
   - name: migrate
     image: llm-proxy:latest
-    command: ["llm-proxy", "migrate", "up"]
+    command: ["gway", "migrate", "up"]
 ```
 
 **Pros:**
@@ -127,7 +127,7 @@ Run migrations separately from application startup:
 
 ```bash
 # Deployment script
-llm-proxy migrate up --db /path/to/db
+gway migrate up --db /path/to/db
 # Then start all server instances
 ```
 
@@ -157,7 +157,7 @@ Instances can start together after an update. If a migration can take longer tha
 
 1. **Run migrations before starting instances** (init containers, deployment scripts)
 2. **Use idempotent migrations** (already implemented)
-3. **Monitor migration status** (`llm-proxy migrate status`)
+3. **Monitor migration status** (`gway migrate status`)
 4. **Test concurrent startup scenarios** in staging
 
 ## Testing Concurrent Migrations
@@ -166,10 +166,10 @@ To test concurrent migration behavior:
 
 ```bash
 # Terminal 1
-llm-proxy server --db test.db
+gway server --db test.db
 
 # Terminal 2 (start immediately after)
-llm-proxy server --db test.db
+gway server --db test.db
 
 # Both should start successfully, migrations should only run once
 ```

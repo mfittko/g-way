@@ -67,18 +67,18 @@ See [Admin UI Token Management](admin/tokens.md) for detailed workflows.
 
 ```bash
 # Generate token with default 24-hour expiration
-llm-proxy manage token generate \
+gway manage token generate \
   --project-id <project-id> \
   --management-token $MANAGEMENT_TOKEN
 
 # Generate token with custom duration (168 hours = 7 days)
-llm-proxy manage token generate \
+gway manage token generate \
   --project-id <project-id> \
   --duration 168 \
   --management-token $MANAGEMENT_TOKEN
 
 # Generate token with request limit
-llm-proxy manage token generate \
+gway manage token generate \
   --project-id <project-id> \
   --duration 24 \
   --max-requests 1000 \
@@ -345,7 +345,7 @@ Prevent abuse by setting appropriate request limits:
 
 ```bash
 # Create token with 1000 request limit
-llm-proxy manage token generate \
+gway manage token generate \
   --project-id <project-id> \
   --duration 24 \
   --max-requests 1000 \
