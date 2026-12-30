@@ -74,7 +74,8 @@ llm-proxy server [flags]
 **Flags:**
 - `--addr string`: Address to listen on (default: ":8080", overridden by LISTEN_ADDR)
 - `--db string`: Path to SQLite database (default: "data/llm-proxy.db", overridden by DATABASE_PATH)
-- `--config string`: Path to configuration file (default: ".env")
+- `--env string`: Path to `.env` file (default: ".env", overridden by ENV)
+- `--config string`: Path to YAML config file for API providers (overrides API_CONFIG_PATH)
 
 **Environment Variables:**
 All server configuration can be set via environment variables. See [Configuration Guide](api-configuration.md) for complete list.
@@ -87,8 +88,8 @@ MANAGEMENT_TOKEN=your-token llm-proxy server
 # Start on custom port with custom database
 llm-proxy server --addr :9000 --db /path/to/db.sqlite
 
-# Start with custom config file
-llm-proxy server --config /path/to/.env
+# Start with custom .env file
+llm-proxy server --env /path/to/.env
 ```
 
 ---
@@ -129,6 +130,8 @@ llm-proxy setup \
 # Setup without creating a project
 llm-proxy setup --openai-key sk-key --management-token token --skip-project
 ```
+
+**Existing configuration file:** If the configuration file exists, `setup` exits with an error in both modes and leaves the file unchanged. Interactive setup checks this before it asks for a secret. To change a value, edit the file. To create another file, give a new path with `--config`. The server loads `.env` by default (or the path in the `ENV` variable), and `llm-proxy server --env <path>` loads the new file. A new file has mode 0600.
 
 **Note:** Migrations run automatically during setup. If migrations fail, you can run them manually with `llm-proxy migrate up`.
 
@@ -677,10 +680,12 @@ llm-proxy openai chat --token sk-your-withering-token --base-url https://proxy.e
 The setup command creates a `.env` file with the following format:
 
 ```bash
+# LLM Proxy Configuration
 OPENAI_API_KEY=sk-your-openai-api-key
 MANAGEMENT_TOKEN=your-management-token
 DATABASE_PATH=./data/llm-proxy.db
 LISTEN_ADDR=:8080
+LOG_LEVEL=info
 ```
 
 ### API Configuration File
