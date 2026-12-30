@@ -20,6 +20,7 @@ The format is based on [Common Changelog](https://common-changelog.org/).
 - **Cache hits for responses with `Vary` and for browsers** ([#29](https://github.com/mfittko/g-way/issues/29)): A repeated request is now a hit when the upstream sends one of the four `Vary` headers above, or when the client sends `Origin`. Before, the entry was stored and often not found.
 - **CORS headers of a cache hit** ([#29](https://github.com/mfittko/g-way/issues/29)): A cache hit now has the `Access-Control-Allow-Origin` of the current request, so a browser no longer blocks it.
 - **Requests with `Cache-Control: no-cache`** ([#29](https://github.com/mfittko/g-way/issues/29)): The proxy no longer adds its own `If-None-Match` and `If-Modified-Since`. Before, a client without a copy could get a 304 without a body.
+- **Tokens with a `max_requests` above 2147483647 on SQLite** ([#75](https://github.com/mfittko/g-way/issues/75)): Such a token works again, and you can list, edit and revoke it. Before, its requests got 401, and the list of all tokens and the bulk revocation of its project failed with 500. A row from an earlier version needs no repair. Before a rollback to an earlier version, lower the limit to 2147483647 or less, because that version cannot read the row.
 
 ## December 29, 2026
 

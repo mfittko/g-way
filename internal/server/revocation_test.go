@@ -320,6 +320,21 @@ func TestNewRequestLimit_EnforcedOnNextRequest(t *testing.T) {
 	assert.Equal(t, int32(1), p.upstream.Load())
 }
 
+func TestRequestLimitAbove32Bit_TokenStaysUsable(t *testing.T) {
+	p := newRevocationProxy(t, false)
+	require.Equal(t, http.StatusOK, p.change(http.MethodPatch, "/manage/tokens/{token}", `{"max_requests":2147483648}`).Code)
+
+	assert.Equal(t, http.StatusOK, p.get("/v1/test").Code)
+	assert.Equal(t, int32(1), p.upstream.Load())
+	for _, path := range []string{"/manage/tokens/{token}", "/manage/tokens", "/manage/tokens?projectId={project}"} {
+		rr := p.change(http.MethodGet, path, "")
+		assert.Equal(t, http.StatusOK, rr.Code, path)
+		assert.Contains(t, rr.Body.String(), `"max_requests":2147483648`, path)
+	}
+	assert.Equal(t, http.StatusOK, p.change(http.MethodPost, "/manage/projects/{project}/tokens/revoke", "").Code)
+	assert.False(t, p.isActive(p.tokenID))
+}
+
 func TestProjectChange_AppliesToNextRequest(t *testing.T) {
 	t.Run("provider key", func(t *testing.T) {
 		p := newRevocationProxy(t, false)
