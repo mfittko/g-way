@@ -304,7 +304,7 @@ func (d *DB) IncrementTokenUsage(ctx context.Context, tokenID string) error {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrTokenNotFound
 			}
-			return fmt.Errorf("failed to check token usage for %s: %w", obfuscate.ObfuscateTokenGeneric(tokenID), err)
+			return fmt.Errorf("failed to check token usage: %w", err)
 		}
 		if !isActive {
 			return token.ErrTokenInactive
@@ -320,7 +320,7 @@ func (d *DB) IncrementTokenUsage(ctx context.Context, tokenID string) error {
 				return token.ErrTokenRateLimit
 			}
 		}
-		return fmt.Errorf("failed to increment token usage for %s: no rows updated", obfuscate.ObfuscateTokenGeneric(tokenID))
+		return errors.New("failed to increment token usage: no rows updated")
 	}
 
 	return nil
