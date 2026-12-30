@@ -162,7 +162,7 @@ Validate ENCRYPTION_KEY configuration
 Refuse an ingress path that publishes the metrics page while the project metrics are on
 */}}
 {{- define "llm-proxy.validateMetricsIngress" -}}
-{{- $switch := ternary (get .Values.env "ENABLE_PROJECT_METRICS") .Values.metrics.enabled (hasKey .Values.env "ENABLE_PROJECT_METRICS") | toString }}
+{{- $switch := ternary (get .Values.env "ENABLE_PROJECT_METRICS") (ternary "false" "true" (not .Values.metrics.enabled)) (hasKey .Values.env "ENABLE_PROJECT_METRICS") | toString }}
 {{- /* The values that strconv.ParseBool reads as true */}}
 {{- if and .Values.ingress.enabled (has $switch (list "1" "t" "T" "true" "TRUE" "True")) }}
   {{- $page := printf "%s/prometheus" (.Values.env.METRICS_PATH | default "/metrics") }}

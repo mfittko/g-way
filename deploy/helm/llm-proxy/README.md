@@ -504,7 +504,7 @@ There are two ways out:
 
 2. Set `env.ENABLE_PROJECT_METRICS` to `"false"`. The page then keeps only the totals.
 
-The check does not see an ingress outside this chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`. Keep the page private yourself in these cases.
+The check does not see a regular expression or a wildcard such as `/*` in a path. It also does not see an ingress outside this chart or a service of the type `LoadBalancer` or `NodePort`. Keep the page private yourself in these cases.
 
 #### Grafana Dashboard
 

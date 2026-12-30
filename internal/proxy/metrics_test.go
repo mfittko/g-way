@@ -74,6 +74,11 @@ func metricsUpstream(w http.ResponseWriter, r *http.Request) {
 	case "no body":
 		w.WriteHeader(http.StatusNoContent)
 		return
+	case "switching protocols":
+		w.Header().Set("Connection", "Upgrade")
+		w.Header().Set("Upgrade", "websocket")
+		w.WriteHeader(http.StatusSwitchingProtocols)
+		return
 	case "stream":
 		stream()
 		time.Sleep(60 * time.Millisecond)
@@ -143,6 +148,7 @@ func TestHandler_MetricsCountEachRequestOnce(t *testing.T) {
 		{name: "body without a model", path: chat, body: `{}`, want: labels("p1", "none", chat, "200", "provider")},
 		{name: "early hints", path: chat, body: known, want: labels("p1", "gpt-4o", chat, "200", "provider")},
 		{name: "no body", path: chat, body: known, want: labels("p1", "gpt-4o", chat, "204", "provider")},
+		{name: "switching protocols", path: chat, body: known, header: []string{"Connection", "Upgrade", "Upgrade", "websocket"}, want: labels("p1", "gpt-4o", chat, "502", "proxy"), wantError: true},
 		{name: "stream", path: chat, body: known, want: labels("p1", "gpt-4o", chat, "200", "provider")},
 		{name: "stalled stream", path: chat, body: known, cancel: true, want: labels("p1", "gpt-4o", chat, "canceled", "provider")},
 		{name: "broken stream", path: chat, body: known, want: labels("p1", "gpt-4o", chat, "broken", "provider"), wantError: true},
@@ -247,6 +253,20 @@ func TestHandler_MetricsCountEachRequestOnce(t *testing.T) {
 	})
 }
 
+func TestMetricsMiddleware_NoFirstByteWithoutAnAnswer(t *testing.T) {
+	p := newMeteredProxy(t, "http://127.0.0.1:1")
+	handler := p.MetricsMiddleware()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		callInfoFrom(r.Context()).source = sourceProvider
+		panic(http.ErrAbortHandler)
+	}))
+	assert.PanicsWithValue(t, http.ErrAbortHandler, func() {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/files/file-1", nil))
+	})
+	series := scrape(t, p)
+	assert.Len(t, added(nil, series, "llm_proxy_request_duration_seconds_count"), 1)
+	assert.Empty(t, added(nil, series, "llm_proxy_time_to_first_byte_seconds_count"))
+}
+
 func labelValue(series, label string) string {
 	_, rest, _ := strings.Cut(series, label+`="`)
 	value, _, _ := strings.Cut(rest, `"`)
@@ -271,7 +291,6 @@ func TestHandler_ModelLabelIsLimited(t *testing.T) {
 	}
 
 	assert.Equal(t, "other", send("model-0", "unknown model"), "the provider did not accept the name")
-	assert.Equal(t, "other", send(strings.Repeat("m", maxModelLabelBytes+1), ""), "a long name is no label")
 	for i := range 100 {
 		name := fmt.Sprintf("model-%d", i)
 		require.Equal(t, name, send(name, ""))

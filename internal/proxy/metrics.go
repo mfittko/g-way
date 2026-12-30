@@ -14,9 +14,8 @@ const (
 	labelNone  = "none"  // the proxy did not learn the value
 	labelOther = "other" // the value is no label of its own
 
-	// maxModelLabels and maxModelLabelBytes limit the series that clients can create.
-	maxModelLabels     = 100
-	maxModelLabelBytes = 256
+	// maxModelLabels limits the series that clients can create.
+	maxModelLabels = 100
 )
 
 const (
@@ -93,11 +92,12 @@ func (p *TransparentProxy) Collect(ch chan<- prometheus.Metric) {
 // recordProviderAnswer marks the provider as the source of res and accepts the model of a 2xx answer as a label.
 func (p *TransparentProxy) recordProviderAnswer(res *http.Response) {
 	info := callInfoFrom(res.Request.Context())
-	if info == nil {
+	// The proxy supports no protocol switch and answers 502 itself.
+	if info == nil || res.StatusCode == http.StatusSwitchingProtocols {
 		return
 	}
 	info.source = sourceProvider
-	if res.StatusCode < 200 || res.StatusCode >= 300 || len(info.model) > maxModelLabelBytes {
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return
 	}
 	m := p.requestMetrics
@@ -168,13 +168,15 @@ func (p *TransparentProxy) recordRequest(info *callInfo, status string, failed b
 	if m == nil {
 		return
 	}
-	m.running.Dec()
 	model := m.modelLabel(info.model)
 	m.requests.WithLabelValues(info.project, model, info.route, status, info.source).Inc()
 	if info.source == sourceProvider {
 		m.duration.WithLabelValues(model, info.route).Observe(duration.Seconds())
-		m.firstByte.WithLabelValues(model, info.route).Observe(firstByteAt.Sub(start).Seconds())
+		if !firstByteAt.IsZero() {
+			m.firstByte.WithLabelValues(model, info.route).Observe(firstByteAt.Sub(start).Seconds())
+		}
 	}
+	m.running.Dec() // last, so that a scrape without running requests has all their values
 }
 
 // metricsRecorder records the final status and the time of the first body byte, or of the header without a body.

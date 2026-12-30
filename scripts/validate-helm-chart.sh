@@ -719,6 +719,8 @@ expect_project_metrics unset --set ingress.enabled=true
 # The default path is / with the type Prefix
 expect_project_metrics refused:/ "${WITH_INGRESS[@]}"
 expect_project_metrics refused:/ --set ingress.enabled=true --set-string env.ENABLE_PROJECT_METRICS=1
+# A template reads each non-empty string as true, so the deployment turns the switch on
+expect_project_metrics refused:/ --set ingress.enabled=true --set-string metrics.enabled=false
 expect_project_metrics false "${WITH_INGRESS[@]}" --set-string env.ENABLE_PROJECT_METRICS=false
 expect_project_metrics true "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/v1" --set 'ingress.hosts[0].paths[1].path=/health'
 expect_project_metrics refused:/ "${WITH_INGRESS[@]}" --set "${FIRST_PATH}.path=/v1" --set 'ingress.hosts[0].paths[1].path=/'

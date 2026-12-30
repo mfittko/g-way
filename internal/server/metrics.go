@@ -56,7 +56,6 @@ func (c totalsCollector) Collect(ch chan<- prometheus.Metric) {
 
 // handleMetricsPrometheus returns metrics in the Prometheus format that the client asks for.
 func (s *Server) handleMetricsPrometheus(w http.ResponseWriter, r *http.Request) {
-	promhttp.HandlerFor(s.metricsRegistry, promhttp.HandlerOpts{
-		ErrorLog: zap.NewStdLog(s.logger),
-	}).ServeHTTP(w, r)
+	errorLog, _ := zap.NewStdLogAt(s.logger, zap.ErrorLevel) // fails only for an unknown level
+	promhttp.HandlerFor(s.metricsRegistry, promhttp.HandlerOpts{ErrorLog: errorLog}).ServeHTTP(w, r)
 }

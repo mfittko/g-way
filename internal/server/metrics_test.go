@@ -1,13 +1,32 @@
 package server
 
 import (
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
+
+func TestMetricsPage_LogsErrorsAtErrorLevel(t *testing.T) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	s := &Server{logger: zap.New(core), metricsRegistry: prometheus.NewRegistry()}
+	s.metricsRegistry.MustRegister(prometheus.CollectorFunc(func(ch chan<- prometheus.Metric) {
+		ch <- prometheus.NewInvalidMetric(prometheus.NewDesc("bad", "", nil, nil), errors.New("invented"))
+	}))
+	rr := httptest.NewRecorder()
+	s.handleMetricsPrometheus(rr, httptest.NewRequest(http.MethodGet, "/metrics/prometheus", nil))
+	require.Equal(t, http.StatusInternalServerError, rr.Code)
+	require.Equal(t, 1, logs.Len())
+	assert.Equal(t, zapcore.ErrorLevel, logs.All()[0].Level)
+}
 
 func TestMetricsPages(t *testing.T) {
 	existing := map[string]string{
