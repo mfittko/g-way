@@ -305,8 +305,10 @@ llm-proxy dispatcher --service lunary
 llm-proxy dispatcher --service helicone --api-key your-helicone-key
 
 # Custom batch size and buffer
-llm-proxy dispatcher --service lunary --api-key $API_KEY --batch-size 50 --buffer 2000
+llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 50 --buffer 2000
 ```
+
+`--batch-size` applies only to the file service. Lunary and Helicone get one event in each request, with up to 20 requests at the same time.
 
 ### Deployment Options
 The dispatcher can be deployed in multiple ways:
@@ -316,7 +318,7 @@ The dispatcher can be deployed in multiple ways:
 
 See [docs/observability/instrumentation.md](docs/observability/instrumentation.md) for detailed configuration and architecture.
 
-> Warning: Event loss can occur if the Redis event log is configured with TTL/max length values that are too low for your dispatcher lag and throughput. In production, increase Redis TTL and list length to cover worst-case backlogs and keep the dispatcher running with sufficient batch size/throughput. For strict guarantees, use a durable queue (e.g., Redis Streams with consumer groups or Kafka). See the Production Reliability section in `docs/observability/instrumentation.md`.
+> Warning: Event loss can occur if the Redis event log is configured with TTL/max length values that are too low for your dispatcher lag and throughput. In production, increase Redis TTL and list length to cover worst-case backlogs and keep the dispatcher running with sufficient throughput. For strict guarantees, use a durable queue (e.g., Redis Streams with consumer groups or Kafka). See the Redis Streams Backend (Recommended for Production) section in `docs/observability/instrumentation.md`.
 
 ## Using Redis for Distributed Event Bus (Local Development)
 

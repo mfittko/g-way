@@ -63,9 +63,10 @@ flowchart LR
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `BufferSize` | Event bus buffer size | `1000` |
-| `BatchSize` | Events per batch | `100` |
+| `BatchSize` | Events per batch. The CLI uses `1` for Lunary and Helicone. | `100` |
+| `Workers` | Batches that are sent at the same time. The CLI uses `20` for Lunary and Helicone. | `1` |
 | `FlushInterval` | Max time between flushes | `5s` |
-| `RetryAttempts` | Retry count on failure | `3` |
+| `RetryAttempts` | Retries after a status with limited retries, see [Rule for the HTTP Status](#rule-for-the-http-status) | `3` |
 | `RetryBackoff` | Initial backoff duration | `1s` |
 | `Plugin` | Backend plugin (required) | - |
 | `PluginName` | Plugin name for offset tracking | - |
@@ -92,7 +93,7 @@ llm-proxy dispatcher --service helicone --api-key $HELICONE_API_KEY
 | `--endpoint` | API endpoint or file path | Service-specific |
 | `--api-key` | API key for external services | - |
 | `--buffer` | Event bus buffer size | `1000` |
-| `--batch-size` | Batch size for sending events | `100` |
+| `--batch-size` | Events in each write of the file service. Lunary and Helicone always get one event in each request. | `100` |
 | `--detach` | Run in background (daemon mode) | `false` |
 
 ## Environment Variables
@@ -113,21 +114,38 @@ flowchart TD
     T -->|Yes| S
     T -->|No| E
     
-    S --> R{Success?}
-    R -->|Yes| C[Clear Batch]
-    R -->|No| B{Retries Left?}
-    B -->|Yes| W[Backoff Wait]
+    S --> R{Result?}
+    R -->|Accepted| C[Clear Batch]
+    R -->|Wait| W[Backoff Wait]
+    R -->|Limited retries| B{Retries Left?}
+    B -->|Yes| W
     W --> S
     B -->|No| D[Drop & Log]
+    R -->|Refused| D
     
     C --> E
     D --> E
 ```
 
+Each worker runs this flow with its own batch. A batch that waits occupies its worker. When all workers wait, the dispatcher sends no other event.
+
+### Rule for the HTTP Status
+
+The Helicone and Lunary plugins use the same rule:
+
+| Answer | Action |
+|--------|--------|
+| 2xx | Accepted. For Lunary, an entry in `results` with `success: false` counts as 500. |
+| No answer, 401, 402, 403, 404, 405, 408, 429, 502, 503, 504 | Wait and send again without a limit. These describe the key, the address, the account or the availability. |
+| 400, 413, 422 | Drop this event at once. These describe the event. |
+| Every other status, 500 included | Retry `RetryAttempts` times, then drop this event. |
+
 **Retry Behavior**:
-- Exponential backoff: `attempt * RetryBackoff`
-- Permanent errors (HTTP 4xx) are not retried
-- After all retries exhausted, batch is dropped and logged
+- The wait starts at `RetryBackoff` and doubles after each attempt, up to 30 seconds.
+- Only the answers of the last row count toward `RetryAttempts`.
+- Dropped events are counted in `events_dropped`. The log entry `Dropping events that the backend does not accept` holds their request IDs.
+- After a failed write, the file plugin continues the same batch where the write stopped. A failed sync to disk is logged, and the batch counts as accepted.
+- When the dispatcher stops, it does not count the events that still wait as dropped.
 
 ## Event Transformation
 
@@ -173,6 +191,7 @@ flowchart TB
 | `transformer.go` | Event transformation logic |
 | `errors.go` | Error types including PermanentBackendError |
 | `plugins/registry.go` | Plugin factory registry |
+| `plugins/status.go` | Rule for the HTTP status of Lunary and Helicone |
 | `plugins/file.go` | File backend plugin |
 | `plugins/lunary.go` | Lunary.ai backend plugin |
 | `plugins/helicone.go` | Helicone backend plugin |

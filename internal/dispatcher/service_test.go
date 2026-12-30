@@ -3,10 +3,12 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +23,6 @@ type mockPlugin struct {
 	mu       sync.Mutex
 	events   [][]EventPayload
 	initCfg  map[string]string
-	sendErr  error
 	closeErr error
 	OnSend   func([]EventPayload) error
 }
@@ -36,9 +37,6 @@ func (m *mockPlugin) Init(cfg map[string]string) error {
 func (m *mockPlugin) SendEvents(ctx context.Context, events []EventPayload) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.sendErr != nil {
-		return m.sendErr
-	}
 	m.events = append(m.events, events)
 	if m.OnSend != nil {
 		return m.OnSend(events)
@@ -114,6 +112,7 @@ func TestServiceProcessEvents(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	service.wg.Add(1)
 	go func() {
 		service.processEvents(ctx)
 	}()
@@ -430,77 +429,203 @@ func TestServiceStats(t *testing.T) {
 	}
 }
 
-func TestServiceSendBatchErrors(t *testing.T) {
-	plugin := &mockPlugin{
-		sendErr: fmt.Errorf("mock send error"),
+// postEvents returns n events with the request IDs r0, r1 and so on.
+func postEvents(n int) []eventbus.Event {
+	events := make([]eventbus.Event, n)
+	for i := range events {
+		events[i] = eventbus.Event{RequestID: fmt.Sprintf("r%d", i), Method: "POST", Path: "/v1/anything"}
 	}
-	logger := zaptest.NewLogger(t)
-
-	cfg := Config{
-		Plugin:        plugin,
-		BufferSize:    10,
-		BatchSize:     2,
-		RetryAttempts: 2,
-		RetryBackoff:  10 * time.Millisecond,
-	}
-
-	service, err := NewService(cfg, logger)
-	if err != nil {
-		t.Fatalf("NewService failed: %v", err)
-	}
-
-	// Start processing in background
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	go func() {
-		service.processEvents(ctx)
-	}()
-
-	// Give the goroutine time to start
-	time.Sleep(10 * time.Millisecond)
-
-	// Send events that will fail to send
-	bus := service.EventBus()
-	bus.Publish(context.Background(), eventbus.Event{
-		RequestID: "test1",
-		Method:    "POST",
-		Path:      "/test",
-		Status:    200,
-	})
-
-	bus.Publish(context.Background(), eventbus.Event{
-		RequestID: "test2",
-		Method:    "POST",
-		Path:      "/test",
-		Status:    200,
-	})
-
-	// Wait for processing
-	time.Sleep(200 * time.Millisecond)
-
-	// Check stats for errors - sendErr will cause events to be dropped
-	_, dropped, _ := service.Stats()
-	if dropped == 0 {
-		t.Error("Expected dropped > 0 due to send errors")
-	}
-
-	// Stop service
-	cancel()
-	time.Sleep(50 * time.Millisecond)
+	return events
 }
 
-func TestServiceSendBatchWithResult_PermanentError(t *testing.T) {
-	plugin := &mockPlugin{sendErr: &PermanentBackendError{Msg: "perm"}}
-	cfg := Config{Plugin: plugin, RetryAttempts: 2, RetryBackoff: time.Millisecond}
-	bus := eventbus.NewInMemoryEventBus(10)
-	svc, err := NewServiceWithBus(cfg, zaptest.NewLogger(t), bus)
+func TestServiceSendBatchErrors(t *testing.T) {
+	const retryAttempts = 3
+	unreachable := errors.New("unreachable")
+	refused := &PermanentBackendError{Msg: "refused"}
+	serverError := &PermanentBackendError{Msg: "server error", Retry: true}
+
+	tests := []struct {
+		name         string
+		answers      []error // one for each attempt, the last one repeats
+		wantAttempts int
+		wantDropped  bool
+	}{
+		{"unreachable for longer than the retry attempts", append(slices.Repeat([]error{unreachable}, 6), nil), 7, false},
+		{"refused at once", []error{refused}, 1, true},
+		{"refused at once with a wrapped error", []error{fmt.Errorf("wrapped: %w", refused)}, 1, true},
+		{"server error on every attempt", []error{serverError}, retryAttempts + 1, true},
+		{"server error, later accepted", []error{serverError, serverError, serverError, nil}, 4, false},
+		{"unreachable, then one server error", append(slices.Repeat([]error{unreachable}, 10), serverError, nil), 12, false},
+		{"unreachable, then server error on every attempt", append(slices.Repeat([]error{unreachable}, 10), serverError), 10 + retryAttempts + 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			attempts := 0
+			plugin := &mockPlugin{OnSend: func(events []EventPayload) error {
+				answer := tt.answers[min(attempts, len(tt.answers)-1)]
+				attempts++
+				return answer
+			}}
+			core, logs := observer.New(zap.ErrorLevel)
+			svc, err := NewServiceWithBus(Config{
+				Plugin:        plugin,
+				BatchSize:     2,
+				RetryAttempts: retryAttempts,
+				RetryBackoff:  time.Nanosecond,
+			}, zap.New(core), closedBus{events: postEvents(2)})
+			if err != nil {
+				t.Fatalf("NewServiceWithBus failed: %v", err)
+			}
+			svc.wg.Add(1)
+			svc.processEvents(context.Background())
+
+			if attempts != tt.wantAttempts {
+				t.Errorf("expected %d attempts, got %d", tt.wantAttempts, attempts)
+			}
+			wantDropped, wantSent, wantEntries := int64(0), int64(2), 0
+			if tt.wantDropped {
+				wantDropped, wantSent, wantEntries = 2, 0, 1
+			}
+			if _, dropped, sent := svc.Stats(); dropped != wantDropped || sent != wantSent {
+				t.Errorf("expected dropped=%d sent=%d, got dropped=%d sent=%d", wantDropped, wantSent, dropped, sent)
+			}
+			entries := logs.All()
+			if len(entries) != wantEntries {
+				t.Fatalf("expected %d error entries, got %v", wantEntries, entries)
+			}
+			if tt.wantDropped {
+				if ids := fmt.Sprint(entries[0].ContextMap()["request_ids"]); ids != "[r0 r1]" {
+					t.Errorf("expected the request ID of each dropped event, got %s", ids)
+				}
+			}
+		})
+	}
+}
+
+func TestRetryWait(t *testing.T) {
+	for _, base := range []time.Duration{1, time.Millisecond, time.Second, 3 * time.Second, time.Hour} {
+		previous := time.Duration(0)
+		for attempt := range 200 {
+			wait := retryWait(base, attempt)
+			if wait <= 0 || wait > 30*time.Second || wait < previous {
+				t.Fatalf("base %v, attempt %d: got a wait of %v after %v", base, attempt, wait, previous)
+			}
+			previous = wait
+		}
+		if previous != 30*time.Second {
+			t.Errorf("base %v: expected the limit of 30s, got %v", base, previous)
+		}
+	}
+	if got := []time.Duration{retryWait(time.Second, 0), retryWait(time.Second, 1), retryWait(time.Second, 2)}; !slices.Equal(got, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}) {
+		t.Errorf("expected 1s, 2s and 4s, got %v", got)
+	}
+}
+
+// sendFunc is a plugin that also sees the context of the send.
+type sendFunc func(context.Context, []EventPayload) error
+
+func (f sendFunc) Init(map[string]string) error { return nil }
+
+func (f sendFunc) SendEvents(ctx context.Context, events []EventPayload) error { return f(ctx, events) }
+
+func (f sendFunc) Close() error { return nil }
+
+func TestService_StopKeepsUnsentBatch(t *testing.T) {
+	tests := []struct {
+		name string
+		send func(ctx context.Context, started chan<- struct{}) error
+	}{
+		{"during a wait", func(_ context.Context, started chan<- struct{}) error {
+			started <- struct{}{}
+			return errors.New("unreachable")
+		}},
+		{"during a wait after a server error", func(_ context.Context, started chan<- struct{}) error {
+			started <- struct{}{}
+			return &PermanentBackendError{Msg: "server error", Retry: true}
+		}},
+		{"during a send", func(ctx context.Context, started chan<- struct{}) error {
+			started <- struct{}{}
+			<-ctx.Done()
+			return ctx.Err()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			started := make(chan struct{}, 10)
+			core, logs := observer.New(zap.ErrorLevel)
+			svc, err := NewServiceWithBus(Config{
+				Plugin:       sendFunc(func(ctx context.Context, _ []EventPayload) error { return tt.send(ctx, started) }),
+				BatchSize:    1,
+				RetryBackoff: time.Hour,
+			}, zap.New(core), closedBus{events: postEvents(5)})
+			if err != nil {
+				t.Fatalf("NewServiceWithBus failed: %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- svc.Run(ctx, false) }()
+			<-started
+			cancel()
+			if err := <-done; err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+			if processed, dropped, sent := svc.Stats(); processed != 1 || dropped != 0 || sent != 0 {
+				t.Errorf("unexpected stats: processed=%d dropped=%d sent=%d", processed, dropped, sent)
+			}
+			if logs.Len() != 0 {
+				t.Errorf("expected no error entry, got %v", logs.All())
+			}
+		})
+	}
+}
+
+func TestService_StoppedWorkerTakesNoEvent(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name string
+		ctx  context.Context
+		stop bool
+	}{
+		{"stopped", context.Background(), true},
+		{"context canceled", canceled, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, err := NewServiceWithBus(Config{Plugin: &mockPlugin{}, BatchSize: 1, Workers: 3}, zap.NewNop(), closedBus{events: postEvents(20)})
+			if err != nil {
+				t.Fatalf("NewServiceWithBus failed: %v", err)
+			}
+			if tt.stop {
+				close(svc.stopCh)
+			}
+			svc.wg.Add(1)
+			svc.processEvents(tt.ctx)
+			if processed, _, _ := svc.Stats(); processed != 0 {
+				t.Errorf("expected no event after the stop, got %d", processed)
+			}
+		})
+	}
+}
+
+func TestService_OneWorkerByDefault(t *testing.T) {
+	var active, most atomic.Int32
+	var sizes []int
+	plugin := sendFunc(func(_ context.Context, events []EventPayload) error {
+		most.Store(max(most.Load(), active.Add(1)))
+		defer active.Add(-1)
+		sizes = append(sizes, len(events))
+		return nil
+	})
+	svc, err := NewServiceWithBus(Config{Plugin: plugin, BatchSize: 10}, zap.NewNop(), closedBus{events: postEvents(45)})
 	if err != nil {
 		t.Fatalf("NewServiceWithBus failed: %v", err)
 	}
-	err = svc.sendBatchWithResult(context.Background(), []EventPayload{{RunID: "r"}})
-	if err != nil {
-		t.Fatalf("expected nil error for permanent backend error, got %v", err)
+	svc.wg.Add(1)
+	svc.processEvents(context.Background())
+	if most.Load() != 1 || !slices.Equal(sizes, []int{10, 10, 10, 10, 5}) {
+		t.Errorf("expected one batch of up to 10 events at a time, got the sizes %v with %d at a time", sizes, most.Load())
 	}
 }
 
@@ -520,30 +645,6 @@ func TestServiceStatsGetter(t *testing.T) {
 	p, d, s := svc.Stats()
 	if p != 3 || d != 1 || s != 2 {
 		t.Fatalf("unexpected stats p=%d d=%d s=%d", p, d, s)
-	}
-}
-
-func TestServiceSendBatchWithResult_RetryBackoff(t *testing.T) {
-	attempts := 0
-	plugin := &mockPlugin{OnSend: func(_ []EventPayload) error {
-		attempts++
-		if attempts < 2 {
-			return fmt.Errorf("temp fail")
-		}
-		return nil
-	}}
-	cfg := Config{Plugin: plugin, RetryAttempts: 3, RetryBackoff: 5 * time.Millisecond}
-	bus := eventbus.NewInMemoryEventBus(10)
-	svc, err := NewServiceWithBus(cfg, zaptest.NewLogger(t), bus)
-	if err != nil {
-		t.Fatalf("NewServiceWithBus failed: %v", err)
-	}
-	err = svc.sendBatchWithResult(context.Background(), []EventPayload{{RunID: "r"}})
-	if err != nil {
-		t.Fatalf("expected success after retry, got %v", err)
-	}
-	if attempts != 2 {
-		t.Fatalf("expected 2 attempts, got %d", attempts)
 	}
 }
 

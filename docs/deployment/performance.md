@@ -201,15 +201,17 @@ Benefits:
 ### Dispatcher Tuning
 
 ```bash
-# Batch size for sending events
-llm-proxy dispatcher --batch-size 100  # Default
+# Events in each write of the file service
+llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 100  # Default
 
 # Increase for high throughput
-llm-proxy dispatcher --batch-size 500
+llm-proxy dispatcher --service file --endpoint events.jsonl --batch-size 500
 
 # Buffer size for dispatcher
-llm-proxy dispatcher --buffer 2000
+llm-proxy dispatcher --service file --endpoint events.jsonl --buffer 2000
 ```
+
+`--batch-size` applies only to the file service. Lunary and Helicone get one event in each request, with up to 20 requests at the same time. For more throughput, run more dispatcher instances with the same `REDIS_CONSUMER_GROUP`.
 
 ## Rate Limiting Configuration
 
