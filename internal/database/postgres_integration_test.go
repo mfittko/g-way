@@ -3,7 +3,7 @@
 // Package database provides PostgreSQL integration tests.
 // These tests require a real PostgreSQL instance and are run with:
 //
-//	go test -v -race -tags=postgres,integration ./internal/database/...
+//	go test -v -race -p 1 -tags=postgres,integration ./internal/database/...
 //
 // Environment variables required:
 //

@@ -24,14 +24,10 @@ type RedisStreamsClient interface {
 	XAck(ctx context.Context, stream, group string, ids ...string) (int64, error)
 	// XGroupCreateMkStream creates a consumer group (and the stream if needed)
 	XGroupCreateMkStream(ctx context.Context, stream, group, start string) error
-	// XPending returns pending entries for a consumer group
-	XPending(ctx context.Context, stream, group string) (*redis.XPending, error)
 	// XAutoClaim claims one page of idle pending messages for a consumer and returns the start of the next page
 	XAutoClaim(ctx context.Context, args *redis.XAutoClaimArgs) ([]redis.XMessage, string, error)
 	// XClaimJustID resets the idle time of pending messages and returns their IDs
 	XClaimJustID(ctx context.Context, args *redis.XClaimArgs) ([]string, error)
-	// XLen returns the length of a stream
-	XLen(ctx context.Context, stream string) (int64, error)
 	// XInfoGroups returns consumer group info for a stream
 	XInfoGroups(ctx context.Context, stream string) ([]redis.XInfoGroup, error)
 }
@@ -61,11 +57,6 @@ func (a *RedisStreamsClientAdapter) XGroupCreateMkStream(ctx context.Context, st
 	return a.Client.XGroupCreateMkStream(ctx, stream, group, start).Err()
 }
 
-// XPending returns pending entries for a consumer group
-func (a *RedisStreamsClientAdapter) XPending(ctx context.Context, stream, group string) (*redis.XPending, error) {
-	return a.Client.XPending(ctx, stream, group).Result()
-}
-
 // XAutoClaim claims one page of idle pending messages for a consumer
 func (a *RedisStreamsClientAdapter) XAutoClaim(ctx context.Context, args *redis.XAutoClaimArgs) ([]redis.XMessage, string, error) {
 	return a.Client.XAutoClaim(ctx, args).Result()
@@ -74,11 +65,6 @@ func (a *RedisStreamsClientAdapter) XAutoClaim(ctx context.Context, args *redis.
 // XClaimJustID resets the idle time of pending messages
 func (a *RedisStreamsClientAdapter) XClaimJustID(ctx context.Context, args *redis.XClaimArgs) ([]string, error) {
 	return a.Client.XClaimJustID(ctx, args).Result()
-}
-
-// XLen returns the length of a stream
-func (a *RedisStreamsClientAdapter) XLen(ctx context.Context, stream string) (int64, error) {
-	return a.Client.XLen(ctx, stream).Result()
 }
 
 // XInfoGroups returns consumer group info for a stream
@@ -338,6 +324,7 @@ func (b *RedisStreamsEventBus) deliver(ctx context.Context, ch chan<- Event, mes
 }
 
 // renewLoop runs renew three times per ClaimMinIdleTime, so that one late run does not expose an event.
+// Each run also checks the backlog.
 func (b *RedisStreamsEventBus) renewLoop() {
 	defer b.wg.Done()
 	ticker := time.NewTicker(max(b.config.ClaimMinIdleTime/3, time.Millisecond))
@@ -346,6 +333,7 @@ func (b *RedisStreamsEventBus) renewLoop() {
 		select {
 		case <-ticker.C:
 			b.renew(context.Background())
+			b.warnBacklog(context.Background())
 		case <-b.stopCh:
 			return
 		}
@@ -383,6 +371,31 @@ func (b *RedisStreamsEventBus) renew(ctx context.Context) {
 	}
 }
 
+// warnBacklog logs a warning before the backlog of the consumer group reaches the stream limit.
+// It repeats the warning on each call while the backlog stays high.
+func (b *RedisStreamsEventBus) warnBacklog(ctx context.Context) {
+	if b.config.MaxLen <= 0 || b.stopped() {
+		return
+	}
+	groups, err := b.client.XInfoGroups(ctx, b.config.StreamKey)
+	if err != nil {
+		log.Printf("[eventbus] Failed to read the backlog: %v", err)
+		return
+	}
+	for _, group := range groups {
+		if group.Name != b.config.ConsumerGroup {
+			continue
+		}
+		backlog := group.Lag + group.Pending
+		if group.Lag < 0 {
+			log.Printf("[eventbus] Warning: Redis cannot report the backlog of group %s", group.Name)
+		} else if backlog >= b.config.MaxLen-b.config.MaxLen/5 {
+			log.Printf("[eventbus] Warning: %d unread and pending events of group %s reach 80 percent of the stream limit %d. Redis deletes the oldest events above the limit.",
+				backlog, group.Name, b.config.MaxLen)
+		}
+	}
+}
+
 // parseMessage extracts an Event from a Redis stream message.
 func (b *RedisStreamsEventBus) parseMessage(msg redis.XMessage) (Event, error) {
 	var evt Event
@@ -415,20 +428,6 @@ func (b *RedisStreamsEventBus) Stop() {
 // Stats returns the number of published and dropped events.
 func (b *RedisStreamsEventBus) Stats() (published, dropped int) {
 	return int(b.stats.published.Load()), int(b.stats.dropped.Load())
-}
-
-// StreamLength returns the current length of the stream.
-func (b *RedisStreamsEventBus) StreamLength(ctx context.Context) (int64, error) {
-	return b.client.XLen(ctx, b.config.StreamKey)
-}
-
-// PendingCount returns the number of pending messages in the consumer group.
-func (b *RedisStreamsEventBus) PendingCount(ctx context.Context) (int64, error) {
-	pending, err := b.client.XPending(ctx, b.config.StreamKey, b.config.ConsumerGroup)
-	if err != nil {
-		return 0, err
-	}
-	return pending.Count, nil
 }
 
 // Client returns the underlying RedisStreamsClient.
