@@ -16,7 +16,7 @@ import (
 type Config struct {
 	// Server configuration
 	ListenAddr        string        // Address to listen on (e.g., ":8080")
-	RequestTimeout    time.Duration // Timeout for upstream API requests
+	RequestTimeout    time.Duration // Limit for receiving a request, and for responses of all routes outside /v1/
 	MaxRequestSize    int64         // Maximum size of incoming requests in bytes
 	MaxConcurrentReqs int           // Maximum number of concurrent requests
 

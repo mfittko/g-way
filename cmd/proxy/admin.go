@@ -9,7 +9,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/sofatutor/llm-proxy/internal/admin"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/spf13/cobra"
@@ -35,6 +34,7 @@ func init() {
 	adminCmd.Flags().StringVar(&adminListenAddr, "listen", config.EnvOrDefault("ADMIN_UI_LISTEN_ADDR", ":8081"), "Admin UI server listen address")
 	adminCmd.Flags().StringVar(&adminAPIBaseURL, "api-base-url", config.EnvOrDefault("ADMIN_UI_API_BASE_URL", "http://localhost:8080"), "Base URL for Management API")
 	adminCmd.Flags().StringVar(&adminManagementToken, "management-token", config.EnvOrDefault("MANAGEMENT_TOKEN", ""), "Management token for API access")
+	hideFlagDefault(adminCmd, "management-token")
 	adminCmd.Flags().StringVar(&adminEnvFile, "env", config.EnvOrDefault("ENV", ".env"), "Path to .env file")
 }
 
@@ -42,14 +42,10 @@ func init() {
 func runAdmin(cmd *cobra.Command, args []string) {
 	// Load environment variables from file if specified
 	if adminEnvFile != "" {
-		envFlagChanged := cmd.Flags().Changed("env")
-		if _, err := os.Stat(adminEnvFile); err == nil {
-			if err := godotenv.Load(adminEnvFile); err != nil {
-				log.Printf("Warning: Could not load env file %s: %v", adminEnvFile, err)
-			}
-		} else if envFlagChanged {
+		if _, err := os.Stat(adminEnvFile); err != nil && cmd.Flags().Changed("env") {
 			log.Printf("Warning: Could not load env file %s: %v", adminEnvFile, err)
 		}
+		loadEnvFile(adminEnvFile)
 	}
 
 	// Create configuration from defaults

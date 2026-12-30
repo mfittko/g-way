@@ -194,7 +194,7 @@ Internet → ALB (TLS via ACM) → ECS Fargate (1-4 tasks)
 **Actual Architecture**:
 - Uses standard `net/http.Server` for proxy endpoints
 - Gin framework ONLY for admin UI (separate port :8081)
-- Middleware chain: RequestID → Instrumentation → Cache → Validation → Timeout
+- Middleware chain: Timeout (idle limit) → RequestID → Instrumentation → Cache → Validation
 
 **Current State**:
 - Admin UI and proxy run on different ports (design decision)

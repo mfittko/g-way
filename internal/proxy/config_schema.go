@@ -38,9 +38,10 @@ type APIProviderConfig struct {
 
 // TimeoutConfig contains timeout settings for the proxy
 type TimeoutConfig struct {
-	// Request is the overall request timeout
+	// Request is the idle limit of a call: the time without response data for the client.
+	// A missing, zero or negative value means 10 minutes.
 	Request time.Duration `yaml:"request"`
-	// ResponseHeader is the timeout for receiving response headers
+	// ResponseHeader is an optional shorter limit for the upstream response header
 	ResponseHeader time.Duration `yaml:"response_header"`
 	// IdleConnection is the timeout for idle connections
 	IdleConnection time.Duration `yaml:"idle_connection"`

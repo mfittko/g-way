@@ -1700,14 +1700,6 @@ func TestServer_HandleAuditShow_Error(t *testing.T) {
 	}
 }
 
-func Test_obfuscateToken_short(t *testing.T) {
-	token := "short"
-	obfuscated := obfuscateToken(token)
-	if obfuscated != "****" {
-		t.Errorf("obfuscateToken(short) = %q, want ****", obfuscated)
-	}
-}
-
 func Test_parsePositiveInt(t *testing.T) {
 	tests := []struct {
 		input   string
@@ -1853,17 +1845,6 @@ func Test_getFormFieldNames(t *testing.T) {
 		if !v {
 			t.Errorf("missing field name: %s", k)
 		}
-	}
-}
-
-func Test_obfuscateToken(t *testing.T) {
-	token := "tok-1234567890abcdef"
-	obfuscated := obfuscateToken(token)
-	if !strings.HasPrefix(obfuscated, "tok-") {
-		t.Errorf("obfuscateToken() = %q, want prefix tok-", obfuscated)
-	}
-	if len(obfuscated) < 8 {
-		t.Errorf("obfuscateToken() = %q, too short", obfuscated)
 	}
 }
 

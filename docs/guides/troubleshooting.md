@@ -320,20 +320,30 @@ llm-proxy manage cache purge \
 
 3. **Invalid API key** - Verify the project's OpenAI API key is valid
 
+4. **Low `response_header` value** - An HTTP/2 upstream that sends no header within `timeouts.response_header` gives 502. Remove the line from the provider file `api_providers.yaml`, or raise it.
+
 ### 504 Gateway Timeout
 
-**Symptom**: Upstream request timed out.
+**Symptom**: `{"error": "Request timeout", "code": "timeout"}`, or a stream that ends with an incomplete body.
+
+The client got no response data for the time of `timeouts.request` (default `600s`) in the provider file `api_providers.yaml`. The time counts from the request start and again from each piece of response data. A 504 without this JSON body comes from an ingress or load balancer in front of the proxy.
 
 **Solutions**:
 
-1. **Increase timeout**
-   ```bash
-   REQUEST_TIMEOUT=120s
+1. **Check your provider file** - `timeouts.request` had no effect in earlier versions and is now a live limit. A low value, for example `request: 60s`, ends every non-streamed answer that takes longer. Remove the line to get 10 minutes, or raise it. The same applies to `response_header: 30s`: remove the line or raise it.
+
+2. **Raise the limits around the proxy** - An ingress or load balancer has its own idle limit. The default is 60 s for nginx, ingress-nginx and AWS ALB. Set it higher than `timeouts.request`. Otherwise it still cuts a non-streamed answer that takes longer than its own limit. The timeout of the client library must also be long enough. Example for ingress-nginx:
+   ```yaml
+   nginx.ingress.kubernetes.io/proxy-read-timeout: "660"
    ```
 
-2. **Reduce request complexity** - Use simpler prompts or smaller models
+3. **Reduce request complexity** - Use simpler prompts or smaller models
 
-3. **Check upstream latency** - OpenAI may be experiencing high load
+4. **Check upstream latency** - OpenAI may be experiencing high load
+
+`REQUEST_TIMEOUT` no longer limits answers on `/v1/`. If you raised it as a workaround, you can remove it, unless clients need more than 30 s to upload a request.
+
+A shutdown waits at most 30 s for running calls. A restart or a deployment cuts longer calls.
 
 ### 413 Request Too Large
 

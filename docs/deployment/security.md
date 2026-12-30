@@ -96,11 +96,39 @@ The Dockerfile is configured to run as a non-root user:
 
 ### Secure Logging
 
-- Mask sensitive data in logs (API keys, tokens, personal information)
 - Implement structured logging for better analysis
 - Set appropriate log levels (avoid DEBUG in production)
 - Secure log storage and transmission
 - Implement log rotation and retention policies
+
+These lists apply to the logs of the server, the admin UI and the dispatcher at every log level.
+
+The logs contain:
+
+- The method, the path, the status, the duration and the request ID of requests, the client IP address, and the user agent of management requests
+- The path of requests to `/v1/`, which can contain the ID of a file or an answer
+- The query string of requests to the admin UI, for example the search text of the audit page
+- Project names, project IDs and token IDs
+- Proxy tokens in masked form, for example in the entry `token created`
+- The run ID and the status of a failed delivery to Helicone
+- File paths and addresses from the configuration, for example the base URL of the provider and the endpoint of the dispatcher. Do not put a key into these addresses.
+
+The logs never contain:
+
+- A provider key or the API key of the dispatcher
+- The management token, or a part of it
+- The value of the headers `Authorization`, `X-Api-Key` and `Cookie`, or of a header that the proxy does not know
+- The query string of requests to `/v1/`
+- The lines of a `.env` file that cannot be loaded
+- Prompts, answers, and the error text that Helicone returns
+
+Three cases are limits of these lists. In the first two cases, the client puts the secret into the URL itself:
+
+- The path of management requests is in the log. Use the token ID in `/manage/tokens/{id}`. A client that sends the token in its place writes the token to the log. This also applies to a client without a valid management token, because the log entry comes before the check.
+- The URL of a cache purge is in the log with its query string. Do not send a URL that contains a key.
+- An error of the PostgreSQL driver can show a part of the password in `DATABASE_URL`. If the password contains an `@`, write it as `%40`. Otherwise, the part after the `@` can appear in the error as a host name.
+
+The event file of the dispatcher and of `--file-event-log` contains prompts and answers. Protect it like the database.
 
 ### Audit Logging
 

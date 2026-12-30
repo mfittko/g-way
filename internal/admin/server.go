@@ -1043,7 +1043,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 
 	req.ManagementToken = strings.TrimSpace(req.ManagementToken)
 
-	logger.Info("login attempt", zap.String("token", obfuscateToken(req.ManagementToken)), zap.Bool("remember_me", req.RememberMe))
+	logger.Info("login attempt", zap.Bool("remember_me", req.RememberMe))
 
 	// Use injected or default token validation
 	validate := s.ValidateTokenWithAPI
@@ -1051,7 +1051,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 		validate = s.validateTokenWithAPI
 	}
 	if !validate(c.Request.Context(), req.ManagementToken) {
-		logger.Error("token validation failed", zap.String("token", obfuscateToken(req.ManagementToken)))
+		logger.Error("token validation failed")
 		c.HTML(http.StatusUnauthorized, "login.html", gin.H{
 			"title": "Sign In",
 			"error": "Invalid management token. Please check your token and try again.",
@@ -1081,7 +1081,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl)})
 	setSessionCookie(c, id, maxAge)
 
-	logger.Info("session saved", zap.String("token", obfuscateToken(req.ManagementToken)), zap.Bool("remember_me", req.RememberMe))
+	logger.Info("session saved", zap.Bool("remember_me", req.RememberMe))
 
 	// Redirect to dashboard
 	c.Redirect(http.StatusSeeOther, "/dashboard")
@@ -1165,11 +1165,6 @@ func getFormFieldNames(form map[string][]string) []string {
 		fields = append(fields, k)
 	}
 	return fields
-}
-
-// obfuscateToken returns a partially masked version of a token for logging
-func obfuscateToken(token string) string {
-	return obfuscate.ObfuscateTokenSimple(token)
 }
 
 // Audit handlers

@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/sofatutor/llm-proxy/internal/config"
 	"github.com/sofatutor/llm-proxy/internal/database"
 	"github.com/sofatutor/llm-proxy/internal/encryption"
@@ -168,11 +167,7 @@ func runServerDaemon() {
 	}
 
 	// Load .env if present to resolve LISTEN_ADDR for preflight checks
-	if _, err := os.Stat(serverEnvFile); err == nil {
-		if err := godotenv.Load(serverEnvFile); err != nil {
-			fmt.Printf("Warning: Error loading %s file: %v\n", serverEnvFile, err)
-		}
-	}
+	loadEnvFile(serverEnvFile)
 	// Fail fast if the configured address is already in use (best effort)
 	listen := serverListenAddr
 	if listen == "" {
@@ -252,14 +247,7 @@ func runServerDaemon() {
 // runServerForeground starts the server in foreground mode
 func runServerForeground() {
 	// Load .env file if it exists
-	if _, err := os.Stat(serverEnvFile); err == nil {
-		err := godotenv.Load(serverEnvFile)
-		if err != nil {
-			log.Printf("Warning: Error loading %s file: %v", serverEnvFile, err)
-		} else {
-			log.Printf("Loaded environment from %s", serverEnvFile)
-		}
-	}
+	loadEnvFile(serverEnvFile)
 
 	// Apply command line overrides to environment variables
 	if serverListenAddr != "" {

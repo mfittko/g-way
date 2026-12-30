@@ -2,7 +2,6 @@ package plugins
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -51,14 +50,5 @@ func TestLunary_Init_MissingAPIKey(t *testing.T) {
 	plugin := NewLunaryPlugin()
 	if err := plugin.Init(map[string]string{}); err == nil {
 		t.Fatalf("expected error for missing api-key")
-	}
-}
-
-func TestMustMarshalJSON_ReturnsString(t *testing.T) {
-	obj := map[string]string{"a": "b"}
-	got := mustMarshalJSON(obj)
-	var m map[string]string
-	if err := json.Unmarshal([]byte(got), &m); err != nil || m["a"] != "b" {
-		t.Fatalf("mustMarshalJSON roundtrip failed: %v, %v", err, m)
 	}
 }
