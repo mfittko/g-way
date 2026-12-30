@@ -273,7 +273,7 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 			} else {
 				proxy.cache = newInMemoryCache()
 				// The parse error quotes the URL with its password.
-				logger.Warn("Failed to parse REDIS_CACHE_URL; falling back to in-memory cache")
+				logger.Warn("Failed to parse REDIS_CACHE_URL (or the URL built from REDIS_ADDR and REDIS_DB); falling back to in-memory cache")
 			}
 		} else {
 			proxy.cache = newInMemoryCache()
