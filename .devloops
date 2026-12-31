@@ -8,6 +8,9 @@ refinement:
   # Local harness review only (draft_gate, then pre_approval_gate). No Copilot rounds.
   maxCopilotRounds: 0
 
+changelog:
+  required: true # Format and rule: changes/README.md
+
 ci:
   # test.yml, lint.yml, docker.yml and e2e.yml run on every PR head.
   headsNeverCheckless: true

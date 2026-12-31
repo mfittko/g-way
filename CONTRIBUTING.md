@@ -111,6 +111,7 @@ make test-coverage
    - Update relevant issue docs in `docs/issues/`
    - Update `PLAN.md` if architecture changes
    - Add/update package documentation for new components
+   - Add a changelog file in `changes/` if a person who uses, runs or contributes to the project notices the change, and leave `CHANGELOG.md` unchanged (see [changes/README.md](changes/README.md))
 4. **Submit PR** with:
    - Clear description of changes and motivation
    - Reference to related issues

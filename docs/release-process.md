@@ -23,9 +23,7 @@ For a chart up to 0.2.0, set `image.tag` to the version without `v`, because the
 
 ### 1. Prepare the Release
 
-Before you create the tag, replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date, for example `## v1.0.0 (January 31, 2027)`. If there is a date section above it, move the entries of that section into this version.
-
-Update the built-in price list with a pull request. The script needs `curl`, `jq` and network access:
+Before you start the release PR, update the built-in price list with its own pull request. The script needs `curl`, `jq` and network access:
 
 ```bash
 make update-model-prices
@@ -33,6 +31,33 @@ git diff internal/proxy/model_prices.json
 ```
 
 Check each changed price in the diff against the price page of the provider. If the script fails, the old file stays. Run it again, or release with the old file.
+
+Before you create the tag, move the entries from `changes/` into `CHANGELOG.md` with a release PR. Start its branch from the current `origin/main`, and run the script from the root of the repository:
+
+```bash
+git fetch origin
+git switch -c <release branch> origin/main
+scripts/assemble-changelog.sh v1.2.3
+```
+
+The script checks all files in `changes/`. It then adds a section with the version and the date of the day, for example `## v1.2.3 (January 31, 2027)`, above the newest version and deletes the files. [changes/README.md](../changes/README.md) describes the format of the files. The release branch adds no file to `changes/`.
+
+Edit the new section by hand only after the last run of the script. If the tag follows on another day, correct the date.
+
+Before you merge the release PR, check that `changes/` contains only `README.md` on the release branch. Start again on a new branch in these cases:
+
+- The script stopped early, for example after a crash. If the version is already in `CHANGELOG.md`, the script refuses to run again.
+- A merge of `main` brought a new file into `changes/`.
+
+If a release PR is open, close it. These commands discard all uncommitted changes and start again:
+
+```bash
+git fetch origin
+git switch --discard-changes -c <new release branch> origin/main
+scripts/assemble-changelog.sh v1.2.3
+```
+
+A file that reaches `main` after the merge of the release PR stays in `changes/` for the next version. If the tag contains its change, move the entry into the section by hand and delete the file, in a PR before the tag.
 
 Ensure all changes are merged to `main` and tests pass:
 
@@ -156,8 +181,8 @@ For stable tags, verify that GitHub created the release automatically and genera
 
 Use this checklist for every production release:
 
-1. Replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date
-2. Merge approved changes to `main`
+1. Merge approved changes to `main`
+2. Run `scripts/assemble-changelog.sh vMAJOR.MINOR.PATCH` on a new release branch, check that `changes/` contains only `README.md`, and merge the release PR
 3. Run `make build`, `make lint`, and `make test` locally
 4. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
 5. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
