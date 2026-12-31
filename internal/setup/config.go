@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/utils"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/utils"
 )
 
 // SetupConfig holds configuration parameters for setup

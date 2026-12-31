@@ -577,7 +577,7 @@ See [Performance Tuning - Horizontal Scaling](performance.md#horizontal-scaling)
 If you're still experiencing issues:
 
 1. **Check logs** with `LOG_LEVEL=debug`
-2. **Search [GitHub Issues](https://github.com/sofatutor/llm-proxy/issues)**
+2. **Search [GitHub Issues](https://github.com/mfittko/gway/issues)**
 3. **Review documentation** for your specific use case
 4. **Open a new issue** with:
    - Error message and stack trace

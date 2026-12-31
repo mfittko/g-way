@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 )
 
 // SecureProjectStore wraps a ProjectStore and encrypts/decrypts API keys.

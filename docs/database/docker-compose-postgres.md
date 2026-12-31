@@ -18,10 +18,10 @@ By default, the binary is built without PostgreSQL support:
 
 ```bash
 # Build without PostgreSQL support (smaller binary)
-go build ./cmd/proxy
+go build ./cmd/gway
 
 # Or with explicit flags
-go build -o gway ./cmd/proxy
+go build -o gway ./cmd/gway
 ```
 
 ### Build with PostgreSQL Support
@@ -30,10 +30,10 @@ To enable PostgreSQL support, use the `postgres` build tag:
 
 ```bash
 # Build with PostgreSQL support
-go build -tags postgres ./cmd/proxy
+go build -tags postgres ./cmd/gway
 
 # Or with explicit flags
-go build -tags postgres -o gway ./cmd/proxy
+go build -tags postgres -o gway ./cmd/gway
 ```
 
 ### Docker Build Variants

@@ -22,10 +22,10 @@ import (
 	"encoding/hex"
 
 	"github.com/google/uuid"
+	"github.com/mfittko/gway/internal/logging"
+	"github.com/mfittko/gway/internal/middleware"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/redis/go-redis/v9"
-	"github.com/sofatutor/llm-proxy/internal/logging"
-	"github.com/sofatutor/llm-proxy/internal/middleware"
-	"github.com/sofatutor/llm-proxy/internal/token"
 	"go.uber.org/zap"
 )
 

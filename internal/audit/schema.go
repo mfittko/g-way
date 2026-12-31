@@ -6,7 +6,7 @@ package audit
 import (
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
+	"github.com/mfittko/gway/internal/obfuscate"
 )
 
 // Event represents a security audit event with canonical fields.

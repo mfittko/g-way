@@ -2,7 +2,7 @@
 
 ## Prerequisites
 1. Make sure you have a `.env` file with `MANAGEMENT_TOKEN` set
-2. Build the project: `go build -o tmp/gway ./cmd/proxy`
+2. Build the project: `go build -o tmp/gway ./cmd/gway`
 
 ## Testing Steps
 

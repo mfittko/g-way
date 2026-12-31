@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-29 ([issue 10](https://github.com/mfittko/g-way/issues/10), [PR 11](https://github.com/mfittko/g-way/pull/11))
+Accepted, 2026-12-29 ([issue 10](https://github.com/mfittko/gway/issues/10), [PR 11](https://github.com/mfittko/gway/pull/11))
 
 Amended by [0050](./0050-merge-after-base-refresh.md) for the draft_gate head condition
 

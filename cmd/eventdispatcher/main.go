@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/utils"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/utils"
 )
 
 // Usage:

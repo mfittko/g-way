@@ -18,11 +18,11 @@ import (
 
 	"errors"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/middleware"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/dispatcher"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/middleware"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"

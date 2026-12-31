@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/stretchr/testify/assert"
 )
 

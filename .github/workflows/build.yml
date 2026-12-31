@@ -27,7 +27,7 @@ jobs:
       
       - name: Build proxy binary (SQLite only)
         run: |
-          go build -v -o llm-proxy-sqlite ./cmd/proxy
+          go build -v -o llm-proxy-sqlite ./cmd/gway
           echo "SQLite-only binary size: $(du -h llm-proxy-sqlite | cut -f1)"
       
       - name: Build (with PostgreSQL support)
@@ -35,7 +35,7 @@ jobs:
       
       - name: Build proxy binary (with PostgreSQL)
         run: |
-          go build -tags postgres -v -o llm-proxy-postgres ./cmd/proxy
+          go build -tags postgres -v -o llm-proxy-postgres ./cmd/gway
           echo "PostgreSQL binary size: $(du -h llm-proxy-postgres | cut -f1)"
       
       - name: Verify build variants

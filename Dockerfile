@@ -47,10 +47,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     fi && \
     if [ -n "$BUILD_TAGS" ]; then \
         echo "Building with tags: $BUILD_TAGS" && \
-        go build -tags="$BUILD_TAGS" -ldflags "-w" -trimpath -o /gway ./cmd/proxy; \
+        go build -tags="$BUILD_TAGS" -ldflags "-w" -trimpath -o /gway ./cmd/gway; \
     else \
         echo "Building without database driver tags..." && \
-        go build -ldflags "-w" -trimpath -o /gway ./cmd/proxy; \
+        go build -ldflags "-w" -trimpath -o /gway ./cmd/gway; \
     fi
 
 # Use a small alpine image for the final container
@@ -110,8 +110,8 @@ USER appuser:appgroup
 LABEL org.opencontainers.image.title="LLM Proxy" \
       org.opencontainers.image.description="Transparent LLM Proxy for OpenAI" \
       org.opencontainers.image.vendor="sofatutor" \
-      org.opencontainers.image.source="https://github.com/sofatutor/llm-proxy" \
-      org.opencontainers.image.documentation="https://github.com/sofatutor/llm-proxy/tree/main/docs" \
+      org.opencontainers.image.source="https://github.com/mfittko/gway" \
+      org.opencontainers.image.documentation="https://github.com/mfittko/gway/tree/main/docs" \
       org.opencontainers.image.licenses="MIT" \
       com.docker.security.policy="AppArmor=restricted seccomp=restricted NoNewPrivileges=true"
 

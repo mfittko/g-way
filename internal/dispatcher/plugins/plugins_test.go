@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/mfittko/gway/internal/dispatcher"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/sofatutor/llm-proxy/internal/logging"
+	"github.com/mfittko/gway/internal/logging"
 )
 
 // RequestIDMiddleware handles request and correlation ID context propagation

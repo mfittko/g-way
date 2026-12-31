@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/obfuscate"
+	"github.com/mfittko/gway/internal/proxy"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/require"
 )
 

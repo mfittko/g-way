@@ -18,10 +18,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/logging"
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/logging"
+	"github.com/mfittko/gway/internal/obfuscate"
 	"go.uber.org/zap"
 )
 

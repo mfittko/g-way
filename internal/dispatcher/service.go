@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/mfittko/gway/internal/eventbus"
 	"go.uber.org/zap"
 )
 

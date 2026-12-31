@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/utils"
+	"github.com/mfittko/gway/internal/utils"
 
 	_ "github.com/mattn/go-sqlite3" // SQLite driver
 )

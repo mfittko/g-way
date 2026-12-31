@@ -28,7 +28,7 @@ We evaluated three options: golang-migrate, goose, and a custom solution. We sel
 
 ```go
 import (
-    "github.com/sofatutor/llm-proxy/internal/database/migrations"
+    "github.com/mfittko/gway/internal/database/migrations"
 )
 
 // Create a migration runner

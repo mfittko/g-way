@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/proxy"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )

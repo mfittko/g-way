@@ -437,7 +437,7 @@ package main
 
 import (
     "fmt"
-    "github.com/sofatutor/llm-proxy/internal/config"
+    "github.com/mfittko/gway/internal/config"
 )
 
 func main() {
@@ -469,7 +469,7 @@ if cfg.AdminUI.Enabled {
 ### Using Helper Functions
 
 ```go
-import "github.com/sofatutor/llm-proxy/internal/config"
+import "github.com/mfittko/gway/internal/config"
 
 // Get string with fallback
 redisAddr := config.EnvOrDefault("REDIS_ADDR", "localhost:6379")

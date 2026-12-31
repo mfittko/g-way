@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/proxy"
+	"github.com/mfittko/gway/internal/token"
 	"go.uber.org/zap"
 )
 

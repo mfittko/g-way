@@ -5,9 +5,9 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
 	"go.uber.org/zap"
 )
 

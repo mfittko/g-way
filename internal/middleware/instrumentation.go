@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/logging"
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/logging"
+	"github.com/mfittko/gway/internal/obfuscate"
 	"go.uber.org/zap"
 )
 

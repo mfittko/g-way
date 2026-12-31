@@ -26,10 +26,10 @@ import (
 
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/database/migrations"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
-	tokenpkg "github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/database/migrations"
+	"github.com/mfittko/gway/internal/proxy"
+	tokenpkg "github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

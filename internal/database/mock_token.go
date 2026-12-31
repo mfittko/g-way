@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/token"
 )
 
 // MockTokenStore is an in-memory implementation of TokenStore for testing and development

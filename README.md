@@ -35,27 +35,27 @@ kubectl create secret generic llm-proxy-secrets \
   --from-literal=MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
 
 # Install from OCI registry (replace <version> with actual release, e.g., 1.0.0)
-helm install llm-proxy oci://ghcr.io/sofatutor/llm-proxy \
+helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy \
   --version <version> \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
 
-**Available versions:** See [GitHub Container Registry](https://github.com/sofatutor/llm-proxy/pkgs/container/llm-proxy) for all published chart versions.
+**Available versions:** See [GitHub Container Registry](https://github.com/mfittko/gway/pkgs/container/charts%2Fllm-proxy) for all published chart versions.
 
 For detailed Helm chart configuration and advanced deployment options, see the [Helm Chart README](deploy/helm/llm-proxy/README.md).
 
 ### Docker (Recommended for Development)
 ```bash
-docker pull ghcr.io/sofatutor/llm-proxy:latest
+docker pull ghcr.io/mfittko/gway:latest
 mkdir -p ./llm-proxy/data
 docker run -d \
   --name llm-proxy \
   -p 8080:8080 \
   -v ./llm-proxy/data:/app/data \
   -e MANAGEMENT_TOKEN=your-secure-management-token \
-  ghcr.io/sofatutor/llm-proxy:latest
+  ghcr.io/mfittko/gway:latest
 ```
 
 #### With Redis Caching
@@ -73,13 +73,13 @@ docker run -d \
   -e HTTP_CACHE_BACKEND=redis \
   -e REDIS_ADDR=redis:6379 \
   --link redis \
-  ghcr.io/sofatutor/llm-proxy:latest
+  ghcr.io/mfittko/gway:latest
 ```
 
 ### From Source
 ```bash
-git clone https://github.com/sofatutor/llm-proxy.git
-cd llm-proxy
+git clone https://github.com/mfittko/gway.git
+cd gway
 make build
 MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 ```
@@ -354,7 +354,7 @@ Redis Streams provides at-least-once delivery, consumer groups, and automatic cr
 - If you run **multiple different dispatcher backends** (e.g. Helicone *and* file) and want **both to receive all events**, use **different** `REDIS_CONSUMER_GROUP` values per backend to **fan-out**.
 
 ## Project Structure
-- `/cmd` — Entrypoints (`proxy`, `eventdispatcher`)
+- `/cmd` — Entrypoints (`gway`, `eventdispatcher`)
 - `/internal` — Core logic (token, database, proxy, admin, logging, eventbus, dispatcher)
 - `/api` — OpenAPI specs
 - `/web` — Admin UI static assets
@@ -386,24 +386,24 @@ make docker-smoke
 **Docker Images:**  
 Images are built and published to GitHub Container Registry on pushes to `main` and tags `v*`.
 
-Registry: `ghcr.io/sofatutor/llm-proxy`
+Registry: `ghcr.io/mfittko/gway`
 
 Workflow: `.github/workflows/docker.yml` builds for `linux/amd64` and `linux/arm64` and pushes labels/tags.
 
 **Helm Charts:**  
 Helm charts are packaged and published as OCI artifacts to GitHub Container Registry on tags `v*`.
 
-Registry: `oci://ghcr.io/sofatutor/llm-proxy`
+Registry: `oci://ghcr.io/mfittko/charts/llm-proxy`
 
 Workflow: `.github/workflows/helm-publish.yml` lints, packages, and pushes the chart.
 
-Install: `helm install llm-proxy oci://ghcr.io/sofatutor/llm-proxy --version <version>`
+Install: `helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy --version <version>`
 
 ## Documentation
 
 This README provides a quick overview and getting started guide. For comprehensive documentation, see the `/docs` directory:
 
-### 📚 **[Documentation Site](https://sofatutor.github.io/llm-proxy/)** | **[Source Index](docs/README.md)**
+### 📚 **[Documentation Site](https://mfittko.github.io/gway/)** | **[Source Index](docs/README.md)**
 
 **Getting Started:**
 - **[Installation Guide](docs/getting-started/installation.md)** - Docker, Docker Compose, and source installation
@@ -425,7 +425,7 @@ This README provides a quick overview and getting started guide. For comprehensi
 **For Developers:**
 - [OpenAPI Specification](api/openapi.yaml) - Machine-readable API definitions
 - [Contributing Guidelines](CONTRIBUTING.md) - How to contribute to the project
-- [Test Coverage Report](https://sofatutor.github.io/llm-proxy/coverage/) - Live coverage metrics
+- [Test Coverage Report](https://mfittko.github.io/gway/coverage/) - Live coverage metrics
 
 ## License
 MIT License

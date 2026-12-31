@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/middleware"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/middleware"
 	"go.uber.org/zap"
 )
 

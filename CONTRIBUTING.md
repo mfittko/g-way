@@ -11,12 +11,12 @@ By participating in this project, you agree to maintain a respectful and inclusi
 1. **Fork the repository** on GitHub
 2. **Clone your fork** locally:
    ```bash
-   git clone https://github.com/YOUR-USERNAME/llm-proxy.git
-   cd llm-proxy
+   git clone https://github.com/YOUR-USERNAME/gway.git
+   cd gway
    ```
 3. **Add the upstream remote**:
    ```bash
-   git remote add upstream https://github.com/sofatutor/llm-proxy.git
+   git remote add upstream https://github.com/mfittko/gway.git
    ```
 4. **Create a feature branch**:
    ```bash
@@ -237,7 +237,7 @@ make test-coverage-html
 
 **GitHub Pages (Live):**
 - Coverage reports for the main branch are automatically deployed to GitHub Pages
-- Access the live report at: `https://[your-org].github.io/llm-proxy/`
+- Access the live report at: `https://mfittko.github.io/gway/coverage/`
 - Updated automatically on each push to main
 
 ## License

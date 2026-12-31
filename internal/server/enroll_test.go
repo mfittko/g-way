@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/database"
-	"github.com/sofatutor/llm-proxy/internal/proxy"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/database"
+	"github.com/mfittko/gway/internal/proxy"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

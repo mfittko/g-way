@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/mfittko/gway/internal/audit"
 )
 
 // AuditStore defines the interface for persisting audit events to database

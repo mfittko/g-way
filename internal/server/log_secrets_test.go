@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sofatutor/llm-proxy/internal/config"
+	"github.com/mfittko/gway/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"

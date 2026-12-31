@@ -14,7 +14,7 @@ Thanks for your interest in contributing! Start here:
 - Run `make lint` and format code before pushing
 
 Helpful links:
-- Repo: `https://github.com/sofatutor/llm-proxy`
+- Repo: `https://github.com/mfittko/gway`
 - Issues: look for `good first issue`
 - Architecture: `docs/architecture/index.md`
 - CLI Reference: `docs/guides/cli-reference.md`

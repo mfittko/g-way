@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 )
 
 func TestDBTokenStoreAdapter_RevokeToken(t *testing.T) {

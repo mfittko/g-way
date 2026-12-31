@@ -26,7 +26,7 @@ To enable automatic deployment of coverage reports to GitHub Pages:
 
 1. Go to **Settings** → **Pages** in your GitHub repository
 2. Under **Source**, select **GitHub Actions**
-3. The coverage reports will be automatically deployed to: `https://[your-org].github.io/[repo-name]/`
+3. The coverage reports will be automatically deployed to: `https://mfittko.github.io/gway/coverage/`
 
 ### Workflow Configuration
 

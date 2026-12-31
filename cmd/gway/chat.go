@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/chzyer/readline"
-	"github.com/sofatutor/llm-proxy/internal/client"
-	"github.com/sofatutor/llm-proxy/internal/config"
+	"github.com/mfittko/gway/internal/client"
+	"github.com/mfittko/gway/internal/config"
 	"github.com/spf13/cobra"
 )
 

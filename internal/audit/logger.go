@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/sofatutor/llm-proxy/internal/utils"
+	"github.com/mfittko/gway/internal/utils"
 )
 
 // Logger handles writing audit events to multiple backends (file and database)

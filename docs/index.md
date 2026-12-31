@@ -39,13 +39,13 @@ Get the big picture in the [Architecture](architecture/architecture.md), try the
 ## Contributors welcome
 
 - Read the [Contributing guide](development/contributing.md)
-- Pick a task: [good first issues](https://github.com/sofatutor/llm-proxy/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-- Explore the [roadmap](https://github.com/sofatutor/llm-proxy/blob/main/PLAN.md)
+- Pick a task: [good first issues](https://github.com/mfittko/gway/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+- Explore the [roadmap](https://github.com/mfittko/gway/blob/main/PLAN.md)
 
 ## Status & Coverage
 
-![Build](https://img.shields.io/github/actions/workflow/status/sofatutor/llm-proxy/pages.yml?branch=main)
+![Build](https://img.shields.io/github/actions/workflow/status/mfittko/gway/pages.yml?branch=main)
 ![Coverage](https://img.shields.io/badge/coverage-90%25+-brightgreen)
-[![GitHub](https://img.shields.io/badge/GitHub-Repo-black?logo=github)](https://github.com/sofatutor/llm-proxy)
+[![GitHub](https://img.shields.io/badge/GitHub-Repo-black?logo=github)](https://github.com/mfittko/gway)
 
 View the live coverage report on the [Coverage page](observability/coverage.md).

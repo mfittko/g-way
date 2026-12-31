@@ -5,9 +5,9 @@ description: Guidance for using the GitHub MCP with this repository (owner/repo 
 
 ## GitHub MCP Usage Guide for this Repo
 
-- **Repository**: `sofatutor/llm-proxy`
+- **Repository**: `mfittko/gway`
 - **Default base branch**: `main`
-- **Remote URL**: `git@github.com:sofatutor/llm-proxy.git`
+- **Remote URL**: `git@github.com:mfittko/gway.git`
 
 ### Goals this rule supports
 - **Quickly find the PR for the current branch**, retrieve its description, changed files, reviews, comments, and status checks.
@@ -15,14 +15,14 @@ description: Guidance for using the GitHub MCP with this repository (owner/repo 
 - **Prefer PR metadata over local git** when reasoning about recent changes.
 
 ### How to find the PR for the current branch
-- **Preferred**: Use the branch name and list PRs with `head = "sofatutor:<branch-name>"`.
+- **Preferred**: Use the branch name and list PRs with `head = "mfittko:<branch-name>"`.
   - Then fetch PR details and files.
 - If no PR is found, consider opening one or checking issues.
 
 ### Recommended tool calls
 Use these MCP methods (parallelize independent reads):
 - **List PR for branch**: `mcp_github-mcp-server_list_pull_requests` with:
-  - `owner: "sofatutor"`, `repo: "llm-proxy"`, `state: "open"`, `head: "sofatutor:<branch>"`
+  - `owner: "mfittko"`, `repo: "gway"`, `state: "open"`, `head: "mfittko:<branch>"`
 - **Get PR details**: `mcp_github-mcp-server_get_pull_request` with PR number.
 - **Get changed files**: `mcp_github-mcp-server_get_pull_request_files`.
 - **Get reviews**: `mcp_github-mcp-server_get_pull_request_reviews`.
@@ -46,7 +46,7 @@ Use these MCP methods (parallelize independent reads):
 
 ### Handy examples
 - Find PR for current branch `copilot/fix-32-2`:
-  - List PRs with `head = "sofatutor:copilot/fix-32-2"` → get PR number.
+  - List PRs with `head = "mfittko:copilot/fix-32-2"` → get PR number.
   - Fetch details via `get_pull_request` and files via `get_pull_request_files`.
 - Post a review comment on a PR:
   - Use `mcp_github-mcp-server_add_pull_request_review_comment` with `pull_number`, `path`, `line`, and `body`.

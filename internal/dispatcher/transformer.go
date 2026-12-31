@@ -13,8 +13,8 @@ import (
 
 	"github.com/andybalholm/brotli"
 	"github.com/google/uuid"
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/eventtransformer"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/eventtransformer"
 )
 
 // DefaultEventTransformer provides a basic transformation from eventbus.Event to EventPayload

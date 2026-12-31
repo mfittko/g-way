@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/mfittko/gway/internal/dispatcher"
 )
 
 // LunaryPlugin implements Lunary.ai backend integration

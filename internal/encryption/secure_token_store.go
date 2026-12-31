@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/token"
 )
 
 // SecureTokenStore wraps a TokenStore and hashes tokens before storage.

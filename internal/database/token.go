@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/obfuscate"
+	"github.com/mfittko/gway/internal/token"
 )
 
 var (

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/mfittko/gway/internal/audit"
 )
 
 func TestDB_StoreAuditEvent(t *testing.T) {

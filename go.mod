@@ -1,4 +1,4 @@
-module github.com/sofatutor/llm-proxy
+module github.com/mfittko/gway
 
 go 1.27.5
 
