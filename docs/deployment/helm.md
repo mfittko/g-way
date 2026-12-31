@@ -315,7 +315,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 ## Monitoring
 
-The chart brings a Grafana dashboard and two alert rules. They show usage, estimated cost, latency and errors by project and model. The oldest supported versions are Prometheus 3.8.1 and Grafana 12.3.0.
+The chart brings a Grafana dashboard and two alert rules. The dashboard shows usage and estimated cost by project and model, latency by model, errors by status, and refused requests by project. The alert rules report a high error share and a project that the provider refuses. The oldest supported versions are Prometheus 3.8.1 and Grafana 12.3.0.
 
 The metrics page has no login and shows project IDs, project names and model names. If the ingress of the chart publishes the page, the chart [refuses to render](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/README.md#project-metrics-and-the-ingress-check). Publish only the needed paths, for example `/v1` and `/health`.
 

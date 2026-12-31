@@ -981,7 +981,7 @@ scrape_configs:
         action: replace
         target_label: __metrics_path__
         regex: (.+)
-      # The port name of the llm-proxy service
+      # The port name of the llm-proxy service. The job skips services whose port has another name.
       - source_labels: [__meta_kubernetes_endpoint_port_name]
         action: keep
         regex: http
