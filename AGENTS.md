@@ -271,6 +271,7 @@ gh run watch <id>  # Monitor specific run until completion
 - Update relevant `docs/issues/` file with every significant change
 - Document rationale and workflow updates
 - Keep `PLAN.md` current with architecture changes
+- Add a changelog file in `changes/` if a person who uses, runs or contributes to the project notices the change. Leave `CHANGELOG.md` unchanged. See [changes/README.md](changes/README.md) for the format.
 
 **Review Process:**
 - Address all review comments in code or docs before merging
