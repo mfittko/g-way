@@ -573,13 +573,13 @@ scrape_configs:
 
 ```promql
 # Request rate (per second)
-rate(llm_proxy_requests_total[5m])
+sum(rate(llm_proxy_requests_total[5m]))
 
 # Error rate
-rate(llm_proxy_errors_total[5m]) / rate(llm_proxy_requests_total[5m])
+sum(rate(llm_proxy_errors_total[5m])) / sum(rate(llm_proxy_requests_total[5m]))
 
 # Cache hit ratio
-llm_proxy_cache_hits_total / (llm_proxy_cache_hits_total + llm_proxy_cache_misses_total)
+sum(rate(llm_proxy_cache_hits_total[5m])) / (sum(rate(llm_proxy_cache_hits_total[5m])) + sum(rate(llm_proxy_cache_misses_total[5m])))
 
 # Requests per second by project and model (needs ENABLE_PROJECT_METRICS)
 sum by (project, model) (rate(llm_proxy_api_requests_total[5m]))
