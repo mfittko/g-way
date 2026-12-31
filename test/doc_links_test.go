@@ -49,7 +49,8 @@ func brokenLinks(t *testing.T, root string) []string {
 		}
 		code := false
 		for i, line := range strings.Split(readFile(t, path), "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			// "```bash" opens a block, only a bare fence closes it.
+			if fence := strings.TrimSpace(line); fence == "```" || !code && strings.HasPrefix(fence, "```") {
 				code = !code
 			}
 			if code {
@@ -84,6 +85,7 @@ func TestBrokenLinks(t *testing.T) {
 			"```\n[code](gone.md)\n```\n" +
 			"[one](gone.md#x), [two](https://github.com/mfittko/gway/blob/main/gone.md)\n" +
 			"[ok](https://github.com/mfittko/gway/blob/main/docs/a.md)\n",
+		"docs/stray.md":           "```\n```bash\n[code](gone.md)\n```\n[no](gone.md)\n",
 		"README.md":               "[title](gone.md \"Title\")\n",
 		"CHANGELOG.md":            "[old](gone.md)\n",
 		"docs/issues/b.md":        "[old](gone.md)\n",
@@ -105,5 +107,6 @@ func TestBrokenLinks(t *testing.T) {
 		"changes/1-a.md:1: ../docs/a.md",
 		"docs/a.md:5: gone.md#x",
 		"docs/a.md:5: https://github.com/mfittko/gway/blob/main/gone.md",
+		"docs/stray.md:5: gone.md",
 	}, brokenLinks(t, root))
 }
