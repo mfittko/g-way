@@ -237,7 +237,7 @@ make test-coverage-html
 
 **GitHub Pages (Live):**
 - Coverage reports for the main branch are automatically deployed to GitHub Pages
-- Access the live report at: `https://mfittko.github.io/gway/`
+- Access the live report at: `https://mfittko.github.io/gway/coverage/`
 - Updated automatically on each push to main
 
 ## License
