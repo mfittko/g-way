@@ -478,7 +478,7 @@ The proxy reads the token counts from the answers to `POST` requests to the firs
 
 The proxy multiplies the reported tokens of an answer by the prices of the requested model. The prices are US dollars for one million tokens. The number is an estimate, and the invoice of the provider can differ.
 
-The built-in price list `internal/proxy/model_prices.json` holds the chat, completion, embedding and responses models of OpenAI and Anthropic. It comes from [`model_prices_and_context_window.json`](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) of LiteLLM (MIT license). The file names the upstream commit and its date. `make update-model-prices` updates it before [each release](../release-process.md#1-prepare-the-release), and the proxy itself downloads no prices.
+The built-in price list `internal/proxy/model_prices.json` holds the chat, embedding and responses models of OpenAI and Anthropic. It has no completion models of OpenAI, because LiteLLM lists `gpt-3.5-turbo-instruct`, `babbage-002` and `davinci-002` under another provider name. These models need an override. The list comes from [`model_prices_and_context_window.json`](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) of LiteLLM (MIT license). The file names the upstream commit and its date. `make update-model-prices` updates it before [each release](../release-process.md#1-prepare-the-release), and the proxy itself downloads no prices.
 
 `MODEL_PRICES` overrides or adds single models, for example to correct a price between two releases or to add a fine-tuned model:
 

@@ -167,14 +167,17 @@ exit 22
 	script, err := os.ReadFile("../../scripts/update-model-prices.sh")
 	require.NoError(t, err)
 	for _, tt := range []struct {
-		name, file, content string // replaces a file; without content, the file is missing
+		name, file, content string // replaces a file
+		missing             bool   // removes the file instead
 		wantError           string // empty: accepted
 	}{
 		{name: "accepted"},
 		{name: "commit not found", file: "commits.json", content: `[]`, wantError: "ERROR"},
-		{name: "commits not downloaded", file: "commits.json", wantError: "commits.json"},
-		{name: "prices not downloaded", file: "model_prices_and_context_window.json", wantError: "model_prices_and_context_window.json"},
-		{name: "license not downloaded", file: "LICENSE", wantError: "LICENSE"},
+		{name: "commits not downloaded", file: "commits.json", missing: true, wantError: "commits.json"},
+		{name: "prices not downloaded", file: "model_prices_and_context_window.json", missing: true, wantError: "model_prices_and_context_window.json"},
+		{name: "license not downloaded", file: "LICENSE", missing: true, wantError: "LICENSE"},
+		{name: "prices empty", file: "model_prices_and_context_window.json", content: "", wantError: "ERROR"},
+		{name: "license empty", file: "LICENSE", content: "", wantError: "the license is empty"},
 		{name: "prices cut off", file: "model_prices_and_context_window.json", content: prices[:200], wantError: "ERROR"},
 		{name: "required model missing", file: "model_prices_and_context_window.json", content: strings.Replace(prices, `"model-b"`, `"model-c"`, 1), wantError: "no price for model-b"},
 		{name: "required model without a price", file: "model_prices_and_context_window.json", content: strings.Replace(prices, `"input_cost_per_token": 2e-08, `, "", 1), wantError: "no price for model-b"},
@@ -199,7 +202,7 @@ exit 22
 			write(target, "old", 0o644)
 			if tt.file != "" {
 				require.NoError(t, os.Remove(filepath.Join(dir, tt.file)))
-				if tt.content != "" {
+				if !tt.missing {
 					write(tt.file, tt.content, 0o644)
 				}
 			}

@@ -27,7 +27,8 @@ DATE=$(jq -er '.[0].commit.committer.date' "$TMP/commits.json")
 download "https://raw.githubusercontent.com/BerriAI/litellm/${COMMIT}/${FILE}" > "$TMP/prices.json"
 download "https://raw.githubusercontent.com/BerriAI/litellm/${COMMIT}/LICENSE" > "$TMP/LICENSE"
 
-jq -r --arg commit "$COMMIT" --arg date "$DATE" --arg required "$REQUIRED" --rawfile license "$TMP/LICENSE" \
+# -e makes jq fail when an empty download gives no output.
+jq -er --arg commit "$COMMIT" --arg date "$DATE" --arg required "$REQUIRED" --rawfile license "$TMP/LICENSE" \
     --arg source "https://github.com/BerriAI/litellm/blob/${COMMIT}/${FILE}" '
 # US dollars for one token become US dollars for one million tokens. Rounding removes the noise of the multiplication.
 def per_million($model):
@@ -44,7 +45,8 @@ def per_million($model):
       | map_values(select(. != null) | per_million($model)))}
   | select(.value | has("input"))] as $models
 | (($required | split("\n")) - ($models | map(.key))) as $missing
-| if $missing != [] then error("no price for \($missing | join(", "))") else
+| if $missing != [] then error("no price for \($missing | join(", "))")
+  elif $license == "" then error("the license is empty") else
     "{",
     ({$source, $commit, $date, $license} | to_entries[] | "  \(.key | tojson): \(.value | tojson),"),
     "  \"models\": {",
