@@ -887,6 +887,23 @@ done
 echo "✓ The monitoring example renders the ServiceMonitor, the dashboard and the unchanged rules"
 echo ""
 
+# Test the startup probe. $1 is the expected text, or empty. The other arguments go to helm.
+expect_startup_probe() {
+    local want=$1 got
+    shift
+    TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" "$@" 2>&1)
+    got=$(echo "$TEMPLATE_OUTPUT" | grep -A6 'startupProbe:' | xargs || true)
+    if [ "$got" != "$want" ]; then
+        echo "✗ Startup probe with '$*': expected '${want}', got '${got}'" >&2
+        exit 1
+    fi
+    echo "✓ Startup probe '${want}': $*"
+}
+echo "Testing the startup probe..."
+expect_startup_probe 'startupProbe: failureThreshold: 60 httpGet: path: /live port: http periodSeconds: 10 timeoutSeconds: 5'
+expect_startup_probe '' --set startupProbe=null
+echo ""
+
 # Clean up mock chart if we created it
 if [ "$MOCK_CREATED" = true ]; then
     echo "Cleaning up mock postgresql subchart..."

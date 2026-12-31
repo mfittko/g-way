@@ -412,9 +412,9 @@ curl https://api.example.com/live
 Upgrade an existing deployment:
 
 ```bash
-# Upgrade with new image version
+# Upgrade with new image version (needs Helm 3.14 or later)
 helm upgrade llm-proxy deploy/helm/llm-proxy \
-  --reuse-values \
+  --reset-then-reuse-values \
   --set image.tag=1.1.0
 
 # Upgrade with new values file

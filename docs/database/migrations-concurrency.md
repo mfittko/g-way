@@ -44,7 +44,7 @@ An advisory lock with the ID 3141592653 protects the whole migration. The sessio
 - If a host disappears without closing its connection, PostgreSQL keeps the lock until it notices the loss. [PostgreSQL Troubleshooting](postgresql-troubleshooting.md#failed-to-acquire-lock) gives the recovery.
 - The lock belongs to a database session. Use a direct connection or a pooler in session mode. The lock does not work with transaction pooling, for example in PgBouncer.
 
-With the default probes of the Helm chart, a migration or a wait above about 70 to 100 seconds restarts the container. See [the liveness probe](postgresql-troubleshooting.md#the-liveness-probe-restarts-the-container).
+With the default probes of the Helm chart, Kubernetes restarts a container if the wait and the migration take more than 10 minutes. See [the startup probe](postgresql-troubleshooting.md#the-startup-probe-restarts-the-container).
 
 ## Current Implementation Behavior
 
@@ -151,7 +151,7 @@ The implementation is **mostly safe** because:
 
 ### PostgreSQL
 
-Instances can start together after an update. If a migration can take longer than the liveness probe allows, run `gway migrate up` with the new version before the update.
+Instances can start together after an update. If a migration can take longer than the startup probe allows, run `gway migrate up` with the new version before the update.
 
 ## Best Practices for Production
 

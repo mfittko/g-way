@@ -108,6 +108,17 @@ resources:
     cpu: 100m
     memory: 128Mi
 
+# The other probes begin after the first success of this one.
+# Limit for a start with a database migration: failureThreshold x periodSeconds = 600 seconds.
+# Keep it above 300 seconds, the wait for the migration lock. null removes the probe.
+startupProbe:
+  httpGet:
+    path: /live
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 60
+
 livenessProbe:
   httpGet:
     path: /live

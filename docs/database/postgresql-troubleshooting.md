@@ -145,15 +145,15 @@ The log shows no message during the wait. A server that waits or migrates at its
    ```
    PostgreSQL rolls back the open transaction of this session and releases the lock. The next start applies the migration again.
 
-### The liveness probe restarts the container
+### The startup probe restarts the container
 
 **Symptom:** Kubernetes restarts a container during a migration, or while it waits for the lock.
 
-**Cause:** The server opens its port only after the migration. The default liveness probe of the Helm chart stops a container that does not answer within about 70 to 100 seconds.
+**Cause:** The server opens its port only after the migration. The startup probe of the Helm chart stops a container that does not answer within 10 minutes. PostgreSQL first runs the current statement to its end. Then it rolls back the migration and releases the lock. Until then, the next container waits for the lock.
 
 **Solutions:** If a migration takes longer, do one of these steps before the update:
-- Set a higher `livenessProbe.failureThreshold` in the Helm values. The probe runs every 30 seconds.
-- Run `gway migrate up` with the new version.
+- Run `gway migrate up` with the new version. No probe limits this command.
+- Set a higher `startupProbe.failureThreshold` in the Helm values. The probe runs every 10 seconds.
 
 ### "the version table goose_db_version is in schema"
 
