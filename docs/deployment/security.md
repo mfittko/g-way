@@ -115,8 +115,8 @@ First build the new image with `docker compose build llm-proxy`, because compose
 
 1. Run `docker compose stop llm-proxy`. For the MySQL stack, run `docker compose --profile mysql stop llm-proxy llm-proxy-mysql`.
 2. Run `docker compose exec redis redis-cli XINFO GROUPS llm-proxy-events` until `pending` and `lag` are 0 for each dispatcher in use. Without `HELICONE_API_KEY`, the group `llm-proxy-dispatchers-helicone` never gets to 0. Ignore it.
-3. Only if the encryption key is new for the proxy, save the key in a safe place. Then [make a backup](../security/encryption.md#backup-before-the-migration).
-4. Only in this case, run `docker compose run --rm llm-proxy migrate encrypt`. For the MySQL stack, run `docker compose --profile mysql run --rm llm-proxy-mysql migrate encrypt`. Continue only if it reports success.
+3. Only if the encryption key is new for the proxy, save the key in a safe place. Then [make a backup](../security/encryption.md#backup-before-the-migration). For the MySQL stack, back up PostgreSQL and MySQL into two different files.
+4. Only in this case, run `docker compose run --rm llm-proxy migrate encrypt`. For the MySQL stack, also run `docker compose --profile mysql run --rm llm-proxy-mysql migrate encrypt`. Continue only if each command reports success.
 5. Run `docker compose up -d`. For the MySQL stack, add `--profile mysql` after `docker compose`.
 
 If the key was new, also do steps 6 and 7 of [Encrypting Existing Data](../security/encryption.md#encrypting-existing-data).
