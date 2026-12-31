@@ -263,7 +263,6 @@ Start with in-memory for MVP. Add Redis as optional backend when:
 
 ```
 .github/agents/
-├── README.md           → This documentation
 ├── dev.md             → Developer agent (James)
 ├── po.md              → Product Owner agent (Sarah)
 ├── qa.md              → Quality Advisor agent (Quinn)
@@ -277,7 +276,6 @@ Start with in-memory for MVP. Add Redis as optional backend when:
 
 - **[GitHub Custom Agents Documentation](https://gh.io/customagents/config)** - Official configuration reference
 - **[GitHub Copilot CLI Guide](https://gh.io/customagents/cli)** - CLI testing and validation
-- **[.github/agents/README.md](.github/agents/README.md)** - Detailed agent documentation
 - **[AGENTS.md](AGENTS.md)** - Project agent guide
 
 ## Next Steps
@@ -317,7 +315,6 @@ For issues or questions:
 
 - **GitHub Copilot Support**: https://support.github.com/
 - **Project Issues**: https://github.com/mfittko/gway/issues
-- **Documentation**: [.github/agents/README.md](.github/agents/README.md)
 
 ---
 

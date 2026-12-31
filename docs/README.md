@@ -24,8 +24,8 @@ Start with the main [README](../README.md) for a quick overview, then follow the
 
 - **[Architecture Overview](architecture/index.md)** - Complete system architecture, components, and data flow
 - **[Code Organization Guide](code-organization.md)** - Package structure, layering, and dependency management  
-- **[Proxy Design](proxy-design.md)** - Transparent proxy implementation details
-- **[Caching Strategy](caching-strategy.md)** - HTTP response caching with Redis backend and streaming support
+- **[Proxy Design](architecture/proxy-design.md)** - Transparent proxy implementation details
+- **[Caching Strategy](observability/caching-strategy.md)** - HTTP response caching with Redis backend and streaming support
 
 ## Configuration & Setup
 
@@ -58,7 +58,6 @@ For complete API reference, see the main [README](../README.md) which covers:
 
 **Detailed References:**
 - **[CLI Reference](guides/cli-reference.md)** - Comprehensive command-line interface documentation
-- **[Go Package Documentation](go-packages.md)** - Using LLM Proxy packages in your Go applications
 
 The [OpenAPI specification](../api/openapi.yaml) provides machine-readable API definitions.
 
@@ -67,18 +66,14 @@ The [OpenAPI specification](../api/openapi.yaml) provides machine-readable API d
 - **[Contributing Guidelines](../CONTRIBUTING.md)** - How to contribute, TDD workflow, and PR process
 - **[Testing Guide](testing-guide.md)** - Comprehensive testing practices, TDD workflow, and coverage requirements  
 - **[Code Organization Guide](code-organization.md)** - Package structure, layering, and architectural boundaries
-- **[Development Setup](copilot-agent-setup.md)** - Development environment and tooling
+- **[Development Setup](development/copilot-agent-setup.md)** - Development environment and tooling
 
 ## Implementation Details
 
-- **[Brownfield Architecture](brownfield-architecture.md)** - **ACTUAL** system state, technical debt, and constraints
-- **[Technical Debt Register](technical-debt.md)** - Consolidated tracking of known issues and improvements
-- **[Technical Debt GitHub Issues](TECHNICAL_DEBT_GITHUB_ISSUES.md)** - Summary of GitHub issues created for technical debt
-- **[Epic Breakdown Summary](EPIC_BREAKDOWN_SUMMARY.md)** - Brownfield epic breakdown with 24 sub-issues for technical debt
-- **[PostgreSQL Epic Breakdown](POSTGRESQL_EPIC_BREAKDOWN.md)** - Detailed breakdown of PostgreSQL support (#57)
+- **[Brownfield Architecture](architecture/brownfield-architecture.md)** - **ACTUAL** system state, technical debt, and constraints
+- **[Technical Debt Register](architecture/technical-debt.md)** - Consolidated tracking of known issues and improvements
 - **[Issues](issues/)** - Design decisions, architectural discussions, and implementation notes
-- **[Tasks](tasks/)** - Development tasks and tracking
-- **[Done](done/)** - Completed features and implementation history
+- **[Done](issues/done/)** - Completed features and implementation history
 
 ## Quick Reference
 

@@ -48,4 +48,4 @@ Get the big picture in the [Architecture](architecture/architecture.md), try the
 ![Coverage](https://img.shields.io/badge/coverage-90%25+-brightgreen)
 [![GitHub](https://img.shields.io/badge/GitHub-Repo-black?logo=github)](https://github.com/mfittko/gway)
 
-View the live coverage report on the [Coverage page](observability/coverage.md).
+View the live coverage report on the [Coverage page](https://mfittko.github.io/gway/coverage/).

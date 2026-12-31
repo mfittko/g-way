@@ -310,9 +310,9 @@ If CI validation fails, fix the migration before merging.
 
 ## Related Documentation
 
-- [CLI Reference](cli-reference.md) - Complete CLI command documentation
-- [Database Package](../internal/database/README.md) - Database package overview
-- [Migration Runner](../internal/database/migrations/README.md) - Technical migration runner details
+- [CLI Reference](../guides/cli-reference.md) - Complete CLI command documentation
+- [Database Package](https://github.com/mfittko/gway/blob/main/internal/database/README.md) - Database package overview
+- [Migration Runner](https://github.com/mfittko/gway/blob/main/internal/database/migrations/README.md) - Technical migration runner details
 
 ## Migration History
 

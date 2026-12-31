@@ -86,6 +86,6 @@ curl -sS -X POST http://localhost:8080/v1/chat/completions \
   }'
 ```
 
-See [CLI reference](./cli-reference.md) and [Architecture](./architecture.md).
+See [CLI reference](../guides/cli-reference.md) and [Architecture](../architecture/index.md).
 
 

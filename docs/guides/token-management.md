@@ -61,7 +61,7 @@ When creating a token, you can configure:
 4. Configure duration and request limits
 5. Copy the generated token (shown only once)
 
-See [Admin UI Token Management](admin/tokens.md) for detailed workflows.
+See [Admin UI Token Management](../admin/tokens.md) for detailed workflows.
 
 ### Using the CLI
 
@@ -450,7 +450,7 @@ All token operations are logged for security:
 
 View audit logs via the Admin UI or directly in the audit log file.
 
-See [Security Best Practices - Audit Logging](security.md#audit-logging) for details.
+See [Security Best Practices - Audit Logging](../deployment/security.md#audit-logging) for details.
 
 ## Troubleshooting
 
