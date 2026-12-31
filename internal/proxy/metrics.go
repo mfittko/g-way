@@ -4,10 +4,15 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -29,9 +34,10 @@ const ctxKeyCallInfo contextKey = "call_info"
 // callInfo carries the label values of a request from the handler to MetricsMiddleware.
 type callInfo struct {
 	project, model, route, source string
+	clientErr                     func() error // not nil after the client left; a timeout of the proxy does not count
 }
 
-// callInfoFrom returns nil when the project metrics are off.
+// callInfoFrom returns nil when the project metrics and the traces are off.
 func callInfoFrom(ctx context.Context) *callInfo {
 	info, _ := ctx.Value(ctxKeyCallInfo).(*callInfo)
 	return info
@@ -90,24 +96,126 @@ func newRequestMetrics(prices modelPrices) *requestMetrics {
 	}
 }
 
-func (m *requestMetrics) collectors() []prometheus.Collector {
-	if m == nil {
+func (p *TransparentProxy) collectors() []prometheus.Collector {
+	if !p.config.ProjectMetrics {
 		return nil
 	}
+	m := p.requestMetrics
 	return []prometheus.Collector{m.requests, m.duration, m.firstByte, m.running, m.tokens, m.withoutUsage, m.cost, m.withoutPrice, m.pricesDate}
 }
 
 // Describe implements prometheus.Collector.
 func (p *TransparentProxy) Describe(ch chan<- *prometheus.Desc) {
-	for _, c := range p.requestMetrics.collectors() {
+	for _, c := range p.collectors() {
 		c.Describe(ch)
 	}
 }
 
 // Collect implements prometheus.Collector. It sends nothing when the project metrics are off.
 func (p *TransparentProxy) Collect(ch chan<- prometheus.Metric) {
-	for _, c := range p.requestMetrics.collectors() {
+	for _, c := range p.collectors() {
 		c.Collect(ch)
+	}
+}
+
+// SetTracerProvider turns the spans on. Call it before the proxy serves requests.
+// The spans have the value of provider as gen_ai.provider.name.
+func (p *TransparentProxy) SetTracerProvider(tp trace.TracerProvider, provider string) {
+	p.tracer = tp.Tracer("github.com/mfittko/gway/internal/proxy")
+	p.providerName = provider
+	if p.requestMetrics == nil {
+		p.requestMetrics = newRequestMetrics(modelPrices{}) // for the model label, Collect does not send its values
+	}
+}
+
+// startRequestSpan continues the trace of the client, or starts a new one.
+func (p *TransparentProxy) startRequestSpan(r *http.Request, route string) (context.Context, trace.Span) {
+	method := "_OTHER" // a client can invent methods
+	if p.isMethodAllowed(r.Method) {
+		method = strings.ToUpper(r.Method)
+	}
+	// The carrier has no tracestate, because the span would keep it.
+	parent := propagation.TraceContext{}.Extract(r.Context(), propagation.MapCarrier{"traceparent": r.Header.Get("Traceparent")})
+	return p.tracer.Start(parent, method+" "+route, trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
+		attribute.String("http.request.method", method), attribute.String("http.route", route)))
+}
+
+// finishRequestSpan sets the values that the end of the request shows. The caller ends the span.
+func finishRequestSpan(span trace.Span, info *callInfo, rec *metricsRecorder, completed bool) {
+	clientGone := info.clientErr() != nil
+	if completed || rec.wroteHeader {
+		span.SetAttributes(attribute.Int("http.response.status_code", rec.status))
+	}
+	if info.project != labelNone {
+		span.SetAttributes(attribute.String("llm_proxy.project.id", info.project))
+	}
+	span.SetAttributes(attribute.String("llm_proxy.source", info.source))
+	// Before the header of the provider, errorHandler answers 408 to a client that left.
+	if clientGone && (!completed || rec.status == http.StatusRequestTimeout) {
+		span.SetAttributes(attribute.Bool("llm_proxy.client_aborted", true))
+	}
+	if rec.status >= 500 || !completed && !clientGone {
+		span.SetStatus(codes.Error, "")
+	}
+}
+
+// serveProvider sends r to the provider inside of a span that ends with the last byte of the answer.
+func (p *TransparentProxy) serveProvider(w http.ResponseWriter, r *http.Request, info *callInfo) {
+	if p.tracer == nil {
+		p.proxy.ServeHTTP(w, r)
+		return
+	}
+	// This name stays for a path without a model. The method and the path are allowed here.
+	ctx, span := p.tracer.Start(r.Context(), strings.ToUpper(r.Method)+" "+info.route, trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("gen_ai.provider.name", p.providerName)))
+	defer span.End() // not inside of a function, because End must see the panic of an aborted answer
+	completed := false
+	defer func() {
+		if operation := genAIOperation(r); operation != "" {
+			name := operation
+			span.SetAttributes(attribute.String("gen_ai.operation.name", operation))
+			if model := p.requestMetrics.modelLabel(info.model); model != labelNone {
+				name += " " + model
+				span.SetAttributes(attribute.String("gen_ai.request.model", model))
+			}
+			span.SetName(name)
+		}
+		answered := completed && info.source == sourceProvider
+		if !answered && info.clientErr() == nil {
+			span.SetStatus(codes.Error, "")
+		}
+	}()
+	p.proxy.ServeHTTP(w, r.WithContext(ctx))
+	completed = true
+}
+
+// genAIOperation returns the operation name of the OpenTelemetry conventions, or an empty string.
+func genAIOperation(r *http.Request) string {
+	if !strings.EqualFold(r.Method, http.MethodPost) {
+		return ""
+	}
+	switch r.URL.Path {
+	case "/v1/chat/completions", "/v1/responses", "/v1/messages":
+		return "chat"
+	case "/v1/completions":
+		return "text_completion"
+	case "/v1/embeddings":
+		return "embeddings"
+	}
+	return ""
+}
+
+// setUsageAttributes adds the token counts. As in the OpenTelemetry conventions, the input contains the cached tokens.
+func setUsageAttributes(span trace.Span, counts map[string]int64) {
+	for name, count := range map[string]int64{
+		"gen_ai.usage.input_tokens":             counts["input"] + counts["cached_input"] + counts["cache_write"],
+		"gen_ai.usage.output_tokens":            counts["output"],
+		"gen_ai.usage.cache_read.input_tokens":  counts["cached_input"],
+		"gen_ai.usage.cache_write.input_tokens": counts["cache_write"],
+	} {
+		if count > 0 {
+			span.SetAttributes(attribute.Int64(name, count))
+		}
 	}
 }
 
@@ -120,6 +228,11 @@ func (p *TransparentProxy) recordProviderAnswer(res *http.Response) {
 		return
 	}
 	info.source = sourceProvider
+	span := trace.SpanFromContext(res.Request.Context())
+	span.SetAttributes(attribute.Int("http.response.status_code", res.StatusCode))
+	if res.StatusCode >= 400 {
+		span.SetStatus(codes.Error, "")
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return
 	}
@@ -144,25 +257,34 @@ func (m *requestMetrics) modelLabel(name string) string {
 	return labelOther
 }
 
-// MetricsMiddleware counts each request once in the totals and in the project metrics.
+// MetricsMiddleware counts each request once in the totals and in the project metrics, and gives it a span.
 // It must be the outermost middleware, so that it sees the answers of all others and the context of the server.
 func (p *TransparentProxy) MetricsMiddleware() Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &metricsRecorder{ResponseWriter: w, status: http.StatusOK}
-			info := &callInfo{project: labelNone, route: labelOther, source: sourceProxy}
 			clientCtx := r.Context()
+			info := &callInfo{project: labelNone, route: labelOther, source: sourceProxy, clientErr: clientCtx.Err}
+			ctx := clientCtx
+			var span trace.Span // nil when the spans are off
 			if p.requestMetrics != nil {
 				if route, ok := p.isEndpointAllowed(r.URL); ok {
 					info.route = route
 				}
 				p.requestMetrics.running.Inc()
-				r = r.WithContext(context.WithValue(clientCtx, ctxKeyCallInfo, info))
+				if p.tracer != nil {
+					ctx, span = p.startRequestSpan(r, info.route)
+					defer span.End()
+				}
+				r = r.WithContext(context.WithValue(ctx, ctxKeyCallInfo, info))
 			}
 
 			completed := false
 			defer func() {
+				if span != nil {
+					finishRequestSpan(span, info, rec, completed)
+				}
 				status, failed := strconv.Itoa(rec.status), rec.status >= 400
 				if !completed { // ReverseProxy panics when an answer ends in the middle
 					status, failed = "broken", true

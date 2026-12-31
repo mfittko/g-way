@@ -904,6 +904,45 @@ expect_startup_probe 'startupProbe: failureThreshold: 60 httpGet: path: /live po
 expect_startup_probe '' --set startupProbe=null
 echo ""
 
+# Test the trace settings. $1 is the expected list of all OTEL_ variables. The other arguments go to helm.
+expect_otel_env() {
+    local want=$1 got
+    shift
+    TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" --show-only templates/deployment.yaml "$@" 2>&1)
+    # Each entry begins with "- name:". A secret reference has four more lines.
+    got=$(awk '/- name: /{on=/- name: OTEL_/} /volumeMounts:/{on=0} on' <<< "$TEMPLATE_OUTPUT" | xargs)
+    if [ "$got" != "$want" ]; then
+        echo "✗ Trace settings with '$*': expected '${want}', got '${got}'" >&2
+        exit 1
+    fi
+    if ! grep -qx '      terminationGracePeriodSeconds: 40' <<< "$TEMPLATE_OUTPUT"; then
+        echo "✗ The grace period with '$*' is not 40 seconds" >&2
+        exit 1
+    fi
+    echo "✓ Trace settings '${want}': $*"
+}
+echo "Testing the trace settings..."
+OTEL_ON=(--set otel.endpoint=http://collector:4318)
+OTEL_SECRET=(--set otel.headers.existingSecret.name=otel-headers)
+OTEL_ENDPOINT='- name: OTEL_EXPORTER_OTLP_ENDPOINT value: http://collector:4318'
+OTEL_NAME='- name: OTEL_SERVICE_NAME value: test-release-llm-proxy'
+OTEL_SAMPLER='- name: OTEL_TRACES_SAMPLER value: always_on'
+OTEL_HEADERS='- name: OTEL_EXPORTER_OTLP_HEADERS valueFrom: secretKeyRef: name: otel-headers key:'
+expect_otel_env ''
+expect_otel_env '' "${OTEL_SECRET[@]}"
+expect_otel_env '' --set otel=null
+expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER" "${OTEL_ON[@]}"
+expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER $OTEL_HEADERS OTEL_EXPORTER_OTLP_HEADERS" "${OTEL_ON[@]}" "${OTEL_SECRET[@]}"
+expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER $OTEL_HEADERS auth" "${OTEL_ON[@]}" "${OTEL_SECRET[@]}" \
+    --set otel.headers.existingSecret.key=auth
+# A variable in env comes first and appears once.
+expect_otel_env "- name: OTEL_TRACES_SAMPLER value: traceidratio $OTEL_ENDPOINT $OTEL_NAME" "${OTEL_ON[@]}" \
+    --set env.OTEL_TRACES_SAMPLER=traceidratio
+expect_otel_env '- name: OTEL_EXPORTER_OTLP_ENDPOINT value: http://own:4318 - name: OTEL_EXPORTER_OTLP_HEADERS value: a=b - name: OTEL_SERVICE_NAME value: own '"$OTEL_SAMPLER" \
+    "${OTEL_ON[@]}" "${OTEL_SECRET[@]}" --set env.OTEL_EXPORTER_OTLP_ENDPOINT=http://own:4318 --set env.OTEL_EXPORTER_OTLP_HEADERS=a=b \
+    --set env.OTEL_SERVICE_NAME=own
+echo ""
+
 # Clean up mock chart if we created it
 if [ "$MOCK_CREATED" = true ]; then
     echo "Cleaning up mock postgresql subchart..."

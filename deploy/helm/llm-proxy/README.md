@@ -662,6 +662,16 @@ The `/metrics/prometheus` endpoint exposes:
 
 See [Instrumentation Documentation](../../../docs/observability/instrumentation.md#prometheus-metrics-endpoint) for complete metric list and example queries.
 
+### Trace Configuration
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `otel.endpoint` | Address of a collector that accepts OTLP over HTTP, with its scheme. Empty turns the traces off. | `""` |
+| `otel.headers.existingSecret.name` | Existing Secret with the headers for the collector in the form `name=value,name=value` | `""` |
+| `otel.headers.existingSecret.key` | Key within the Secret | `OTEL_EXPORTER_OTLP_HEADERS` |
+
+With `otel.endpoint`, the chart sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` (full name of the release), `OTEL_TRACES_SAMPLER` (`always_on`) and, with a Secret, `OTEL_EXPORTER_OTLP_HEADERS`. The same variable in `env` wins. Set any other `OTEL_` variable in `env`. [Traces](../../../docs/deployment/helm.md#traces) shows the setup.
+
 ### Resource Limits
 
 | Parameter | Description | Default |

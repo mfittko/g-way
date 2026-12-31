@@ -26,6 +26,8 @@ import (
 	"github.com/mfittko/gway/internal/middleware"
 	"github.com/mfittko/gway/internal/token"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
 
@@ -37,7 +39,9 @@ type TransparentProxy struct {
 	logger               *zap.Logger
 	auditLogger          AuditLogger
 	metrics              *ProxyMetrics
-	requestMetrics       *requestMetrics // nil when ProxyConfig.ProjectMetrics is off
+	requestMetrics       *requestMetrics // nil when ProxyConfig.ProjectMetrics and the spans are off
+	tracer               trace.Tracer    // nil when the spans are off
+	providerName         string          // for the spans
 	proxy                *httputil.ReverseProxy
 	targetURL            *url.URL
 	httpServer           *http.Server
@@ -342,13 +346,27 @@ func (p *TransparentProxy) director(req *http.Request) {
 		return
 	}
 
-	requestID, _ := req.Context().Value(ctxKeyRequestID).(string)
-	p.logger.Debug("Proxying request",
-		zap.String("request_id", requestID),
+	p.logger.Debug("Proxying request", requestFields(req.Context(),
 		zap.String("method", req.Method),
 		zap.String("path", req.URL.Path),
 		zap.String("project_id", req.Header.Get("X-Proxy-ID")),
-	)
+	)...)
+}
+
+// withRequestID adds the ID to the context and to the request span.
+func withRequestID(ctx context.Context, requestID string) context.Context {
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("llm_proxy.request.id", requestID))
+	return context.WithValue(ctx, ctxKeyRequestID, requestID)
+}
+
+// requestFields returns more after the request ID and, with tracing on, the trace ID of the request.
+func requestFields(ctx context.Context, more ...zap.Field) []zap.Field {
+	requestID, _ := ctx.Value(ctxKeyRequestID).(string)
+	fields := []zap.Field{zap.String("request_id", requestID)}
+	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
+		fields = append(fields, zap.String("trace_id", span.TraceID().String()))
+	}
+	return append(fields, more...)
 }
 
 // processRequestHeaders handles the manipulation of request headers
@@ -572,12 +590,10 @@ func (p *TransparentProxy) errorHandler(w http.ResponseWriter, r *http.Request, 
 	}
 
 	// Handle different error types
-	requestID, _ := r.Context().Value(ctxKeyRequestID).(string)
-	p.logger.Error("Proxy error",
-		zap.String("request_id", requestID),
+	p.logger.Error("Proxy error", requestFields(r.Context(),
 		zap.Error(err),
 		zap.String("method", r.Method),
-		zap.String("path", r.URL.Path))
+		zap.String("path", r.URL.Path))...)
 
 	statusCode := http.StatusBadGateway
 	errorResponse := ErrorResponse{
@@ -645,10 +661,7 @@ func (p *TransparentProxy) handleValidationError(w http.ResponseWriter, r *http.
 	w.Header().Set("X-Request-ID", requestID)
 	writeErrorResponseForRequest(w, r, statusCode, errorResponse)
 
-	p.logger.Error("Validation error",
-		zap.String("request_id", requestID),
-		zap.Error(err),
-	)
+	p.logger.Error("Validation error", requestFields(r.Context(), zap.Error(err))...)
 }
 
 // createTransport creates an HTTP transport with appropriate settings
@@ -871,7 +884,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 
 		// Generate request ID and add to context
 		requestID := uuid.NewString()
-		ctx := context.WithValue(r.Context(), ctxKeyRequestID, requestID)
+		ctx := withRequestID(r.Context(), requestID)
 		// Also add to shared logging context so middlewares can read it
 		ctx = logging.WithRequestID(ctx, requestID)
 		r = r.WithContext(ctx)
@@ -955,13 +968,10 @@ func (p *TransparentProxy) Handler() http.Handler {
 				}
 			})
 			if upstreamAPIKeyErr != nil {
-				requestID, _ := reqToAuthorize.Context().Value(ctxKeyRequestID).(string)
-				p.logger.Error(
-					"Upstream API key lookup failed",
-					zap.String("request_id", requestID),
+				p.logger.Error("Upstream API key lookup failed", requestFields(reqToAuthorize.Context(),
 					zap.String("project_id", projectID),
 					zap.Error(upstreamAPIKeyErr),
-				)
+				)...)
 				writeErrorResponseForRequest(w, reqToAuthorize, http.StatusServiceUnavailable, ErrorResponse{
 					Error:       "Upstream authentication error",
 					Code:        "upstream_auth_error",
@@ -1049,7 +1059,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		if !ensureUpstreamAuthorization(r) {
 			return
 		}
-		p.proxy.ServeHTTP(rw, r)
+		p.serveProvider(rw, r, info)
 	})
 
 	var handler http.Handler = baseHandler
@@ -1176,18 +1186,17 @@ func logProxyTimings(logger *zap.Logger, ctx context.Context) {
 	sent, _ := ctx.Value(ctxKeyProxySentBackendAt).(time.Time)
 	first, _ := ctx.Value(ctxKeyProxyFirstRespAt).(time.Time)
 	final, _ := ctx.Value(ctxKeyProxyFinalRespAt).(time.Time)
-	requestID, _ := ctx.Value(ctxKeyRequestID).(string)
 	if !received.IsZero() && !sent.IsZero() {
-		logger.Debug("Proxy overhead (pre-backend)", zap.Duration("duration", sent.Sub(received)), zap.String("request_id", requestID))
+		logger.Debug("Proxy overhead (pre-backend)", requestFields(ctx, zap.Duration("duration", sent.Sub(received)))...)
 	}
 	if !sent.IsZero() && !first.IsZero() {
-		logger.Debug("Backend latency (first byte)", zap.Duration("duration", first.Sub(sent)), zap.String("request_id", requestID))
+		logger.Debug("Backend latency (first byte)", requestFields(ctx, zap.Duration("duration", first.Sub(sent)))...)
 	}
 	if !first.IsZero() && !final.IsZero() {
-		logger.Debug("Streaming duration", zap.Duration("duration", final.Sub(first)), zap.String("request_id", requestID))
+		logger.Debug("Streaming duration", requestFields(ctx, zap.Duration("duration", final.Sub(first)))...)
 	}
 	if !received.IsZero() && !final.IsZero() {
-		logger.Debug("Total proxy duration", zap.Duration("duration", final.Sub(received)), zap.String("request_id", requestID))
+		logger.Debug("Total proxy duration", requestFields(ctx, zap.Duration("duration", final.Sub(received)))...)
 	}
 }
 
@@ -1196,12 +1205,10 @@ func (p *TransparentProxy) LoggingMiddleware() Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			requestID, _ := r.Context().Value(ctxKeyRequestID).(string)
-			p.logger.Info("Request started",
-				zap.String("request_id", requestID),
+			p.logger.Info("Request started", requestFields(r.Context(),
 				zap.String("method", r.Method),
 				zap.String("path", r.URL.Path),
-				zap.String("remote_addr", r.RemoteAddr))
+				zap.String("remote_addr", r.RemoteAddr))...)
 
 			// Create a response recorder to capture response details
 			rec := &responseRecorder{
@@ -1214,12 +1221,11 @@ func (p *TransparentProxy) LoggingMiddleware() Middleware {
 
 			// Log request completion
 			duration := time.Since(start)
-			p.logger.Info("Request completed",
-				zap.String("request_id", requestID),
+			p.logger.Info("Request completed", requestFields(r.Context(),
 				zap.String("method", r.Method),
 				zap.String("path", r.URL.Path),
 				zap.Int("status", rec.statusCode),
-				zap.Duration("duration", duration))
+				zap.Duration("duration", duration))...)
 		})
 	}
 }
@@ -1232,7 +1238,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			requestID, ok := r.Context().Value(ctxKeyRequestID).(string)
 			if !ok || requestID == "" {
 				requestID = uuid.New().String()
-				r = r.WithContext(context.WithValue(r.Context(), ctxKeyRequestID, requestID))
+				r = r.WithContext(withRequestID(r.Context(), requestID))
 			}
 
 			// Let the dedicated preflight handler answer before request validation.

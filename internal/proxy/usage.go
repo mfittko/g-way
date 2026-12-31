@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mfittko/gway/internal/middleware"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // reportsUsage reports whether the proxy reads the token counts from the answer to r.
@@ -99,6 +100,7 @@ func (m *requestMetrics) recordUsage(res *http.Response, info *callInfo) {
 			m.withoutUsage.WithLabelValues(info.project).Inc()
 			return
 		}
+		setUsageAttributes(trace.SpanFromContext(res.Request.Context()), counts)
 		model := m.modelLabel(info.model)
 		for kind, count := range counts {
 			m.tokens.WithLabelValues(info.project, model, kind).Add(float64(count))

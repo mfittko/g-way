@@ -35,6 +35,8 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # The server gives running requests 30 seconds and then the last traces 5 seconds.
+      terminationGracePeriodSeconds: 40
       containers:
       - name: {{ .Chart.Name }}
         securityContext:
@@ -63,7 +65,9 @@ spec:
         {{- $encryptionKeySecret := include "llm-proxy.encryptionKeySecretName" . }}
         {{- $postgresqlEnabled := .Values.postgresql.enabled }}
         {{- $mysqlEnabled := .Values.mysql.enabled }}
-        {{- if or .Values.env $managementTokenSecret $databaseUrlSecret $postgresqlEnabled $mysqlEnabled .Values.redis.external.addr $redisPasswordSecret $encryptionKeySecret }}
+        {{- /* The parentheses allow old values without otel, for example with --reuse-values. */}}
+        {{- $otelEndpoint := (.Values.otel).endpoint }}
+        {{- if or .Values.env $otelEndpoint $managementTokenSecret $databaseUrlSecret $postgresqlEnabled $mysqlEnabled .Values.redis.external.addr $redisPasswordSecret $encryptionKeySecret }}
         env:
         {{- if .Values.env }}
         {{- range $key := keys .Values.env | sortAlpha }}
@@ -78,6 +82,23 @@ spec:
         {{- if and .Values.metrics.modelPrices (not (hasKey .Values.env "MODEL_PRICES")) }}
         - name: MODEL_PRICES
           value: {{ toJson .Values.metrics.modelPrices | quote }}
+        {{- end }}
+        {{- if $otelEndpoint }}
+        {{- range $key, $value := dict "OTEL_EXPORTER_OTLP_ENDPOINT" $otelEndpoint "OTEL_SERVICE_NAME" (include "llm-proxy.fullname" .) "OTEL_TRACES_SAMPLER" "always_on" }}
+        {{- if not (hasKey $.Values.env $key) }}
+        - name: {{ $key }}
+          value: {{ $value | quote }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.otel.headers.existingSecret }}
+        {{- if and .name (not (hasKey $.Values.env "OTEL_EXPORTER_OTLP_HEADERS")) }}
+        - name: OTEL_EXPORTER_OTLP_HEADERS
+          valueFrom:
+            secretKeyRef:
+              name: {{ .name }}
+              key: {{ .key }}
+        {{- end }}
+        {{- end }}
         {{- end }}
         {{- if $managementTokenSecret }}
         - name: MANAGEMENT_TOKEN
