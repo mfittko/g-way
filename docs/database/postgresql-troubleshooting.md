@@ -414,7 +414,7 @@ curl http://localhost:8080/metrics | grep database
 If you're still experiencing issues:
 
 1. Check the [GitHub Issues](https://github.com/mfittko/gway/issues) for similar problems
-2. Review the [Architecture Guide](architecture.md) for system understanding
+2. Review the [Architecture Guide](../architecture/index.md) for system understanding
 3. Enable debug logging and collect relevant logs
 4. Open a new issue with:
    - Error message and stack trace

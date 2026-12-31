@@ -133,7 +133,7 @@ HTTP response caching improves performance by storing and reusing responses.
 - **Memory**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first. It stores no response larger than this total, whatever `HTTP_CACHE_MAX_OBJECT_BYTES` allows
 - **Purge**: An exact purge deletes all variants of the URL for all projects
 
-See [Caching Strategy](caching-strategy.md) for detailed caching behavior.
+See [Caching Strategy](../observability/caching-strategy.md) for detailed caching behavior.
 
 ## Logging Configuration
 
@@ -175,7 +175,7 @@ AUDIT_LOG_FILE=./data/audit.log
 AUDIT_STORE_IN_DB=true
 ```
 
-See [Security Best Practices](security.md#audit-logging) for detailed audit configuration.
+See [Security Best Practices](../deployment/security.md#audit-logging) for detailed audit configuration.
 
 ## Event Bus and Instrumentation
 
@@ -213,7 +213,7 @@ For external observability platforms:
 | `LLM_PROXY_API_KEY` | string | - | API key for external service |
 | `LLM_PROXY_ENDPOINT` | string | - | Default endpoint URL |
 
-See [Instrumentation Guide](instrumentation.md) for event system details.
+See [Instrumentation Guide](../observability/instrumentation.md) for event system details.
 
 ## Admin UI Configuration
 

@@ -386,4 +386,4 @@ Both backends offer similar features and performance for llm-proxy workloads.
 - [PostgreSQL Docker Setup](docker-compose-postgres.md) - PostgreSQL alternative
 - [Migrations Guide](migrations.md) - Database migration system
 - [Migration Concurrency Guide](migrations-concurrency.md) - Concurrent migration handling
-- [Configuration Reference](.env.example) - All environment variables
+- [Configuration Reference](../getting-started/configuration.md) - All environment variables

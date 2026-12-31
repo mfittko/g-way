@@ -325,4 +325,4 @@ API keys are stored in plaintext in the database. For production:
 
 - [Migrations Guide](migrations.md) - Database migration system
 - [Migration Concurrency Guide](migrations-concurrency.md) - Concurrent migration handling
-- [Configuration Reference](.env.example) - All environment variables
+- [Configuration Reference](../getting-started/configuration.md) - All environment variables

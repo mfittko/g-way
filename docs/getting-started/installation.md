@@ -249,7 +249,7 @@ export POSTGRES_PASSWORD=$(openssl rand -hex 16)
 docker compose up -d
 ```
 
-See [Docker Compose PostgreSQL Setup](docker-compose-postgres.md) for detailed PostgreSQL configuration.
+See [Docker Compose PostgreSQL Setup](../database/docker-compose-postgres.md) for detailed PostgreSQL configuration.
 
 ### Build from Source
 
@@ -393,7 +393,6 @@ Open http://localhost:8080/admin/ in your browser.
   ```bash
   mkdir -p ./data && chmod 750 ./data
   ```
-- **Systemd Service**: See [Production Deployment](security.md#container-security) for systemd configuration
 - **SELinux**: If using SELinux, configure appropriate contexts for mounted volumes
 
 ### macOS

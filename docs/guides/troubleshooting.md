@@ -221,7 +221,7 @@ curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
 
 ### PostgreSQL Connection Issues
 
-See [PostgreSQL Troubleshooting Guide](postgresql-troubleshooting.md) for detailed PostgreSQL issues.
+See [PostgreSQL Troubleshooting Guide](../database/postgresql-troubleshooting.md) for detailed PostgreSQL issues.
 
 **Quick checks**:
 
@@ -478,7 +478,7 @@ See [Instrumentation Guide - Redis Streams Backend](../observability/instrumenta
 
 ## Performance Issues
 
-See [Performance Tuning Guide](performance.md) for detailed optimization.
+See [Performance Tuning Guide](../deployment/performance.md) for detailed optimization.
 
 ### High Latency
 
@@ -570,7 +570,7 @@ Yes, for horizontal scaling:
 3. Use Redis for distributed event bus
 4. Use a load balancer in front
 
-See [Performance Tuning - Horizontal Scaling](performance.md#horizontal-scaling).
+See [Performance Tuning - Horizontal Scaling](../deployment/performance.md#horizontal-scaling).
 
 ## Getting Help
 
@@ -587,8 +587,8 @@ If you're still experiencing issues:
 
 ## Related Documentation
 
-- [Installation Guide](installation.md)
-- [Configuration Reference](configuration.md)
-- [PostgreSQL Troubleshooting](postgresql-troubleshooting.md)
-- [Performance Tuning Guide](performance.md)
+- [Installation Guide](../getting-started/installation.md)
+- [Configuration Reference](../getting-started/configuration.md)
+- [PostgreSQL Troubleshooting](../database/postgresql-troubleshooting.md)
+- [Performance Tuning Guide](../deployment/performance.md)
 - [Security Best Practices](../deployment/security.md)

@@ -175,7 +175,7 @@ Documentation is a critical part of the project. All changes should include appr
 
 - **[CLI Reference](docs/guides/cli-reference.md)**: Complete command-line interface documentation
 - **[Instrumentation](docs/observability/instrumentation.md)**: Event system and observability setup
-- **[Coverage Reports](docs/observability/coverage.md)**: Live test coverage report
+- **[Coverage Reports](https://mfittko.github.io/gway/coverage/)**: Live test coverage report
 - **[Coverage Setup](docs/observability/coverage-reports.md)**: Coverage reporting and CI integration
 
 ### Project Tracking

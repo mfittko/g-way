@@ -13,7 +13,7 @@ Monitoring, logging, and performance tracking for LLM Proxy.
 - **[Instrumentation](instrumentation.md)** - Event middleware, async event bus, and dispatcher integrations
 - **[Distributed Rate Limiting](distributed-rate-limiting.md)** - Redis-backed rate limiting across instances
 - **[HTTP Response Caching](caching-strategy.md)** - Cache configuration and performance
-- **[Coverage Reports](coverage.md)** - Live test coverage report
+- **[Coverage Reports](https://mfittko.github.io/gway/coverage/)** - Live test coverage report
 - **[Coverage Setup](coverage-reports.md)** - Setting up coverage reporting
 
 ## Grafana Dashboards

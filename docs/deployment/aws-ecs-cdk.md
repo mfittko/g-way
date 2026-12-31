@@ -546,8 +546,8 @@ cdk deploy
 
 ## Related Documents
 
-- [Phase 6 AWS ECS Issue](../../issues/planned/phase-6-aws-ecs.md)
-- [Phase 5 PostgreSQL Support](../../issues/done/phase-5-postgres-support.md) ✅
-- [Main Architecture](../../architecture.md)
-- [Brownfield Architecture](../../brownfield-architecture.md)
+- [Phase 6 AWS ECS Issue](https://github.com/mfittko/gway/blob/main/docs/issues/planned/phase-6-aws-ecs.md)
+- [Phase 5 PostgreSQL Support](https://github.com/mfittko/gway/blob/main/docs/issues/done/phase-5-postgres-support.md) ✅
+- [Main Architecture](../architecture/index.md)
+- [Brownfield Architecture](../architecture/brownfield-architecture.md)
 

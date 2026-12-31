@@ -162,7 +162,7 @@ ALTER SYSTEM SET shared_buffers = '1GB';
 ALTER SYSTEM SET work_mem = '16MB';
 ```
 
-See [PostgreSQL Troubleshooting](postgresql-troubleshooting.md#performance-issues) for more.
+See [PostgreSQL Troubleshooting](../database/postgresql-troubleshooting.md#performance-issues) for more.
 
 ## Event Bus Configuration
 
@@ -445,8 +445,8 @@ services:
 
 ## Related Documentation
 
-- [Configuration Reference](configuration.md)
-- [Caching Strategy](caching-strategy.md)
-- [Instrumentation Guide](instrumentation.md)
-- [PostgreSQL Troubleshooting](postgresql-troubleshooting.md)
+- [Configuration Reference](../getting-started/configuration.md)
+- [Caching Strategy](../observability/caching-strategy.md)
+- [Instrumentation Guide](../observability/instrumentation.md)
+- [PostgreSQL Troubleshooting](../database/postgresql-troubleshooting.md)
 - [Security Best Practices](security.md)

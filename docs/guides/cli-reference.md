@@ -224,7 +224,7 @@ gway migrate version
 ```
 
 **See Also:**
-- [Migration Guide](migrations.md) - Complete migration workflow documentation
+- [Migration Guide](../database/migrations.md) - Complete migration workflow documentation
 
 ---
 

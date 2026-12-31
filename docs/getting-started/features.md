@@ -27,6 +27,6 @@ Non-blocking instrumentation with a dispatcher layer (file, Lunary, Helicone) an
 ### Observability Hooks
 Latency headers and structured logs for proxy vs upstream timings; integration-ready metrics.
 
-See [Architecture](./architecture.md) and [API configuration](./api-configuration.md) for details.
+See [Architecture](../architecture/index.md) and [API configuration](../guides/api-configuration.md) for details.
 
 

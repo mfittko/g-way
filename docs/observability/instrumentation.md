@@ -324,8 +324,8 @@ gway dispatcher --service helicone \
 ### References
 
 - [Helicone Manual Logger Documentation](https://docs.helicone.ai/features/advanced-usage/custom-models)
-- [Implementation](../internal/dispatcher/plugins/helicone.go): `heliconePayloadFromEvent` function
-- [Tests](../internal/dispatcher/plugins/helicone_payload_test.go): Payload transformation examples
+- [Implementation](https://github.com/mfittko/gway/blob/main/internal/dispatcher/plugins/helicone.go): `heliconePayloadFromEvent` function
+- [Tests](https://github.com/mfittko/gway/blob/main/internal/dispatcher/plugins/helicone_payload_test.go): Payload transformation examples
 
 ## HTTP Response Caching Integration
 
