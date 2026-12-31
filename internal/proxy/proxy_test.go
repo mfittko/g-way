@@ -2413,6 +2413,82 @@ func TestHandler_NoEventBeforeTokenValidationSucceeds(t *testing.T) {
 	}
 }
 
+func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		cached       bool
+		cacheControl string
+	}{
+		{"normal request", false, "no-transform"},
+		{"revalidation of a cached answer", true, "no-cache"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var received []http.Header
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				received = append(received, r.Header.Clone())
+				upstreamHeader("Cache-Control", optIn)(w)
+			}))
+			defer upstream.Close()
+			f := newCacheFixture(t, nil, func(cfg *ProxyConfig) { cfg.TargetBaseURL = upstream.URL })
+			tokenString := f.newToken("a", 0)
+			if tt.cached {
+				f.send(http.MethodGet, "/v1/test", tokenString, nil)
+				hit := f.send(http.MethodGet, "/v1/test", tokenString, nil)
+				require.Equal(t, "hit", hit.Header().Get("X-PROXY-CACHE"))
+				require.Len(t, received, 1)
+				received = nil
+			}
+
+			w := f.send(http.MethodGet, "/v1/test", tokenString, nil,
+				"Traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+				"Tracestate", "vendor=1", "Baggage", "user=alice", "Baggage", "plan=pro",
+				"Cache-Control", tt.cacheControl, "User-Agent", "client/1", "Openai-Organization", "org-1",
+				"X-Trace-Id", "t1", "X-Custom", "one", "X-Custom", "two")
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Len(t, received, 1, "the request reaches the provider")
+			for _, name := range []string{"Traceparent", "Tracestate", "Baggage"} {
+				assert.NotContains(t, received[0], name)
+			}
+			for name, want := range map[string][]string{
+				"Cache-Control":       {tt.cacheControl},
+				"User-Agent":          {"client/1"},
+				"Openai-Organization": {"org-1"},
+				"X-Trace-Id":          {"t1"},
+				"X-Custom":            {"one", "two"},
+			} {
+				assert.Equal(t, want, received[0].Values(name), name)
+			}
+		})
+	}
+}
+
+func TestHandler_RemovesTraceTrailersOfTheClient(t *testing.T) {
+	var received http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // fills the trailers
+		received = r.Trailer.Clone()
+	}))
+	defer upstream.Close()
+	f := newCacheFixture(t, nil, func(cfg *ProxyConfig) { cfg.TargetBaseURL = upstream.URL })
+	// The middleware reads the body, and with it the trailers, before the provider call.
+	f.proxy.obsMiddleware = middleware.NewObservabilityMiddleware(
+		middleware.ObservabilityConfig{Enabled: true, EventBus: noopEventBus{}}, zap.NewNop())
+	server := httptest.NewServer(f.proxy.Handler())
+	defer server.Close()
+
+	// The body has no known length, so the client sends it in chunks.
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/test", io.NopCloser(strings.NewReader("prompt")))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+f.newToken("a", 0))
+	req.Trailer = http.Header{"Baggage": {"user=alice"}, "X-Checksum": {"c1"}}
+	resp, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, http.Header{"X-Checksum": {"c1"}}, received)
+}
+
 // unreadableBody fails the test when the proxy reads it.
 type unreadableBody struct{ t *testing.T }
 
