@@ -177,6 +177,6 @@ gway server --db test.db
 ## Related Documentation
 
 - [Migration Guide](migrations.md) - General migration workflow
-- [CLI Reference](cli-reference.md) - Migration commands
-- [Epic #109](../docs/epics/epic-109-database-migration-system.md) - Migration system epic
+- [CLI Reference](../guides/cli-reference.md) - Migration commands
+- [Epic #109](https://github.com/mfittko/gway/blob/main/docs/issues/done/epic-109-database-migration-system.md) - Migration system epic
 

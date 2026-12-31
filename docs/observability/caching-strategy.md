@@ -263,4 +263,4 @@ REDIS_CACHE_KEY_PREFIX=llmproxy:cache:
 HTTP_CACHE_MAX_OBJECT_BYTES=1048576
 ```
 
-See [API Configuration Guide](api-configuration.md) for complete configuration details.
+See [API Configuration Guide](../guides/api-configuration.md) for complete configuration details.
