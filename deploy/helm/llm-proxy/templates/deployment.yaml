@@ -90,13 +90,13 @@ spec:
           value: {{ $value | quote }}
         {{- end }}
         {{- end }}
-        {{- with .Values.otel.headers.existingSecret }}
+        {{- with ((.Values.otel).headers).existingSecret }}
         {{- if and .name (not (hasKey $.Values.env "OTEL_EXPORTER_OTLP_HEADERS")) }}
         - name: OTEL_EXPORTER_OTLP_HEADERS
           valueFrom:
             secretKeyRef:
               name: {{ .name }}
-              key: {{ .key }}
+              key: {{ .key | default "OTEL_EXPORTER_OTLP_HEADERS" }}
         {{- end }}
         {{- end }}
         {{- end }}

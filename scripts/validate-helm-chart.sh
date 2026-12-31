@@ -935,6 +935,10 @@ expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER" "${OTEL_ON[@]}"
 expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER $OTEL_HEADERS OTEL_EXPORTER_OTLP_HEADERS" "${OTEL_ON[@]}" "${OTEL_SECRET[@]}"
 expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER $OTEL_HEADERS auth" "${OTEL_ON[@]}" "${OTEL_SECRET[@]}" \
     --set otel.headers.existingSecret.key=auth
+# Missing values, for example with --reuse-values
+expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER" "${OTEL_ON[@]}" --set otel.headers=null
+expect_otel_env "$OTEL_ENDPOINT $OTEL_NAME $OTEL_SAMPLER $OTEL_HEADERS OTEL_EXPORTER_OTLP_HEADERS" "${OTEL_ON[@]}" "${OTEL_SECRET[@]}" \
+    --set otel.headers.existingSecret.key=null
 # A variable in env comes first and appears once.
 expect_otel_env "- name: OTEL_TRACES_SAMPLER value: traceidratio $OTEL_ENDPOINT $OTEL_NAME" "${OTEL_ON[@]}" \
     --set env.OTEL_TRACES_SAMPLER=traceidratio

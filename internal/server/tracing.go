@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -21,7 +22,19 @@ const defaultTraceFlushLimit = 5 * time.Second
 // newTracerProvider returns nil when no OTLP endpoint is set, because the exporter would then use localhost.
 // The SDK reads the other OTEL_ variables itself.
 func newTracerProvider(ctx context.Context, logger *zap.Logger) (*sdktrace.TracerProvider, error) {
-	if strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")+os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) == "" {
+	enabled := false
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"} {
+		value := strings.TrimSpace(os.Getenv(key))
+		if value == "" {
+			continue
+		}
+		// The SDK ignores such a value and uses localhost. The error leaves the value out, because it can hold a password.
+		if endpoint, err := url.Parse(value); err != nil || endpoint.Host == "" {
+			return nil, fmt.Errorf("%s is not a URL with a scheme and a host", key)
+		}
+		enabled = true
+	}
+	if !enabled {
 		return nil, nil
 	}
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {

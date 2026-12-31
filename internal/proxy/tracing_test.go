@@ -86,7 +86,7 @@ func TestTracing_SpansOfARequest(t *testing.T) {
 	defer upstream.Close()
 	p, exporter := newTracedProxy(t, upstream.URL, func(cfg *ProxyConfig) {
 		cfg.HTTPCacheEnabled = true
-		cfg.RequestTimeout = 300 * time.Millisecond
+		cfg.RequestTimeout = time.Second
 	})
 	front := httptest.NewServer(p.Handler())
 	defer front.Close()

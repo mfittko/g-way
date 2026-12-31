@@ -718,6 +718,7 @@ The token counts follow the rules of the [project metrics](#request-metrics-by-p
 - The provider span has the status Error when the provider answers with 400 or above, does not answer, or ends the answer in the middle.
 - The request span has the status Error for a 5xx status and for an answer that the provider or the proxy ends in the middle.
 - An abort of the client is no error. The usage is then missing, because the provider does not report it.
+- When the client leaves during the token check or the key lookup, the request span has the answer of the proxy and no `llm_proxy.client_aborted`. The status code is 401 for the token check and 503 for the key lookup. The span with 503 has the status Error.
 - For an answer that ends in the middle, both spans have an event with the text `net/http: abort Handler`. The proxy ends such a request in this way. It is no crash.
 
 A span never contains a prompt, an answer, a provider key, a proxy token, the raw path, the query or the address of the client. There is no setting to add them.

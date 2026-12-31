@@ -365,6 +365,8 @@ The proxy sends traces over OTLP/HTTP when one of the two endpoints is set. The 
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_always_on` | Which requests have a trace. The Helm chart sets `always_on`. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `llm-proxy`, empty | Name and attributes of the service |
 
+The server does not start when one of the two endpoints has a value without a scheme or a host, for example `collector:4318`.
+
 `OTEL_SDK_DISABLED` and `OTEL_TRACES_EXPORTER` have no effect. To turn the traces off, remove the endpoint. The [Instrumentation Guide](../observability/instrumentation.md#traces) describes the setup, the spans, the sampling and the links from Grafana logs.
 
 ## Example Configuration Files

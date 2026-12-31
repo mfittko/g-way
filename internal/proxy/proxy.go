@@ -737,9 +737,9 @@ func prepareBodyHashForCaching(r *http.Request, maxBytes int64, logger *zap.Logg
 	return true
 }
 
-// inspectRequestBody records the requested model for the project metrics. For the event of an observed
-// LLM call, it records the model and the number of image inputs. For both, it requests the usage chunk
-// of a streamed chat completion.
+// inspectRequestBody records the requested model for the project metrics and the traces. For the event of
+// an observed LLM call, it records the model and the number of image inputs. For all of them, it requests
+// the usage chunk of a streamed chat completion.
 // A body that is not a JSON object is forwarded unchanged.
 func inspectRequestBody(r *http.Request) {
 	info, observed := callInfoFrom(r.Context()), middleware.IsObserved(r.Context())

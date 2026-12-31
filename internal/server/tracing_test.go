@@ -348,3 +348,20 @@ func TestTracing_InvalidExporterSettingsStopTheStart(t *testing.T) {
 	assert.Nil(t, provider)
 	assert.ErrorContains(t, err, "failed to create the trace exporter")
 }
+
+func TestTracing_MalformedEndpointStopsTheStart(t *testing.T) {
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"} {
+		for _, endpoint := range []string{"10.0.0.5:4318", "collector:4318"} {
+			t.Run(key+" "+endpoint, func(t *testing.T) {
+				// The other variable is valid, so that each one has its own check.
+				for name, value := range traceEnv("http://127.0.0.1:1", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:1", key: endpoint}) {
+					t.Setenv(name, value)
+				}
+				provider, err := newTracerProvider(context.Background(), zap.NewNop())
+				assert.Nil(t, provider)
+				require.ErrorContains(t, err, key+" ")
+				assert.NotContains(t, err.Error(), endpoint)
+			})
+		}
+	}
+}
