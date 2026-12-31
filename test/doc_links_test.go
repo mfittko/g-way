@@ -14,6 +14,7 @@ import (
 )
 
 var (
+	openFence  = regexp.MustCompile("^(?:(?:[-*+]|[0-9]+[.)])\\s+)*(`{3,})[^`]*$")
 	codeSpan   = regexp.MustCompile("`[^`]*`")
 	linkTarget = regexp.MustCompile(`\]\(([^)\s]+)`)
 	repoURL    = regexp.MustCompile(`^https://github\.com/mfittko/gway/(blob|tree)/main/`)
@@ -49,11 +50,11 @@ func brokenLinks(t *testing.T, root string) []string {
 		}
 		open := "" // the backticks that opened the current code block
 		for i, line := range strings.Split(readFile(t, path), "\n") {
-			// "```bash" opens a block, only a bare fence of at least the same length closes it.
+			// "```bash" opens a block, also behind a list marker, only a bare fence of at least the same length closes it.
 			fence := strings.TrimSpace(line)
 			ticks := fence[:len(fence)-len(strings.TrimLeft(fence, "`"))]
-			if open == "" && len(ticks) >= 3 {
-				open = ticks
+			if m := openFence.FindStringSubmatch(fence); open == "" && m != nil {
+				open = m[1]
 			} else if ticks == fence && len(ticks) >= len(open) {
 				open = ""
 			}
@@ -91,6 +92,8 @@ func TestBrokenLinks(t *testing.T) {
 			"[ok](https://github.com/mfittko/gway/blob/main/docs/a.md)\n",
 		"docs/stray.md":           "```\n```bash\n[code](gone.md)\n```\n[no](gone.md)\n",
 		"docs/nested.md":          "````md\n```bash\n[code](gone.md)\n```\n[code](gone.md)\n````\n[no](gone.md)\n```\n````\n[no](gone.md)\n",
+		"docs/inline.md":          "```make test``` runs the tests.\n[no](gone.md)\n",
+		"docs/list.md":            "- ```bash\n  [code](gone.md)\n  ```\n  [no](gone.md)\n1. ```bash\n   [code](gone.md)\n   ```\n[no](gone.md)\n",
 		"README.md":               "[title](gone.md \"Title\")\n",
 		"CHANGELOG.md":            "[old](gone.md)\n",
 		"docs/issues/b.md":        "[old](gone.md)\n",
@@ -112,6 +115,9 @@ func TestBrokenLinks(t *testing.T) {
 		"changes/1-a.md:1: ../docs/a.md",
 		"docs/a.md:5: gone.md#x",
 		"docs/a.md:5: https://github.com/mfittko/gway/blob/main/gone.md",
+		"docs/inline.md:2: gone.md",
+		"docs/list.md:4: gone.md",
+		"docs/list.md:8: gone.md",
 		"docs/nested.md:7: gone.md",
 		"docs/nested.md:10: gone.md",
 		"docs/stray.md:5: gone.md",
