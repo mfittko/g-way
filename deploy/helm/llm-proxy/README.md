@@ -462,6 +462,7 @@ The chart supports optional Prometheus metrics scraping in two modes:
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `metrics.enabled` | Enable Prometheus metrics scraping support | `false` |
+| `metrics.modelPrices` | Prices in US dollars for one million tokens that replace or add models of the built-in price list | `{}` |
 | `metrics.path` | Metrics endpoint path | `/metrics/prometheus` |
 | `metrics.portName` | Port name to scrape (references service port) | `http` |
 | `metrics.annotations` | Prometheus scraping annotations for vanilla Prometheus | See values.yaml |
@@ -474,7 +475,7 @@ The chart supports optional Prometheus metrics scraping in two modes:
 
 #### Project Metrics and the Ingress Check
 
-With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests and tokens by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests, tokens and estimated cost by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
 
 The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
 
@@ -505,6 +506,18 @@ There are two ways out:
 2. Set `env.ENABLE_PROJECT_METRICS` to `"false"`. The page then keeps only the totals.
 
 The check does not see a regular expression or a wildcard such as `/*` in a path. It also does not see an ingress outside this chart or a service of the type `LoadBalancer` or `NodePort`. Keep the page private yourself in these cases.
+
+#### Model Prices
+
+The proxy estimates the cost with a built-in price list. `metrics.modelPrices` replaces or adds single models and sets `MODEL_PRICES`. A value in `env.MODEL_PRICES` wins:
+
+```yaml
+metrics:
+  modelPrices:
+    gpt-6-luna: {input: 0.10, cached_input: 0.01, cache_write: 0.125, output: 0.50}
+```
+
+The new pods do not start with an invalid entry, and their log names the model and the key. [Estimated Cost](../../../docs/observability/instrumentation.md#estimated-cost) describes the rules and what the estimate leaves out.
 
 #### Grafana Dashboard
 
@@ -627,6 +640,9 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_requests_running` - Requests in progress
 - `llm_proxy_tokens_total` - Tokens that the provider reported by `project`, `model` and `type`
 - `llm_proxy_responses_without_usage_total` - Provider answers without token counts by `project`
+- `llm_proxy_estimated_cost_usd_total` - Estimated cost in US dollars by `project` and `model`
+- `llm_proxy_responses_without_price_total` - Answers with token counts and without a complete price by `model`
+- `llm_proxy_model_prices_timestamp_seconds` - Date of the built-in price list
 
 **Go Runtime Metrics:**
 - `llm_proxy_goroutines` - Number of goroutines

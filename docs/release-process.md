@@ -25,6 +25,15 @@ For a chart up to 0.2.0, set `image.tag` to the version without `v`, because the
 
 Before you create the tag, replace the heading "Unreleased" in `CHANGELOG.md` with the version and the date, for example `## v1.0.0 (January 31, 2027)`. If there is a date section above it, move the entries of that section into this version.
 
+Update the built-in price list with a pull request. The script needs `curl`, `jq` and network access:
+
+```bash
+make update-model-prices
+git diff internal/proxy/model_prices.json
+```
+
+Check each changed price in the diff against the price page of the provider. If the script fails, the old file stays. Run it again, or release with the old file.
+
 Ensure all changes are merged to `main` and tests pass:
 
 ```bash

@@ -85,6 +85,7 @@ func newConfiguredProxy(t *testing.T, env map[string]string) *configuredProxy {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		p.upstream.Add(1)
+		_, _ = io.WriteString(w, `{"usage":{"prompt_tokens":1000000}}`)
 	}))
 	t.Cleanup(upstream.Close)
 	configPath := filepath.Join(t.TempDir(), "api_providers.yaml")
@@ -93,7 +94,7 @@ default_api: local
 apis:
   local:
     base_url: `+upstream.URL+`
-    allowed_endpoints: [/v1/test]
+    allowed_endpoints: [/v1/test, /v1/completions]
     allowed_methods: [POST]
 `), 0o600))
 

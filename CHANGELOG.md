@@ -8,6 +8,13 @@ New entries go to "Unreleased". The versions v0.1.2, v0.1.3 and v0.1.4 have no e
 
 ---
 
+## Unreleased
+
+### Added
+
+- **Estimated cost by project and model** ([#57](https://github.com/mfittko/gway/issues/57)): `ENABLE_PROJECT_METRICS=true` also adds `llm_proxy_estimated_cost_usd_total` in US dollars. The prices come from a built-in list with data of LiteLLM. `llm_proxy_model_prices_timestamp_seconds` shows the date of the list, and `llm_proxy_responses_without_price_total` counts the answers without a complete price. The number is an estimate. The [instrumentation guide](docs/observability/instrumentation.md#estimated-cost) lists what it leaves out.
+- **Own model prices** ([#57](https://github.com/mfittko/gway/issues/57)): `MODEL_PRICES` and the Helm value `metrics.modelPrices` replace or add single models. Both are empty by default. The server does not start with an invalid value. The error names the model and the key. Correct the entry or remove the variable.
+
 ## v0.3.0 (December 31, 2026)
 
 ### Changed

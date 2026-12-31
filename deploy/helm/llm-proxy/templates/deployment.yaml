@@ -71,6 +71,10 @@ spec:
         - name: ENABLE_PROJECT_METRICS
           value: "true"
         {{- end }}
+        {{- if and .Values.metrics.modelPrices (not (hasKey .Values.env "MODEL_PRICES")) }}
+        - name: MODEL_PRICES
+          value: {{ toJson .Values.metrics.modelPrices | quote }}
+        {{- end }}
         {{- if $managementTokenSecret }}
         - name: MANAGEMENT_TOKEN
           valueFrom:

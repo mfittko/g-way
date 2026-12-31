@@ -201,7 +201,11 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 		targetURL:            targetURL,
 	}
 	if config.ProjectMetrics {
-		proxy.requestMetrics = newRequestMetrics()
+		prices, err := loadModelPrices(config.ModelPrices)
+		if err != nil {
+			return nil, err
+		}
+		proxy.requestMetrics = newRequestMetrics(prices)
 	}
 
 	// Initialize HTTP cache (enabled only when HTTPCacheEnabled is true)

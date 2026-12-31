@@ -189,7 +189,8 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `EnableMetrics` | `bool` | Enable metrics endpoint | `true` |
 | `MetricsPath` | `string` | Metrics endpoint path | `/metrics` |
-| `EnableProjectMetrics` | `bool` | Add request and token metrics by project and model to the Prometheus page | `false` |
+| `EnableProjectMetrics` | `bool` | Add request, token and cost metrics by project and model to the Prometheus page | `false` |
+| `ModelPrices` | `map[string]map[string]float64` | Overrides of the built-in price list by model and token type, in US dollars for one million tokens | `nil` |
 
 ### Cleanup
 
@@ -341,6 +342,7 @@ Complete mapping of environment variables to configuration fields:
 | `ENABLE_METRICS` | bool | `EnableMetrics` | `true` |
 | `METRICS_PATH` | string | `MetricsPath` | `/metrics` |
 | `ENABLE_PROJECT_METRICS` | bool | `EnableProjectMetrics` | `false` |
+| `MODEL_PRICES` | JSON | `ModelPrices` | empty |
 
 ### Cleanup
 
