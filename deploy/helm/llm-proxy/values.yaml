@@ -450,7 +450,7 @@ dispatcher:
 metrics:
   # Enable Prometheus metrics scraping support (opt-in)
   # This also sets ENABLE_PROJECT_METRICS=true, unless env.ENABLE_PROJECT_METRICS has a value.
-  # The page then shows projects and models, and the chart refuses an ingress path that publishes it.
+  # The page then shows projects with their names and models, and the chart refuses an ingress path that publishes it.
   enabled: false
 
   # Prices in US dollars for one million tokens. An entry replaces the whole built-in entry of a model.
@@ -496,7 +496,15 @@ metrics:
     # honorLabels: false
     # relabelings: []
     # metricRelabelings: []
-  
+
+  # Alert rules of rules/llm-proxy.yaml as a PrometheusRule (for Prometheus Operator)
+  # The rules need the project metrics, which metrics.enabled turns on.
+  prometheusRule:
+    enabled: false
+    # Additional labels, which must match the ruleSelector of your Prometheus
+    # Example: { release: kube-prometheus-stack }
+    labels: {}
+
   # Grafana dashboard configuration
   # Creates a ConfigMap with the dashboard JSON for Grafana sidecar discovery
   grafanaDashboard:

@@ -94,7 +94,7 @@ default_api: local
 apis:
   local:
     base_url: `+upstream.URL+`
-    allowed_endpoints: [/v1/test, /v1/completions]
+    allowed_endpoints: [/v1/test, /v1/completions, /v1/messages]
     allowed_methods: [POST]
 `), 0o600))
 
@@ -122,7 +122,7 @@ apis:
 	db, err := database.New(database.Config{Path: ":memory:"})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	srv, err := New(cfg, database.NewDBTokenStoreAdapter(db), db)
+	srv, err := NewWithDatabase(cfg, database.NewDBTokenStoreAdapter(db), db, db)
 	require.NoError(t, err)
 	require.NoError(t, srv.initializeAPIRoutes())
 	p.server = srv.server

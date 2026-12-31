@@ -93,7 +93,7 @@ type Config struct {
 	// Monitoring
 	EnableMetrics        bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
 	MetricsPath          string // Path for metrics endpoint
-	EnableProjectMetrics bool   // Whether the Prometheus page has the request, token and cost metrics with projects and models
+	EnableProjectMetrics bool   // Whether the Prometheus page has the request, token and cost metrics with projects and models, and the project names
 	// ModelPrices overrides built-in prices: US dollars for one million tokens by model and token type.
 	ModelPrices map[string]map[string]float64
 

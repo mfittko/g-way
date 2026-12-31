@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/mfittko/gway/internal/proxy"
@@ -52,6 +55,65 @@ func (c totalsCollector) Collect(ch chan<- prometheus.Metric) {
 	send(counter, "llm_proxy_gc_runs_total", "Total number of GC runs", float64(mem.NumGC))
 	send(counter, "llm_proxy_gc_pause_total_seconds", "Total GC pause time in seconds", float64(mem.PauseTotalNs)/1e9)
 	send(gauge, "llm_proxy_gc_next_bytes", "Target heap size for next GC cycle", float64(mem.NextGC))
+}
+
+// projectInfoLimit is the time that one scrape waits for the project names.
+const projectInfoLimit = 2 * time.Second
+
+var projectInfoDesc = prometheus.NewDesc("llm_proxy_project_info", "Name of each project, always 1", []string{"project", "name"}, nil)
+
+// projectCollector exports the project names. It reads them at each scrape.
+type projectCollector struct {
+	list   func(context.Context) ([]proxy.Project, error)
+	limit  time.Duration
+	logger *zap.Logger
+	slot   chan struct{} // holds one value during a query, so that a store that ignores its context blocks one goroutine at most
+}
+
+func newProjectCollector(list func(context.Context) ([]proxy.Project, error), limit time.Duration, logger *zap.Logger) *projectCollector {
+	return &projectCollector{list: list, limit: limit, logger: logger, slot: make(chan struct{}, 1)}
+}
+
+// Describe implements prometheus.Collector.
+func (c *projectCollector) Describe(ch chan<- *prometheus.Desc) { ch <- projectInfoDesc }
+
+// Collect implements prometheus.Collector. After an error it logs and sends nothing, so that the rest of the page works.
+func (c *projectCollector) Collect(ch chan<- prometheus.Metric) {
+	projects, err := c.projects()
+	if err != nil {
+		c.logger.Error("Failed to read the project names for the metrics", zap.Error(err))
+		return
+	}
+	for _, p := range projects {
+		// A label value that is not valid UTF-8 would fail the whole page.
+		ch <- prometheus.MustNewConstMetric(projectInfoDesc, prometheus.GaugeValue, 1, p.ID, strings.ToValidUTF8(p.Name, "\uFFFD"))
+	}
+}
+
+func (c *projectCollector) projects() ([]proxy.Project, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), c.limit)
+	defer cancel()
+	select {
+	case c.slot <- struct{}{}:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("an earlier query still runs: %w", ctx.Err())
+	}
+	type result struct {
+		projects []proxy.Project
+		err      error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer func() { <-c.slot }()
+		projects, err := c.list(ctx)
+		done <- result{projects, err}
+	}()
+	select {
+	case r := <-done:
+		return r.projects, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // handleMetricsPrometheus returns metrics in the Prometheus format that the client asks for.

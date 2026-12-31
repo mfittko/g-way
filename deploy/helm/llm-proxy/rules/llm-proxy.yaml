@@ -1,0 +1,28 @@
+# Prometheus alert rules for LLM Proxy. They need ENABLE_PROJECT_METRICS=true.
+# The chart puts this file unchanged into a PrometheusRule. Without the Prometheus Operator, load it with rule_files.
+groups:
+  - name: llm-proxy
+    rules:
+      - alert: LLMProxyErrors
+        expr: |
+          sum by (namespace, job) (rate(llm_proxy_api_requests_total{status=~"5..|broken"}[5m]))
+            / sum by (namespace, job) (rate(llm_proxy_api_requests_total[5m])) > 0.1
+          and
+          sum by (namespace, job) (increase(llm_proxy_api_requests_total{status=~"5..|broken"}[5m])) > 5
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 10 percent of the requests to LLM Proxy fail
+          description: '{{ $value | humanizePercentage }} of the requests to {{ $labels.job }} in the namespace {{ $labels.namespace }} have a 5xx status or end in the middle of the answer.'
+      - alert: LLMProxyProviderRefusesProject
+        expr: |
+          sum by (namespace, job, project) (increase(llm_proxy_api_requests_total{source="provider", status=~"401|403|429"}[15m]))
+            / sum by (namespace, job, project) (increase(llm_proxy_api_requests_total{source="provider"}[15m])) > 0.5
+          and
+          sum by (namespace, job, project) (increase(llm_proxy_api_requests_total{source="provider", status=~"401|403|429"}[15m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: The provider refuses most requests of a project
+          description: 'The provider answers {{ $value | humanizePercentage }} of the requests of the project {{ $labels.project }} with 401, 403 or 429. Check its API key, its quota and its rate limit at the provider.'

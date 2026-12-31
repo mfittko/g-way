@@ -61,3 +61,12 @@ jobs:
         run: |
           chmod +x ./scripts/validate-helm-chart.sh
           ./scripts/validate-helm-chart.sh
+
+      - name: Check and test the alert rules
+        run: |
+          # The oldest supported version and the current version
+          for version in v3.8.1 v3.17.0; do
+            for args in "check rules /rules/llm-proxy.yaml" "test rules /rules/llm-proxy_test.yaml"; do
+              docker run --rm -v "$PWD/deploy/helm/llm-proxy/rules:/rules:ro" --entrypoint promtool "prom/prometheus:$version" $args
+            done
+          done
