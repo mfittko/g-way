@@ -74,6 +74,49 @@ The Dockerfile is configured to run as a non-root user:
 - Implement container-level network policies
 - Scan images for vulnerabilities before deployment
 
+### Docker Compose
+
+These rules apply to the `docker-compose.yml` of the repository.
+
+Redis, PostgreSQL and MySQL listen only on `127.0.0.1` of the host, because Redis holds prompts and has no password, and the databases have a public default password. The proxy and the admin service listen on all interfaces. Use Docker 28 or newer. Older versions do not fully protect ports on `127.0.0.1` from computers in the same network segment.
+
+The containers run as UID 100. If `.env` has mode 0600 and another owner, they cannot read it, and the server logs a warning and continues. Compose passes `MANAGEMENT_TOKEN`, `ENCRYPTION_KEY`, `REQUIRE_ENCRYPTION_KEY` and `OBSERVABILITY_ENABLED` to the proxy, so these settings also apply in this case. For any other setting that `docker-compose.yml` does not pass, for example `ENROLLMENT_KEY`, add the name without a value to `docker-compose.override.yml`:
+
+```yaml
+services:
+  llm-proxy:
+    environment:
+      ENROLLMENT_KEY:
+```
+
+An exported variable of the shell wins over `.env`. An empty `ENCRYPTION_KEY` in the shell turns the encryption off, and another value is a wrong key. Run `unset ENCRYPTION_KEY REQUIRE_ENCRYPTION_KEY OBSERVABILITY_ENABLED` before the compose commands if the values are in `.env`.
+
+#### Connect From Another Computer
+
+Use a tunnel, for example `ssh -L 5432:127.0.0.1:5432 <host>`. If a direct connection to a database is necessary:
+
+1. Set an own password, for example from `openssl rand -hex 32`. Compose puts it into `DATABASE_URL` without escaping, so a base64 value can break the URL. PostgreSQL and MySQL keep the old password in an existing volume, so change it there with `ALTER USER`.
+2. Replace the port in `docker-compose.override.yml`. This needs Compose 2.24.4 or newer:
+
+   ```yaml
+   services:
+     postgres:
+       ports: !override
+         - "5432:5432"
+   ```
+
+#### Update an Existing Compose Stack
+
+This order applies to an update from v0.4.0 or older. `ENCRYPTION_KEY` now also reaches a proxy that could not read `.env`, or that had the key only in the shell. The key is new for the proxy if its log contains `ENCRYPTION_KEY not set`. The proxy then refuses tokens that are stored as plaintext until step 4 is done. If `REQUIRE_ENCRYPTION_KEY` is `true` and no key is set, the proxy does not start. Set `ENCRYPTION_KEY` and do steps 3 and 4.
+
+Steps 4 and 5 can create the Redis container again. Its waiting events can then be lost, so step 2 waits until they are delivered.
+
+1. Run `docker compose stop llm-proxy`. For the MySQL stack, run `docker compose --profile mysql stop llm-proxy-mysql`.
+2. Run `docker compose exec redis redis-cli XINFO GROUPS llm-proxy-events` until `pending` and `lag` are 0 for each dispatcher in use. Without `HELICONE_API_KEY`, the group `llm-proxy-dispatchers-helicone` never gets to 0. Ignore it.
+3. Only if the encryption key is new for the proxy, [make a backup](../security/encryption.md#backup-before-the-migration).
+4. Only in this case, run `docker compose run --rm llm-proxy migrate encrypt`. For the MySQL stack, run `docker compose --profile mysql run --rm llm-proxy-mysql migrate encrypt`. Continue only if it reports success.
+5. Run `docker compose up -d`. For the MySQL stack, add `--profile mysql` after `docker compose`.
+
 ## Network Security
 
 ### TLS Configuration

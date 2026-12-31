@@ -69,7 +69,7 @@ For production deployments, enable Redis-backed caching for better performance:
 
 ```bash
 # Start Redis
-docker run -d --name redis -p 6379:6379 redis:alpine
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:alpine
 
 # Start proxy with caching enabled
 docker run -d \
@@ -171,7 +171,7 @@ services:
     image: redis:8
     container_name: llm-proxy-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
   logger:

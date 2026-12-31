@@ -16,7 +16,7 @@ The async instrumentation middleware provides non-blocking, streaming-capable in
 Both systems operate independently and can be configured separately.
 
 ## Event Bus & Dispatcher Architecture
-- The async event bus is now always enabled and handles all API instrumentation events.
+- The async event bus handles all API instrumentation events. With `OBSERVABILITY_ENABLED=false`, the proxy writes no events.
 - The event bus supports multiple subscribers (fan-out), batching, retry logic, and graceful shutdown.
 - Both in-memory and Redis backends are available for local and distributed event delivery.
 - Persistent event logging is handled by the dispatcher CLI or, with the in-memory bus only, by the `--file-event-log` flag on the server. Both write events to a JSONL file.
@@ -71,7 +71,7 @@ LLM_PROXY_EVENT_BUS=in-memory gway server --file-event-log ./data/events.jsonl
 The two files have different JSON formats. The dispatcher writes the [payload for external services](#event-format).
 
 ## Configuration Reference
-- `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is always enabled.
+- `OBSERVABILITY_ENABLED` (bool): Write an event with the prompt and the answer of each API call to the event bus (default: `true`). With `false`, the proxy writes no events.
 - `OBSERVABILITY_BUFFER_SIZE` (int): Buffer size for event bus (default: 1000)
 - `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` (int64): Max bytes of request body captured into observability events (default: 65536). Does not affect proxying.
 - `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` (int64): Max bytes of response body captured into observability events (default: 262144). A longer uncompressed event stream also keeps its last 16 KB. Does not affect proxying.
@@ -659,7 +659,7 @@ redis:
   image: redis:7
   container_name: llm-proxy-redis
   ports:
-    - "6379:6379"
+    - "127.0.0.1:6379:6379"
   restart: unless-stopped
 ```
 
