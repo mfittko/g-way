@@ -87,7 +87,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_uptime_seconds{job=\"$job\"}",
+          "expr": "min(llm_proxy_uptime_seconds{namespace=~\"$namespace\", job=\"$job\"})",
           "refId": "A"
         }
       ],
@@ -146,7 +146,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_requests_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_requests_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "refId": "A"
         }
       ],
@@ -215,7 +215,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_errors_total{job=\"$job\"}[5m]) / rate(llm_proxy_requests_total{job=\"$job\"}[5m]) or vector(0)",
+          "expr": "sum(rate(llm_proxy_errors_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) / (sum(rate(llm_proxy_requests_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) > 0) or vector(0)",
           "refId": "A"
         }
       ],
@@ -284,7 +284,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_hits_total{job=\"$job\"} / (llm_proxy_cache_hits_total{job=\"$job\"} + llm_proxy_cache_misses_total{job=\"$job\"}) or vector(0)",
+          "expr": "sum(rate(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) / (sum(rate(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) + sum(rate(llm_proxy_cache_misses_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) > 0) or vector(0)",
           "refId": "A"
         }
       ],
@@ -301,7 +301,7 @@
       },
       "id": 6,
       "panels": [],
-      "title": "Request Metrics",
+      "title": "Usage",
       "type": "row"
     },
     {
@@ -384,7 +384,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_requests_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_requests_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Requests",
           "refId": "A"
         },
@@ -393,7 +393,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_errors_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_errors_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Errors",
           "refId": "B"
         }
@@ -483,8 +483,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_requests_total{job=\"$job\"}",
-          "legendFormat": "Total Requests",
+          "expr": "sum(increase(llm_proxy_requests_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
+          "legendFormat": "Requests",
           "refId": "A"
         },
         {
@@ -492,12 +492,371 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_errors_total{job=\"$job\"}",
-          "legendFormat": "Total Errors",
+          "expr": "sum(increase(llm_proxy_errors_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
+          "legendFormat": "Errors",
           "refId": "B"
         }
       ],
-      "title": "Cumulative Requests and Errors",
+      "title": "Requests and Errors in the Last Hour",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"min": 0, "unit": "reqps"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 14},
+      "id": 19,
+      "targets": [
+        {
+          "expr": "sum by (model) (rate(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[5m]))",
+          "legendFormat": "{{model}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Requests by Model",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Tokens per second that the provider reported",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 14},
+      "id": 20,
+      "targets": [
+        {
+          "expr": "sum by (type) (rate(llm_proxy_tokens_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[5m]))",
+          "legendFormat": "{{type}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens per Second by Type",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Tokens per second that the provider reported",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 14},
+      "id": 21,
+      "targets": [
+        {
+          "expr": "sum by (project, model) (rate(llm_proxy_tokens_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[5m]))",
+          "legendFormat": "{{project}} {{model}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens per Second by Project and Model",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 22},
+      "id": 22,
+      "panels": [],
+      "title": "Cost",
+      "type": "row"
+    },
+    {
+      "gridPos": {"h": 5, "w": 9, "x": 0, "y": 23},
+      "id": 23,
+      "options": {
+        "content": "The cost is an estimate and not the invoice of the provider. It leaves out answers without a price and answers without usage.\n\nValues that a new series counted before its first scrape are missing, for example from a short job. To include them, start Prometheus with the feature flag `created-timestamp-zero-ingestion`.",
+        "mode": "markdown"
+      },
+      "title": "About These Numbers",
+      "type": "text"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Answers of all projects with token counts that add no cost, because the model or a token type has no price. MODEL_PRICES adds a price.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.5}]}
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 5, "w": 4, "x": 9, "y": 23},
+      "id": 24,
+      "targets": [
+        {
+          "expr": "sum(increase(llm_proxy_responses_without_price_total{namespace=~\"$namespace\", job=\"$job\"}[$__range])) or vector(0)",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Answers without a Price",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Successful answers of the provider without token counts, for example aborted streams and all answers of /v1/messages",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.5}]}
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 5, "w": 4, "x": 13, "y": 23},
+      "id": 25,
+      "targets": [
+        {
+          "expr": "sum(increase(llm_proxy_responses_without_usage_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[$__range])) or vector(0)",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Answers without Usage",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Date and age of the oldest built-in price list. The age is red after 90 days. A newer release has a newer list.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 7776000}]},
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byFrameRefID", "options": "A"},
+            "properties": [
+              {"id": "unit", "value": "dateTimeAsIso"},
+              {"id": "color", "value": {"fixedColor": "text", "mode": "fixed"}}
+            ]
+          }
+        ]
+      },
+      "gridPos": {"h": 5, "w": 7, "x": 17, "y": 23},
+      "id": 26,
+      "targets": [
+        {
+          "expr": "min(llm_proxy_model_prices_timestamp_seconds{namespace=~\"$namespace\", job=\"$job\"}) * 1000",
+          "instant": true,
+          "legendFormat": "Date",
+          "refId": "A"
+        },
+        {
+          "expr": "time() - min(llm_proxy_model_prices_timestamp_seconds{namespace=~\"$namespace\", job=\"$job\"})",
+          "instant": true,
+          "legendFormat": "Age",
+          "refId": "B"
+        }
+      ],
+      "title": "Price List",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "One bar for each day. The last bar is the current day so far.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "bars", "fillOpacity": 80, "stacking": {"group": "A", "mode": "normal"}},
+          "min": 0,
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28},
+      "id": 27,
+      "interval": "1d",
+      "targets": [
+        {
+          "expr": "sum by (project) (increase(llm_proxy_estimated_cost_usd_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[1d] offset -1d))",
+          "legendFormat": "{{project}}",
+          "refId": "A"
+        }
+      ],
+      "timeFrom": "7d",
+      "title": "Estimated Cost per Day, Project",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "One bar for each day. The last bar is the current day so far.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "bars", "fillOpacity": 80, "stacking": {"group": "A", "mode": "normal"}},
+          "min": 0,
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
+      "id": 28,
+      "interval": "1d",
+      "targets": [
+        {
+          "expr": "sum by (model) (increase(llm_proxy_estimated_cost_usd_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[1d] offset -1d))",
+          "legendFormat": "{{model}}",
+          "refId": "A"
+        }
+      ],
+      "timeFrom": "7d",
+      "title": "Estimated Cost per Day, Model",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Sums of the selected time range. A deleted project has no name. The project ID \"none\" holds the requests that the proxy refused before or during the token check.",
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "short"},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Estimated Cost"},
+            "properties": [{"id": "unit", "value": "currencyUSD"}, {"id": "decimals", "value": 2}]
+          }
+        ]
+      },
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 36},
+      "id": 29,
+      "options": {"sortBy": [{"desc": true, "displayName": "Estimated Cost"}]},
+      "targets": [
+        {
+          "expr": "max by (project, name) (llm_proxy_project_info{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"})",
+          "format": "table",
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (project) (increase(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "B"
+        },
+        {
+          "expr": "sum by (project) (increase(llm_proxy_tokens_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "C"
+        },
+        {
+          "expr": "sum by (project) (increase(llm_proxy_estimated_cost_usd_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "D"
+        }
+      ],
+      "title": "Usage and Cost by Project",
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {"include": {"names": ["project", "name", "Value #B", "Value #C", "Value #D"]}}
+        },
+        {"id": "joinByField", "options": {"byField": "project", "mode": "outer"}},
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {"name": 0, "project": 1, "Value #B": 2, "Value #C": 3, "Value #D": 4},
+            "renameByName": {"name": "Project", "project": "Project ID", "Value #B": "Requests", "Value #C": "Tokens", "Value #D": "Estimated Cost"}
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 45},
+      "id": 30,
+      "panels": [],
+      "title": "Latency",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Time from the request to the last byte of an answer of the provider, for all projects",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 46},
+      "id": 31,
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le, model) (rate(llm_proxy_request_duration_seconds_bucket{namespace=~\"$namespace\", job=\"$job\"}[5m])))",
+          "legendFormat": "p50 {{model}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, model) (rate(llm_proxy_request_duration_seconds_bucket{namespace=~\"$namespace\", job=\"$job\"}[5m])))",
+          "legendFormat": "p95 {{model}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Request Duration by Model",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Time from the request to the first byte of an answer of the provider, for all projects",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 46},
+      "id": 32,
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le, model) (rate(llm_proxy_time_to_first_byte_seconds_bucket{namespace=~\"$namespace\", job=\"$job\"}[5m])))",
+          "legendFormat": "p50 {{model}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, model) (rate(llm_proxy_time_to_first_byte_seconds_bucket{namespace=~\"$namespace\", job=\"$job\"}[5m])))",
+          "legendFormat": "p95 {{model}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Time to First Byte by Model",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"min": 0, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 46},
+      "id": 33,
+      "targets": [
+        {
+          "expr": "sum(llm_proxy_requests_running{namespace=~\"$namespace\", job=\"$job\"})",
+          "legendFormat": "Running",
+          "refId": "A"
+        }
+      ],
+      "title": "Requests in Progress",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 54},
+      "id": 34,
+      "panels": [],
+      "title": "Errors",
+      "type": "row"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "\"broken\" is an answer that the provider or the proxy ended in the middle",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "reqps"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 55},
+      "id": 35,
+      "targets": [
+        {
+          "expr": "sum by (status, source) (rate(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\", status=~\"[45]..|broken\"}[5m]))",
+          "legendFormat": "{{status}} from {{source}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Errors by Status",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "description": "Answers of the provider with 401, 403 or 429",
+      "fieldConfig": {"defaults": {"min": 0, "unit": "reqps"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 55},
+      "id": 36,
+      "targets": [
+        {
+          "expr": "sum by (project, status) (rate(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\", project=~\"$project\", source=\"provider\", status=~\"401|403|429\"}[5m]))",
+          "legendFormat": "{{project}} {{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Requests That the Provider Refuses",
       "type": "timeseries"
     },
     {
@@ -506,7 +865,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 63
       },
       "id": 9,
       "panels": [],
@@ -571,7 +930,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 15
+        "y": 64
       },
       "id": 10,
       "options": {
@@ -595,7 +954,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_cache_hits_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Hits",
           "refId": "A"
         },
@@ -604,7 +963,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_cache_misses_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_cache_misses_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Misses",
           "refId": "B"
         },
@@ -613,7 +972,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_cache_bypass_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_cache_bypass_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Bypass",
           "refId": "C"
         },
@@ -622,7 +981,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_cache_stores_total{job=\"$job\"}[5m])",
+          "expr": "sum(rate(llm_proxy_cache_stores_total{namespace=~\"$namespace\", job=\"$job\"}[5m]))",
           "legendFormat": "Stores",
           "refId": "D"
         }
@@ -690,7 +1049,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 15
+        "y": 64
       },
       "id": 11,
       "options": {
@@ -715,7 +1074,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_hits_total{job=\"$job\"} / (llm_proxy_cache_hits_total{job=\"$job\"} + llm_proxy_cache_misses_total{job=\"$job\"}) or vector(0)",
+          "expr": "sum(rate(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) / (sum(rate(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) + sum(rate(llm_proxy_cache_misses_total{namespace=~\"$namespace\", job=\"$job\"}[5m])) > 0) or vector(0)",
           "legendFormat": "Cache Hit Ratio",
           "refId": "A"
         }
@@ -781,7 +1140,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 72
       },
       "id": 12,
       "options": {
@@ -805,7 +1164,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_hits_total{job=\"$job\"}",
+          "expr": "sum(increase(llm_proxy_cache_hits_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
           "legendFormat": "Cache Hits",
           "refId": "A"
         },
@@ -814,7 +1173,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_misses_total{job=\"$job\"}",
+          "expr": "sum(increase(llm_proxy_cache_misses_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
           "legendFormat": "Cache Misses",
           "refId": "B"
         },
@@ -823,7 +1182,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_bypass_total{job=\"$job\"}",
+          "expr": "sum(increase(llm_proxy_cache_bypass_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
           "legendFormat": "Cache Bypass",
           "refId": "C"
         },
@@ -832,12 +1191,12 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_cache_stores_total{job=\"$job\"}",
+          "expr": "sum(increase(llm_proxy_cache_stores_total{namespace=~\"$namespace\", job=\"$job\"}[1h]))",
           "legendFormat": "Cache Stores",
           "refId": "D"
         }
       ],
-      "title": "Cumulative Cache Operations",
+      "title": "Cache Operations in the Last Hour",
       "type": "timeseries"
     },
     {
@@ -846,7 +1205,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 31
+        "y": 80
       },
       "id": 13,
       "panels": [],
@@ -911,7 +1270,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 81
       },
       "id": 14,
       "options": {
@@ -936,8 +1295,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_memory_heap_alloc_bytes{job=\"$job\"}",
-          "legendFormat": "Heap Allocated",
+          "expr": "llm_proxy_memory_heap_alloc_bytes{namespace=~\"$namespace\", job=\"$job\"}",
+          "legendFormat": "Heap Allocated {{pod}} {{instance}}",
           "refId": "A"
         },
         {
@@ -945,8 +1304,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_memory_heap_inuse_bytes{job=\"$job\"}",
-          "legendFormat": "Heap In Use",
+          "expr": "llm_proxy_memory_heap_inuse_bytes{namespace=~\"$namespace\", job=\"$job\"}",
+          "legendFormat": "Heap In Use {{pod}} {{instance}}",
           "refId": "B"
         },
         {
@@ -954,8 +1313,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_memory_heap_sys_bytes{job=\"$job\"}",
-          "legendFormat": "Heap System",
+          "expr": "llm_proxy_memory_heap_sys_bytes{namespace=~\"$namespace\", job=\"$job\"}",
+          "legendFormat": "Heap System {{pod}} {{instance}}",
           "refId": "C"
         }
       ],
@@ -1020,7 +1379,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 81
       },
       "id": 15,
       "options": {
@@ -1045,8 +1404,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "llm_proxy_goroutines{job=\"$job\"}",
-          "legendFormat": "Goroutines",
+          "expr": "llm_proxy_goroutines{namespace=~\"$namespace\", job=\"$job\"}",
+          "legendFormat": "{{pod}} {{instance}}",
           "refId": "A"
         }
       ],
@@ -1111,7 +1470,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 89
       },
       "id": 16,
       "options": {
@@ -1135,8 +1494,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_gc_runs_total{job=\"$job\"}[5m])",
-          "legendFormat": "GC Runs/sec",
+          "expr": "rate(llm_proxy_gc_runs_total{namespace=~\"$namespace\", job=\"$job\"}[5m])",
+          "legendFormat": "{{pod}} {{instance}}",
           "refId": "A"
         }
       ],
@@ -1201,7 +1560,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 89
       },
       "id": 17,
       "options": {
@@ -1226,8 +1585,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_gc_pause_total_seconds{job=\"$job\"}[5m])",
-          "legendFormat": "GC Pause Time/sec",
+          "expr": "rate(llm_proxy_gc_pause_total_seconds{namespace=~\"$namespace\", job=\"$job\"}[5m])",
+          "legendFormat": "{{pod}} {{instance}}",
           "refId": "A"
         }
       ],
@@ -1292,7 +1651,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 97
       },
       "id": 18,
       "options": {
@@ -1317,8 +1676,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(llm_proxy_memory_total_alloc_bytes{job=\"$job\"}[5m])",
-          "legendFormat": "Allocation Rate",
+          "expr": "rate(llm_proxy_memory_total_alloc_bytes{namespace=~\"$namespace\", job=\"$job\"}[5m])",
+          "legendFormat": "{{pod}} {{instance}}",
           "refId": "A"
         }
       ],
@@ -1326,7 +1685,7 @@
       "type": "timeseries"
     }
   ],
-  "refresh": "10s",
+  "refresh": "1m",
   "schemaVersion": 38,
   "style": "dark",
   "tags": [
@@ -1355,6 +1714,23 @@
         "type": "datasource"
       },
       {
+        "allValue": ".*",
+        "current": {"selected": true, "text": "All", "value": "$__all"},
+        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+        "definition": "label_values(llm_proxy_uptime_seconds, namespace)",
+        "includeAll": true,
+        "label": "Namespace",
+        "multi": true,
+        "name": "namespace",
+        "query": {
+          "query": "label_values(llm_proxy_uptime_seconds, namespace)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "type": "query"
+      },
+      {
         "current": {
           "selected": true,
           "text": "llm-proxy",
@@ -1364,7 +1740,7 @@
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(llm_proxy_uptime_seconds, job)",
+        "definition": "label_values(llm_proxy_uptime_seconds{namespace=~\"$namespace\"}, job)",
         "hide": 0,
         "includeAll": false,
         "label": "Job",
@@ -1372,13 +1748,30 @@
         "name": "job",
         "options": [],
         "query": {
-          "query": "label_values(llm_proxy_uptime_seconds, job)",
+          "query": "label_values(llm_proxy_uptime_seconds{namespace=~\"$namespace\"}, job)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,
         "sort": 0,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {"selected": true, "text": "All", "value": "$__all"},
+        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+        "definition": "label_values(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\"}, project)",
+        "includeAll": true,
+        "label": "Project ID",
+        "multi": true,
+        "name": "project",
+        "query": {
+          "query": "label_values(llm_proxy_api_requests_total{namespace=~\"$namespace\", job=\"$job\"}, project)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
         "type": "query"
       }
     ]

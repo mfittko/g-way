@@ -313,6 +313,68 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 ---
 
+## Monitoring
+
+The chart brings a Grafana dashboard and two alert rules. They show usage, estimated cost, latency and errors by project and model. The oldest supported versions are Prometheus 3.8.1 and Grafana 12.3.0.
+
+The metrics page has no login and shows project IDs, project names and model names. If the ingress of the chart publishes the page, the chart [refuses to render](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/README.md#project-metrics-and-the-ingress-check). Publish only the needed paths, for example `/v1` and `/health`.
+
+### With the kube-prometheus-stack
+
+1. Turn on the feature flag in the values of the kube-prometheus-stack:
+
+   ```yaml
+   prometheus:
+     prometheusSpec:
+       enableFeatures:
+         - created-timestamp-zero-ingestion
+   ```
+
+   Without the flag, Prometheus misses everything that a new series counted before its first scrape. A short job can then cost money and show 0.
+
+2. Copy [`examples/values-monitoring.yaml`](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/examples/values-monitoring.yaml) and set both `release` labels to the name of your Helm release of the kube-prometheus-stack. By default, its Prometheus ignores a ServiceMonitor and a PrometheusRule without this label.
+
+   ```yaml
+   metrics:
+     enabled: true
+     serviceMonitor:
+       enabled: true
+       labels:
+         release: kube-prometheus-stack
+     prometheusRule:
+       enabled: true
+       labels:
+         release: kube-prometheus-stack
+     grafanaDashboard:
+       enabled: true
+   ```
+
+3. Add the file to your own values:
+
+   ```bash
+   helm upgrade llm-proxy deploy/helm/llm-proxy -f production-values.yaml -f values-monitoring.yaml
+   ```
+
+   The file also sets `ingress.hosts`. Change the host, or remove this part if your own values already publish only the needed paths.
+
+### Without the Prometheus Operator
+
+1. Set `metrics.enabled=true`. The service then has the `prometheus.io` annotations. If your Prometheus does not use them, add a [scrape configuration](../observability/instrumentation.md#prometheus-scrape-configuration).
+2. Start Prometheus with `--enable-feature=created-timestamp-zero-ingestion`.
+3. Copy [`rules/llm-proxy.yaml`](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/rules/llm-proxy.yaml) to your Prometheus server and add its path to `rule_files`.
+4. [Import the dashboard](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/dashboards/README.md#importing-the-dashboard) into Grafana.
+
+### Alerts
+
+Both rules need `ENABLE_PROJECT_METRICS=true`, which `metrics.enabled` sets.
+
+| Alert | Condition |
+|-------|-----------|
+| `LLMProxyErrors` | For 10 minutes, more than 10 percent of the requests have a 5xx status or end in the middle of the answer, with more than 5 such requests in 5 minutes. It fires for each namespace and job. |
+| `LLMProxyProviderRefusesProject` | The provider answers more than half of the requests of one project with 401, 403 or 429, with more than 5 such requests in 15 minutes. Check the API key, the quota and the rate limit of the project at the provider. |
+
+---
+
 ## Verification
 
 After deployment, verify the installation:

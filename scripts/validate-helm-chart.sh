@@ -853,6 +853,40 @@ expect_model_prices '"{\"gpt-6-luna\":{\"input\":0.1,\"output\":2}}"' "${MODEL_P
 expect_model_prices '"{}"' "${MODEL_PRICES[@]}" --set-string 'env.MODEL_PRICES=\{\}'
 echo ""
 
+echo "Testing the monitoring example..."
+# The ingress is on, so that the ingress check sees the paths of the example.
+if ! TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" -f "${CHART_DIR}/examples/values-monitoring.yaml" \
+    --set ingress.enabled=true 2>&1); then
+    echo "✗ The monitoring example does not render" >&2
+    echo "$TEMPLATE_OUTPUT" >&2
+    exit 1
+fi
+for EXPECTED in 'kind: ServiceMonitor' 'kind: PrometheusRule' '  llm-proxy.json: |-' 'path: /v1'; do
+    if ! grep -qF -- "$EXPECTED" <<< "$TEMPLATE_OUTPUT"; then
+        echo "✗ The monitoring example has no '${EXPECTED}'" >&2
+        exit 1
+    fi
+done
+if [ "$(echo "$TEMPLATE_OUTPUT" | grep -c 'release: kube-prometheus-stack')" -ne 2 ]; then
+    echo "✗ The ServiceMonitor and the PrometheusRule need the label 'release'" >&2
+    exit 1
+fi
+# Helm must not evaluate the templates of the alert annotations.
+if ! helm template test-release "${CHART_DIR}" -f "${CHART_DIR}/examples/values-monitoring.yaml" \
+    --show-only templates/prometheusrule.yaml | sed '1,/^spec:$/d; s/^  //' | diff -B "${CHART_DIR}/rules/llm-proxy.yaml" -; then
+    echo "✗ The PrometheusRule differs from rules/llm-proxy.yaml" >&2
+    exit 1
+fi
+for OFF in '--set=metrics.enabled=true' '--set=metrics.prometheusRule.enabled=true'; do
+    TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" "$OFF")
+    if grep -q 'kind: PrometheusRule' <<< "$TEMPLATE_OUTPUT"; then
+        echo "✗ The chart renders a PrometheusRule with only ${OFF}" >&2
+        exit 1
+    fi
+done
+echo "✓ The monitoring example renders the ServiceMonitor, the dashboard and the unchanged rules"
+echo ""
+
 # Clean up mock chart if we created it
 if [ "$MOCK_CREATED" = true ]; then
     echo "Cleaning up mock postgresql subchart..."

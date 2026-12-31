@@ -16,21 +16,40 @@ Operational dashboard for LLM Proxy metrics, designed for use with a Prometheus 
    - Error rate (percentage of requests that failed)
    - Cache hit ratio (percentage of cache hits vs total cache-eligible requests)
 
-2. **Request Metrics Section**
+2. **Usage Section**
    - Request and error rate over time
-   - Cumulative requests and errors
+   - Requests and errors in the last hour
+   - Requests by model, tokens by type, tokens by project and model
 
-3. **Cache Performance Section**
+3. **Cost Section**
+   - Estimated cost per day by project and by model for the last 7 days
+   - Answers without a price and answers without usage, which add no cost
+   - Date and age of the price list. The age is red after 90 days.
+   - Table of requests, tokens and estimated cost by project
+
+4. **Latency Section**
+   - Median and 95th percentile of the request duration and of the time to the first byte by model
+   - Requests in progress
+
+5. **Errors Section**
+   - Errors by status and source
+   - Requests that the provider refuses with 401, 403 or 429 by project
+
+6. **Cache Performance Section**
    - Cache operations rate (hits, misses, bypass, stores)
    - Cache hit ratio over time
-   - Cumulative cache operations
+   - Cache operations in the last hour
 
-4. **Runtime & Resources Section**
+7. **Runtime & Resources Section**, one line for each pod
    - Memory usage (heap allocated, in use, system)
    - Goroutines count
    - Garbage collection frequency
    - GC pause time rate
    - Memory allocation rate
+
+The cost is an estimate and can differ from the invoice of the provider. Values that a new series counted before its first scrape are missing, unless Prometheus runs with the feature flag `created-timestamp-zero-ingestion`. [Monitoring](../../../../docs/deployment/helm.md#monitoring) describes the setup.
+
+The panels show project IDs. The table also shows the project names. A deleted project keeps its row without a name. The ID `none` stands for requests that the proxy refused before or during the token check. For up to one scrape interval after a rename, a project can have two names.
 
 ### llm-proxy-redis.json
 
@@ -49,9 +68,9 @@ Redis exporter dashboard for monitoring Redis used by LLM Proxy (e.g., event bus
 
 ## Prerequisites
 
-- Grafana instance (version 8.0 or later recommended)
+- Grafana 12.3.0 or newer and Prometheus 3.8.1 or newer
 - Prometheus datasource configured in Grafana
-- LLM Proxy instance exposing Prometheus metrics at `/metrics/prometheus`
+- LLM Proxy instance exposing Prometheus metrics at `/metrics/prometheus`, with `ENABLE_PROJECT_METRICS=true` for the panels by project and model
 - Prometheus scraping the LLM Proxy metrics endpoint
 
 ## Importing the Dashboard
@@ -164,7 +183,9 @@ metrics:
 The dashboard includes template variables for easy filtering:
 
 - **Datasource**: Select the Prometheus datasource to use
+- **Namespace**: Filter by Kubernetes namespace. `All` also shows metrics without this label
 - **Job**: Filter metrics by Prometheus job name (auto-populated from `llm_proxy_uptime_seconds` metric)
+- **Project ID**: Filter the panels whose metrics have the label `project`. The totals, the latency, the cache and the answers without a price always show all projects
 
 ## Metrics Reference
 
@@ -187,8 +208,7 @@ The dashboard uses the following Prometheus metrics exposed by LLM Proxy:
 | `llm_proxy_gc_runs_total` | counter | Total number of GC runs |
 | `llm_proxy_gc_pause_total_seconds` | counter | Total GC pause time in seconds |
 
-`ENABLE_PROJECT_METRICS=true` adds the metrics below. The Helm chart sets it with `metrics.enabled`, and it then [refuses an ingress path that publishes the metrics page](../README.md#project-metrics-and-the-ingress-check). That check does not see an ingress outside the chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`. The dashboard does not use these metrics yet. Use them in your own panels.
-
+`ENABLE_PROJECT_METRICS=true` adds the metrics below. The Helm chart sets it with `metrics.enabled`, and it then [refuses an ingress path that publishes the metrics page](../README.md#project-metrics-and-the-ingress-check). That check does not see an ingress outside the chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`.
 | Metric | Type | Labels |
 |--------|------|--------|
 | `llm_proxy_api_requests_total` | counter | `project`, `model`, `route`, `status`, `source` |
@@ -200,6 +220,7 @@ The dashboard uses the following Prometheus metrics exposed by LLM Proxy:
 | `llm_proxy_estimated_cost_usd_total` | counter | `project`, `model` |
 | `llm_proxy_responses_without_price_total` | counter | `model` |
 | `llm_proxy_model_prices_timestamp_seconds` | gauge | none |
+| `llm_proxy_project_info` | gauge | `project`, `name` |
 
 For complete metrics documentation, see [docs/observability/instrumentation.md](../../../../docs/observability/instrumentation.md).
 
@@ -207,17 +228,17 @@ For complete metrics documentation, see [docs/observability/instrumentation.md](
 
 ### Request Rate
 ```promql
-rate(llm_proxy_requests_total[5m])
+sum(rate(llm_proxy_requests_total[5m]))
 ```
 
 ### Error Rate Percentage
 ```promql
-rate(llm_proxy_errors_total[5m]) / rate(llm_proxy_requests_total[5m])
+sum(rate(llm_proxy_errors_total[5m])) / sum(rate(llm_proxy_requests_total[5m]))
 ```
 
 ### Cache Hit Ratio
 ```promql
-llm_proxy_cache_hits_total / (llm_proxy_cache_hits_total + llm_proxy_cache_misses_total)
+sum(rate(llm_proxy_cache_hits_total[5m])) / (sum(rate(llm_proxy_cache_hits_total[5m])) + sum(rate(llm_proxy_cache_misses_total[5m])))
 ```
 
 ### Memory Usage Trend
@@ -254,7 +275,7 @@ The dashboard is designed to be customizable. Common modifications:
 - **Add panels**: Use existing panels as templates for new visualizations
 - **Adjust time ranges**: Modify default time range in dashboard settings
 - **Add alerts**: Configure alert rules on panels for proactive monitoring
-- **Change refresh rate**: Default is 10s, adjust in dashboard settings
+- **Change refresh rate**: Default is 1m, adjust in dashboard settings
 - **Modify thresholds**: Update color thresholds on stat panels for your operational needs
 
 ## Support

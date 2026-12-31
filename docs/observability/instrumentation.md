@@ -441,7 +441,7 @@ The Prometheus endpoint exposes the following metrics:
 
 #### Request Metrics by Project and Model
 
-`ENABLE_PROJECT_METRICS=true` adds these metrics to `/metrics/prometheus`. The default is `false`. The Helm chart sets `true` when `metrics.enabled` is true. The page has no login, and these metrics show project IDs and model names. Do not publish the page.
+`ENABLE_PROJECT_METRICS=true` adds these metrics to `/metrics/prometheus`. The default is `false`. The Helm chart sets `true` when `metrics.enabled` is true. The page has no login, and these metrics show project IDs, project names and model names. Do not publish the page.
 
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
@@ -454,10 +454,12 @@ The Prometheus endpoint exposes the following metrics:
 | `llm_proxy_estimated_cost_usd_total` | counter | `project`, `model` | [Estimated cost](#estimated-cost) of the reported tokens in US dollars |
 | `llm_proxy_responses_without_price_total` | counter | `model` | Answers with token counts that add no cost, because the model or one of their token types has no price |
 | `llm_proxy_model_prices_timestamp_seconds` | gauge | none | Date of the built-in price list as a Unix time |
+| `llm_proxy_project_info` | gauge | `project`, `name` | Always 1, one series for each project in the database. The proxy reads the names at each scrape. If the database returns an error or does not answer within 2 seconds, the page has all other metrics and the log has an error |
 
 | Label | Values |
 |-------|--------|
 | `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
+| `name` | The current name of the project. Two projects can have the same name. |
 | `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
 | `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
@@ -626,11 +628,13 @@ A ready-to-import Grafana dashboard is available for visualizing LLM Proxy metri
 
 The dashboard includes panels for:
 - Request rate, error rate, and uptime
+- Usage and estimated cost by project and model
+- Latency by model, errors by status and requests that the provider refuses
 - Cache performance (hits, misses, bypass, stores)
 - Memory usage and Go runtime metrics
 - Garbage collection statistics
 
-Import the dashboard into Grafana and configure it to use your Prometheus datasource.
+Import the dashboard into Grafana and configure it to use your Prometheus datasource. For Kubernetes, [Monitoring](../deployment/helm.md#monitoring) describes the full setup with the alert rules and the supported versions.
 
 ### Notes
 

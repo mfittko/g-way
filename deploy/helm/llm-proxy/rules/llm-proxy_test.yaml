@@ -1,0 +1,151 @@
+# Run: promtool test rules llm-proxy_test.yaml
+rule_files: [llm-proxy.yaml]
+evaluation_interval: 1m
+fuzzy_compare: true
+
+tests:
+  # The dashboard queries with namespace=.*, job=llm-proxy, project=.* and a range of 1h.
+  # Two pods. "gone" is a deleted project, "unnamed" has no name, and "none" has requests without a valid token.
+  - name: usage and cost by project
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_project_info{namespace="prod", job="llm-proxy", pod="1", project="a", name="Team A"}', values: '1x60'}
+      - {series: 'llm_proxy_project_info{namespace="prod", job="llm-proxy", pod="2", project="a", name="Team A"}', values: '1x60'}
+      - {series: 'llm_proxy_project_info{namespace="prod", job="llm-proxy", pod="1", project="unnamed"}', values: '1x60'}
+      - {series: 'llm_proxy_project_info{namespace="prod", job="llm-proxy", pod="2", project="unnamed"}', values: '1x60'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="200"}', values: '0+1x60'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="a", status="200"}', values: '0+2x60'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="gone", status="200"}', values: '0+1x60'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="none", status="401"}', values: '0+3x60'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="other", pod="3", project="a", status="200"}', values: '0+9x60'}
+      - {series: 'llm_proxy_tokens_total{namespace="prod", job="llm-proxy", pod="1", project="a", model="m", type="input"}', values: '0+100x60'}
+      - {series: 'llm_proxy_tokens_total{namespace="prod", job="llm-proxy", pod="2", project="a", model="n", type="output"}', values: '0+50x60'}
+      - {series: 'llm_proxy_tokens_total{namespace="prod", job="llm-proxy", pod="1", project="gone", model="m", type="input"}', values: '0+10x60'}
+      - {series: 'llm_proxy_estimated_cost_usd_total{namespace="prod", job="llm-proxy", pod="1", project="a", model="m"}', values: '0+0.5x60'}
+      - {series: 'llm_proxy_estimated_cost_usd_total{namespace="prod", job="llm-proxy", pod="2", project="a", model="n"}', values: '0+0.25x60'}
+      - {series: 'llm_proxy_estimated_cost_usd_total{namespace="prod", job="llm-proxy", pod="1", project="gone", model="m"}', values: '0+1x60'}
+      - {series: 'llm_proxy_responses_without_price_total{namespace="prod", job="llm-proxy", pod="1", model="x"}', values: '0+1x60'}
+      - {series: 'llm_proxy_responses_without_price_total{namespace="prod", job="llm-proxy", pod="2", model="y"}', values: '0+1x60'}
+    promql_expr_test:
+      - expr: max by (project, name) (llm_proxy_project_info{namespace=~".*", job="llm-proxy", project=~".*"})
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{project="a", name="Team A"}', value: 1}
+          - {labels: '{project="unnamed"}', value: 1}
+      - expr: sum by (project) (increase(llm_proxy_api_requests_total{namespace=~".*", job="llm-proxy", project=~".*"}[1h]))
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{project="a"}', value: 180}
+          - {labels: '{project="gone"}', value: 60}
+          - {labels: '{project="none"}', value: 180}
+      - expr: sum by (project) (increase(llm_proxy_tokens_total{namespace=~".*", job="llm-proxy", project=~".*"}[1h]))
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{project="a"}', value: 9000}
+          - {labels: '{project="gone"}', value: 600}
+      - expr: sum by (project) (increase(llm_proxy_estimated_cost_usd_total{namespace=~".*", job="llm-proxy", project=~".*"}[1h]))
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{project="a"}', value: 45}
+          - {labels: '{project="gone"}', value: 60}
+      - expr: sum(increase(llm_proxy_responses_without_price_total{namespace=~".*", job="llm-proxy"}[1h])) or vector(0)
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{}', value: 120}
+      - expr: sum(increase(llm_proxy_responses_without_usage_total{namespace=~".*", job="llm-proxy", project=~".*"}[1h])) or vector(0)
+        eval_time: 1h
+        exp_samples:
+          - {labels: '{}', value: 0}
+
+  # The bar of a day is at its start, so the queries at 1d show the second day.
+  - name: cost per day
+    interval: 10m
+    input_series:
+      - {series: 'llm_proxy_estimated_cost_usd_total{namespace="prod", job="llm-proxy", pod="1", project="a", model="m"}', values: '0+1x144 144+2x143'}
+      - {series: 'llm_proxy_estimated_cost_usd_total{namespace="prod", job="llm-proxy", pod="2", project="b", model="m"}', values: '0+1x288'}
+    promql_expr_test:
+      # promtool loads the samples up to the latest eval_time. This line loads the second day.
+      - {expr: time(), eval_time: 2d, exp_samples: [{labels: '{}', value: 172800}]}
+      - expr: sum by (project) (increase(llm_proxy_estimated_cost_usd_total{namespace=~".*", job="llm-proxy", project=~".*"}[1d] offset -1d))
+        eval_time: 1d
+        exp_samples:
+          - {labels: '{project="a"}', value: 288}
+          - {labels: '{project="b"}', value: 144}
+      - expr: sum by (model) (increase(llm_proxy_estimated_cost_usd_total{namespace=~".*", job="llm-proxy", project=~".*"}[1d] offset -1d))
+        eval_time: 1d
+        exp_samples:
+          - {labels: '{model="m"}', value: 432}
+
+  - name: an outage in one namespace while another namespace works
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", status="502", source="proxy"}', values: '0+5x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", status="200", source="provider"}', values: '0+5x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="test", job="llm-proxy", pod="3", status="200", source="provider"}', values: '0+900x30'}
+    alert_rule_test:
+      - {alertname: LLMProxyErrors, eval_time: 9m}
+      - alertname: LLMProxyErrors
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: prod, job: llm-proxy}
+            exp_annotations:
+              summary: More than 10 percent of the requests to LLM Proxy fail
+              description: 50% of the requests to llm-proxy in the namespace prod have a 5xx status or end in the middle of the answer.
+      - {alertname: LLMProxyProviderRefusesProject, eval_time: 20m}
+
+  - name: broken streams
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", status="broken", source="provider"}', values: '0+2x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", status="200", source="provider"}', values: '0+6x30'}
+    alert_rule_test:
+      - alertname: LLMProxyErrors
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: prod, job: llm-proxy}
+            exp_annotations:
+              summary: More than 10 percent of the requests to LLM Proxy fail
+              description: 25% of the requests to llm-proxy in the namespace prod have a 5xx status or end in the middle of the answer.
+
+  # 429 for p1: two of three answers. p2 has exactly half, and "none" has only denials of the proxy itself.
+  - name: the provider refuses one project
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p1", status="429", source="provider"}', values: '0+1x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="p1", status="401", source="provider"}', values: '0+1x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p1", status="200", source="provider"}', values: '0+1x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p2", status="403", source="provider"}', values: '0+2x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p2", status="200", source="provider"}', values: '0+2x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="none", status="401", source="proxy"}', values: '0+9x30'}
+    alert_rule_test:
+      - alertname: LLMProxyProviderRefusesProject
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: prod, job: llm-proxy, project: p1}
+            exp_annotations:
+              summary: The provider refuses most requests of a project
+              description: The provider answers 66.67% of the requests of the project p1 with 401, 403 or 429. Check its API key, its quota and its rate limit at the provider.
+      - {alertname: LLMProxyErrors, eval_time: 20m}
+
+  # Two replicas with 30 requests per minute each, 3 percent errors and refusals, and a restart of pod 1 after 20 minutes.
+  - name: normal traffic with one restart
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="200", source="provider"}', values: '0+28x20 0+28x40'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="a", status="200", source="provider"}', values: '1000+28x61'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="502", source="proxy"}', values: '0+1x20 0+1x40'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="a", status="502", source="proxy"}', values: '50+1x61'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="429", source="provider"}', values: '0+1x20 0+1x40'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="a", status="429", source="provider"}', values: '50+1x61'}
+    promql_expr_test:
+      # Every state of both alerts since the start, also pending ones.
+      - {expr: 'count_over_time(ALERTS[1h])', eval_time: 1h}
+
+  # Each value repeats for 4 minutes. All requests of the project fail, but there are too few for an alert.
+  - name: one refused and one failed request every 4 minutes
+    interval: 1m
+    input_series:
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="429", source="provider"}', values: '1x3 2x3 3x3 4x3 5x3 6x3 7x3 8x3 9x3 10x3 11x3 12x3 13x3 14x3 15x3 16x3'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="a", status="502", source="proxy"}', values: '1x3 2x3 3x3 4x3 5x3 6x3 7x3 8x3 9x3 10x3 11x3 12x3 13x3 14x3 15x3 16x3'}
+    promql_expr_test:
+      - {expr: 'count_over_time(ALERTS[1h])', eval_time: 1h}

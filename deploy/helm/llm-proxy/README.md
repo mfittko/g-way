@@ -470,12 +470,16 @@ The chart supports optional Prometheus metrics scraping in two modes:
 | `metrics.serviceMonitor.labels` | Additional labels for ServiceMonitor (e.g., for Prometheus discovery) | `{}` |
 | `metrics.serviceMonitor.interval` | Scrape interval | `30s` |
 | `metrics.serviceMonitor.scrapeTimeout` | Scrape timeout | `10s` |
+| `metrics.prometheusRule.enabled` | Create a PrometheusRule with the alerts of [`rules/llm-proxy.yaml`](rules/llm-proxy.yaml) (requires Prometheus Operator and `metrics.enabled`) | `false` |
+| `metrics.prometheusRule.labels` | Additional labels, which must match the `ruleSelector` of your Prometheus | `{}` |
+
+[`examples/values-monitoring.yaml`](examples/values-monitoring.yaml) turns on the ServiceMonitor, the alerts and the dashboard. [Monitoring](../../../docs/deployment/helm.md#monitoring) describes this setup, the setup without the Prometheus Operator, each alert and the supported versions.
 
 **Note:** The application metrics endpoint is enabled by default via `ENABLE_METRICS=true` in the base `values.yaml`. The `metrics.*` values in this chart configure Prometheus scraping of that existing endpoint. `metrics.enabled` also turns on the project metrics.
 
 #### Project Metrics and the Ingress Check
 
-With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests, tokens and estimated cost by project ID and model name. A value in `env.ENABLE_PROJECT_METRICS` wins.
+With `metrics.enabled=true`, the chart sets `ENABLE_PROJECT_METRICS` to `"true"`. The metrics page then also shows the requests, tokens and estimated cost by project ID and model name, and the name of each project. A value in `env.ENABLE_PROJECT_METRICS` wins.
 
 The metrics page has no login. If the project metrics are on, the chart refuses to render when a path in `ingress.hosts` publishes the page `<METRICS_PATH>/prometheus`:
 
@@ -530,6 +534,8 @@ A ready-to-import Grafana dashboard is available in the `dashboards/` directory:
 
 The dashboard provides comprehensive operational visibility including:
 - Request rate, error rate, and uptime monitoring
+- Usage and estimated cost by project and model
+- Latency by model, errors by status and requests that the provider refuses
 - Cache performance metrics (hits, misses, bypass, stores)
 - Memory usage and Go runtime metrics
 - Garbage collection statistics
@@ -619,8 +625,8 @@ metrics:
 ```
 
 **Important:** The `labels` must match your Prometheus instance's `serviceMonitorSelector`. Common label examples:
-- `prometheus: kube-prometheus` (kube-prometheus-stack)
-- `release: prometheus` (Prometheus Operator)
+- `release: <name of the Helm release>` (kube-prometheus-stack)
+- `prometheus: kube-prometheus` (a Prometheus with this selector)
 
 #### Available Metrics
 
@@ -645,6 +651,7 @@ The `/metrics/prometheus` endpoint exposes:
 - `llm_proxy_estimated_cost_usd_total` - Estimated cost in US dollars by `project` and `model`
 - `llm_proxy_responses_without_price_total` - Answers with token counts and without a complete price by `model`
 - `llm_proxy_model_prices_timestamp_seconds` - Date of the built-in price list
+- `llm_proxy_project_info` - Name of each project by `project` and `name`
 
 **Go Runtime Metrics:**
 - `llm_proxy_goroutines` - Number of goroutines

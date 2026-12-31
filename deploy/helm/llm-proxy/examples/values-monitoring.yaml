@@ -1,0 +1,29 @@
+# Full monitoring with the kube-prometheus-stack. Add this file to your own values:
+#   helm upgrade llm-proxy deploy/helm/llm-proxy -f my-values.yaml -f deploy/helm/llm-proxy/examples/values-monitoring.yaml
+# docs/deployment/helm.md, section "Monitoring", describes the Prometheus settings and the setup without the operator.
+
+metrics:
+  # Also turns on the metrics by project and model
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      # Name of your Helm release of the kube-prometheus-stack
+      release: kube-prometheus-stack
+  prometheusRule:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+  grafanaDashboard:
+    enabled: true
+
+# The metrics page has no login, so the chart refuses an ingress path that publishes it, such as the default path "/".
+# These paths take effect only with ingress.enabled=true. A list replaces the list of another values file.
+ingress:
+  hosts:
+    - host: api.example.com
+      paths:
+        - path: /v1
+          pathType: Prefix
+        - path: /health
+          pathType: Exact

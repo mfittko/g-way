@@ -202,6 +202,10 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 		metricsRegistry: prometheus.NewRegistry(),
 	}
 	s.metricsRegistry.MustRegister(totalsCollector{s})
+	if cfg.EnableProjectMetrics && db != nil {
+		// The project store would decrypt each provider key.
+		s.metricsRegistry.MustRegister(newProjectCollector(db.ListProjects, projectInfoLimit, logger))
+	}
 
 	// Apply options
 	for _, opt := range opts {
