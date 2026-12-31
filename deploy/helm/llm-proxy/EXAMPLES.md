@@ -965,14 +965,14 @@ curl http://localhost:8080/metrics/prometheus
 
 ### Step 4: Configure Prometheus
 
-Ensure your Prometheus configuration includes Kubernetes service discovery:
+Ensure your Prometheus configuration includes Kubernetes service discovery. The role `endpoints` gives one target for each pod, which correct rates need with more than one replica:
 
 ```yaml
 # prometheus.yml
 scrape_configs:
   - job_name: 'kubernetes-services'
     kubernetes_sd_configs:
-      - role: service
+      - role: endpoints
     relabel_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
@@ -981,11 +981,14 @@ scrape_configs:
         action: replace
         target_label: __metrics_path__
         regex: (.+)
-      - source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
+      # The port name of the llm-proxy service
+      - source_labels: [__meta_kubernetes_endpoint_port_name]
+        action: keep
+        regex: http
+      # The alert rules group by this label
+      - source_labels: [__meta_kubernetes_namespace]
         action: replace
-        target_label: __address__
-        regex: ([^:]+)(?::\d+)?;(\d+)
-        replacement: $1:$2
+        target_label: namespace
 ```
 
 ## Uninstalling

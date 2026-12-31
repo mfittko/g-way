@@ -470,7 +470,7 @@ The chart supports optional Prometheus metrics scraping in two modes:
 | `metrics.serviceMonitor.labels` | Additional labels for ServiceMonitor (e.g., for Prometheus discovery) | `{}` |
 | `metrics.serviceMonitor.interval` | Scrape interval | `30s` |
 | `metrics.serviceMonitor.scrapeTimeout` | Scrape timeout | `10s` |
-| `metrics.prometheusRule.enabled` | Create a PrometheusRule with the alerts of [`rules/llm-proxy.yaml`](rules/llm-proxy.yaml) (requires Prometheus Operator and `metrics.enabled`) | `false` |
+| `metrics.prometheusRule.enabled` | Create a PrometheusRule with the alerts of [`rules/llm-proxy.yaml`](rules/llm-proxy.yaml) (requires Prometheus Operator and `metrics.enabled`). The alerts need the project metrics and never fire when `env.ENABLE_PROJECT_METRICS` is `"false"` | `false` |
 | `metrics.prometheusRule.labels` | Additional labels, which must match the `ruleSelector` of your Prometheus | `{}` |
 
 [`examples/values-monitoring.yaml`](examples/values-monitoring.yaml) turns on the ServiceMonitor, the alerts and the dashboard. [Monitoring](../../../docs/deployment/helm.md#monitoring) describes this setup, the setup without the Prometheus Operator, each alert and the supported versions.

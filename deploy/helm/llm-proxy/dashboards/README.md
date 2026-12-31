@@ -167,6 +167,8 @@ scrape_configs:
     scrape_interval: 15s
 ```
 
+This static target fits only a single instance. With more than one replica, Prometheus needs one target for each pod, as in [Example 16](../EXAMPLES.md#example-16-vanilla-prometheus-with-annotations).
+
 For Kubernetes deployments using the LLM Proxy Helm chart with ServiceMonitor enabled:
 
 ```yaml

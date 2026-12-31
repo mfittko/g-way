@@ -569,6 +569,8 @@ scrape_configs:
     scrape_interval: 15s
 ```
 
+This static target fits only a single instance. With more than one replica, Prometheus needs one target for each pod. For Kubernetes, see [Monitoring](../deployment/helm.md#without-the-prometheus-operator).
+
 ### Example Queries
 
 ```promql

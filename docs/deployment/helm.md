@@ -359,7 +359,7 @@ The metrics page has no login and shows project IDs, project names and model nam
 
 ### Without the Prometheus Operator
 
-1. Set `metrics.enabled=true`. The service then has the `prometheus.io` annotations. If your Prometheus does not use them, add a [scrape configuration](../observability/instrumentation.md#prometheus-scrape-configuration).
+1. Set `metrics.enabled=true`. The service then has the `prometheus.io` annotations. Prometheus needs one target for each pod. With more than one replica, the address of the service as the target gives wrong numbers. If your Prometheus does not yet scrape each pod of an annotated service, add the scrape configuration of [Example 16](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/EXAMPLES.md#example-16-vanilla-prometheus-with-annotations).
 2. Start Prometheus with `--enable-feature=created-timestamp-zero-ingestion`.
 3. Copy [`rules/llm-proxy.yaml`](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/rules/llm-proxy.yaml) to your Prometheus server and add its path to `rule_files`.
 4. [Import the dashboard](https://github.com/mfittko/gway/blob/main/deploy/helm/llm-proxy/dashboards/README.md#importing-the-dashboard) into Grafana.
