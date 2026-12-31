@@ -8,6 +8,28 @@ New entries go to a file in [`changes/`](changes/README.md). A release moves the
 
 ---
 
+## v0.4.0 (January 01, 2027)
+
+### Changed
+
+- Breaking: the provider no longer receives `traceparent`, `tracestate` and `baggage`. An upstream gateway cannot continue the trace, see [API Security](docs/deployment/security.md#api-security) (#58)
+- A pull request now adds its changelog entry as a new file in `changes/` and no longer edits `CHANGELOG.md` (#92)
+- Kubernetes restarts a container during a database migration only after 10 minutes, not after 70 to 100 seconds (#94)
+- Breaking: if your `livenessProbe` is removed or allows a start above 10 minutes, set `startupProbe`, see [Health Checks](deploy/helm/llm-proxy/README.md#health-checks) (#94)
+
+### Added
+
+- The Grafana dashboard adds up all replicas and shows usage and estimated cost by project and model, latency by model, errors by status, and refused requests by project (#57)
+- Helm `metrics.prometheusRule.enabled` creates two alerts, see [Monitoring](docs/deployment/helm.md#monitoring) (#57)
+- With `ENABLE_PROJECT_METRICS=true`, the metrics page also shows the name of each project (#57)
+- The dashboard supports Grafana 12.3.0 and Prometheus 3.8.1 or newer (#57)
+- With `ENABLE_PROJECT_METRICS=true`, the metrics page shows the [estimated cost](docs/observability/instrumentation.md#estimated-cost) in US dollars by project and model (#57)
+- `MODEL_PRICES` and Helm `metrics.modelPrices` set own prices. An [invalid value](docs/getting-started/configuration.md#metrics-and-monitoring) stops the start (#57)
+
+### Fixed
+
+- Links in the documentation lead to existing pages (#98)
+
 ## v0.3.0 (December 31, 2026)
 
 ### Changed
