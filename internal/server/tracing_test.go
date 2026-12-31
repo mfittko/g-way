@@ -27,12 +27,21 @@ const (
 	tracedRoute   = "/v1/completions"
 )
 
-// traceEnv returns the settings of a traced server. The empty values keep the environment of the developer out.
-func traceEnv(endpoint string, more map[string]string) map[string]string {
-	env := map[string]string{
-		"OTEL_EXPORTER_OTLP_ENDPOINT": endpoint, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "", "OTEL_EXPORTER_OTLP_HEADERS": "",
-		"OTEL_RESOURCE_ATTRIBUTES": "", "OTEL_SERVICE_NAME": "", "OTEL_TRACES_SAMPLER": "", "OTEL_TRACES_SAMPLER_ARG": "",
+// TestMain keeps the OTEL_ variables of the developer out of all tests, because each server start reads them.
+func TestMain(m *testing.M) {
+	for _, entry := range os.Environ() {
+		if key, _, _ := strings.Cut(entry, "="); strings.HasPrefix(key, "OTEL_") {
+			if err := os.Unsetenv(key); err != nil {
+				panic(err)
+			}
+		}
 	}
+	os.Exit(m.Run())
+}
+
+// traceEnv returns the settings of a traced server.
+func traceEnv(endpoint string, more map[string]string) map[string]string {
+	env := map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": endpoint}
 	for key, value := range more {
 		env[key] = value
 	}
@@ -334,7 +343,7 @@ func TestTracing_FailedExportIsLoggedWithoutTheHeaders(t *testing.T) {
 	assert.NotContains(t, strings.ToLower(string(log)), "x-api-key")
 }
 
-func TestTracing_InvalidExporterSettingsStopTheStart(t *testing.T) {
+func TestTracing_InvalidExporterSettingsGiveNoProvider(t *testing.T) {
 	// The exporter refuses a certificate for an endpoint without TLS.
 	certificate := httptest.NewTLSServer(nil)
 	defer certificate.Close()
@@ -349,19 +358,46 @@ func TestTracing_InvalidExporterSettingsStopTheStart(t *testing.T) {
 	assert.ErrorContains(t, err, "failed to create the trace exporter")
 }
 
-func TestTracing_MalformedEndpointStopsTheStart(t *testing.T) {
+func TestTracing_EndpointMustBeAnHTTPURLWithAHost(t *testing.T) {
 	for _, key := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"} {
-		for _, endpoint := range []string{"10.0.0.5:4318", "collector:4318"} {
+		for endpoint, valid := range map[string]bool{
+			"http://collector:4318":  true,
+			"https://collector:4318": true,
+			"10.0.0.5:4318":          false,
+			"collector:4318":         false,
+			"//collector:4318":       false,
+			"grpc://collector:4317":  false,
+			"http://:4318":           false,
+		} {
 			t.Run(key+" "+endpoint, func(t *testing.T) {
 				// The other variable is valid, so that each one has its own check.
 				for name, value := range traceEnv("http://127.0.0.1:1", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:1", key: endpoint}) {
 					t.Setenv(name, value)
 				}
 				provider, err := newTracerProvider(context.Background(), zap.NewNop())
+				if valid {
+					require.NoError(t, err)
+					require.NotNil(t, provider)
+					require.NoError(t, provider.Shutdown(context.Background()))
+					return
+				}
 				assert.Nil(t, provider)
 				require.ErrorContains(t, err, key+" ")
 				assert.NotContains(t, err.Error(), endpoint)
 			})
 		}
 	}
+}
+
+func TestTracing_ProxyServesRequestsWithAMalformedEndpoint(t *testing.T) {
+	logFile := filepath.Join(t.TempDir(), "log")
+	p := newConfiguredProxy(t, traceEnv("collector:4317", map[string]string{"LOG_FILE": logFile}))
+	assert.Nil(t, p.srv.tracerProvider)
+	p.sendTraceparent("")
+	require.NoError(t, p.srv.Shutdown(context.Background()))
+	log, err := os.ReadFile(logFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(log), `"level":"error"`)
+	assert.Contains(t, string(log), "OTEL_EXPORTER_OTLP_ENDPOINT")
+	assert.NotContains(t, string(log), "collector:4317")
 }

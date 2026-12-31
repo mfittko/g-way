@@ -28,9 +28,10 @@ func newTracerProvider(ctx context.Context, logger *zap.Logger) (*sdktrace.Trace
 		if value == "" {
 			continue
 		}
-		// The SDK ignores such a value and uses localhost. The error leaves the value out, because it can hold a password.
-		if endpoint, err := url.Parse(value); err != nil || endpoint.Host == "" {
-			return nil, fmt.Errorf("%s is not a URL with a scheme and a host", key)
+		// With another value, the SDK uses localhost or HTTPS. The error leaves the value out, because it can hold a password.
+		endpoint, err := url.Parse(value)
+		if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Hostname() == "" {
+			return nil, fmt.Errorf("%s is not an http or https URL with a host", key)
 		}
 		enabled = true
 	}

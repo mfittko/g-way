@@ -28,7 +28,7 @@ const (
 	clientTraceparent = "00-" + clientTraceID + "-b7ad6b7169203331-01"
 )
 
-// newTracedProxy returns a proxy with the spans on and the project metrics off.
+// newTracedProxy returns a proxy with the spans on. The project metrics are off unless configure turns them on.
 func newTracedProxy(t *testing.T, upstreamURL string, configure ...func(*ProxyConfig)) (*TransparentProxy, *tracetest.InMemoryExporter) {
 	t.Helper()
 	p := newMeteredProxy(t, upstreamURL, append([]func(*ProxyConfig){func(cfg *ProxyConfig) { cfg.ProjectMetrics = false }}, configure...)...)
@@ -235,6 +235,24 @@ func TestTracing_SpansOfARequest(t *testing.T) {
 		})
 	}
 	assert.Empty(t, scrape(t, p), "the spans do not turn the project metrics on")
+}
+
+func TestTracing_KeepsTheCostMetric(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(tracedUpstream))
+	defer upstream.Close()
+	p, exporter := newTracedProxy(t, upstream.URL, func(cfg *ProxyConfig) {
+		cfg.ProjectMetrics = true
+		cfg.ModelPrices = map[string]map[string]float64{"invented": {"input": 2, "cached_input": 0.5, "cache_write": 3, "output": 10}}
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"invented"}`))
+	req.Header.Set("Authorization", "Bearer "+observedToken)
+	req.Header.Set("X-Case", "usage")
+	p.Handler().ServeHTTP(httptest.NewRecorder(), req)
+
+	assert.Len(t, waitForSpans(t, exporter), 2)
+	assert.InDeltaMapValues(t, map[string]float64{
+		`llm_proxy_estimated_cost_usd_total{model="invented",project="p1"}`: (30*2 + 60*0.5 + 10*3 + 20*10) / 1e6,
+	}, added(nil, scrape(t, p), "llm_proxy_estimated_cost_usd_total"), 1e-12)
 }
 
 func TestTracing_ProviderSpanEndsWithTheLastByte(t *testing.T) {

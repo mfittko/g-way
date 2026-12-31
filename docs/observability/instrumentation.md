@@ -651,7 +651,7 @@ The proxy can send traces to any collector or backend that accepts OTLP over HTT
 
 ### Setup
 
-Set the address of the collector with its scheme and restart the proxy. The port for OTLP over HTTP is 4318 by convention.
+Set the address of the collector with its scheme and restart the proxy. The port for OTLP over HTTP is 4318 by convention. Each endpoint must be an `http` or `https` URL with a host. With any other value, for example `collector:4318`, the proxy logs an error and sends no traces.
 
 ```bash
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -746,7 +746,7 @@ A collector can sample by result, for example to keep all errors.
 
 ### From a Log Line to a Trace in Grafana
 
-With traces on, the proxy log lines that have a `request_id` also have the `trace_id`. At the level `info`, the proxy writes such a line only for a failed request. With a sampler that drops traces, a line can have the ID of a trace that the backend does not have.
+With traces on, the log lines of requests to `/v1/` that have a `request_id` also have the `trace_id`. At the level `info`, the proxy writes such a line only for a failed request to `/v1/`. The log lines of the management API have no `trace_id`. With a sampler that drops traces, a line can have the ID of a trace that the backend does not have.
 
 With Loki for the logs and Tempo for the traces, add a derived field to the Loki data source. The proxy must use `LOG_FORMAT=json`.
 

@@ -55,7 +55,7 @@ type Server struct {
 
 	metricsRegistry *prometheus.Registry // Own registry, so that the page has only the metrics of this program
 
-	tracerProvider  *sdktrace.TracerProvider // nil without an OTLP endpoint
+	tracerProvider  *sdktrace.TracerProvider // nil when the traces are off
 	traceFlushLimit time.Duration            // Time that Shutdown gives the last export of the traces
 }
 
@@ -477,7 +477,7 @@ func (s *Server) initializeAPIRoutes() error {
 		return fmt.Errorf("failed to register the proxy metrics: %w", err)
 	}
 	if s.tracerProvider, err = newTracerProvider(context.Background(), s.logger); err != nil {
-		return err
+		s.logger.Error("The proxy sends no traces", zap.Error(err)) // traces are optional
 	}
 	if s.tracerProvider != nil {
 		provider := s.config.DefaultAPIProvider
