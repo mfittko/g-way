@@ -908,7 +908,7 @@ The chart configures health probes with dedicated endpoints:
 
 All probes can be customized via `startupProbe`, `livenessProbe` and `readinessProbe` in values.yaml.
 
-- To raise the limit of the start, set `startupProbe.failureThreshold`. Each unit is 10 seconds. `startupProbe: null` removes the probe. With `helm upgrade --reuse-values`, the probe is missing until you set it.
+- To raise the limit of the start, set `startupProbe.failureThreshold`. Each unit is 10 seconds. `startupProbe: null` removes the probe. With `helm upgrade --reuse-values`, the probe is missing. Use `--reset-then-reuse-values` (Helm 3.14 or later).
 - The limit also applies if your `livenessProbe` is removed or allows more time.
 - During a long start, events with "Startup probe failed" are normal.
 - `helm upgrade --rollback-on-failure` (Helm 3: `--atomic`) stops a migration after `--timeout`, 5 minutes by default. Set for example `--timeout 15m`. Helm 4 rolls back after about 10 minutes in any case. For a longer migration, run `gway migrate up` with the new version before the update.
