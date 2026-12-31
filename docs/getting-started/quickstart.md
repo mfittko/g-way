@@ -37,7 +37,7 @@ go build -tags "postgres,mysql" -o gway ./cmd/gway
 3b) Start with Redis caching (optional)
 ```bash
 # Start Redis
-docker run -d --name redis -p 6379:6379 redis:alpine
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:alpine
 
 # Start proxy with caching
 HTTP_CACHE_ENABLED=true HTTP_CACHE_BACKEND=redis REDIS_ADDR=localhost:6379 ./gway server

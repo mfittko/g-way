@@ -183,7 +183,7 @@ The async event bus handles observability events for all API calls.
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `OBSERVABILITY_ENABLED` | bool | - | **Deprecated**: Event bus is always enabled |
+| `OBSERVABILITY_ENABLED` | bool | `true` | Write an event with the prompt and the answer of each API call to the event bus. With `false`, the proxy writes no events. |
 | `OBSERVABILITY_BUFFER_SIZE` | int | `1000` | Event buffer size (for in-memory backend) |
 | `OBSERVABILITY_MAX_REQUEST_BODY_BYTES` | int64 | `65536` | Max bytes of request body captured into observability events (does not affect proxying) |
 | `OBSERVABILITY_MAX_RESPONSE_BODY_BYTES` | int64 | `262144` | Max bytes of response body captured into observability events (does not affect proxying). A longer uncompressed event stream also keeps its last 16 KB. |

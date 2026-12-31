@@ -12,6 +12,10 @@ x-llm-proxy-base: &llm-proxy-base
   environment: &llm-proxy-env
     OPENAI_API_KEY: ${OPENAI_API_KEY}
     MANAGEMENT_TOKEN: ${MANAGEMENT_TOKEN}
+    # Without a value, an unset variable stays unset and the mounted .env still applies
+    ENCRYPTION_KEY:
+    REQUIRE_ENCRYPTION_KEY:
+    OBSERVABILITY_ENABLED:
     LOG_LEVEL: ${LOG_LEVEL:-info}
     ENABLE_METRICS: "true"
     PORT: ${PORT:-8080}
@@ -49,7 +53,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"  # Development only - remove or restrict for production
+      - "127.0.0.1:5432:5432"  # Development only - remove or restrict for production
     restart: unless-stopped
 
   postgres-test:
@@ -69,7 +73,7 @@ services:
     volumes:
       - postgres_test_data:/var/lib/postgresql/data
     ports:
-      - "55432:5432"  # Test-only Postgres; avoid clashing with dev instance
+      - "127.0.0.1:55432:5432"  # Test-only Postgres; avoid clashing with dev instance
     restart: unless-stopped
 
   # MySQL database service
@@ -91,7 +95,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     ports:
-      - "3306:3306"  # Development only - remove or restrict for production
+      - "127.0.0.1:3306:3306"  # Development only - remove or restrict for production
     restart: unless-stopped
 
   mysql-test:
@@ -112,7 +116,7 @@ services:
     volumes:
       - mysql_test_data:/var/lib/mysql
     ports:
-      - "33306:3306"  # Test-only MySQL; avoid clashing with dev instance
+      - "127.0.0.1:33306:3306"  # Test-only MySQL; avoid clashing with dev instance
     restart: unless-stopped
 
   # LLM Proxy service (uses PostgreSQL)
@@ -199,6 +203,7 @@ services:
       timeout: 5s
       retries: 3
     environment:
+      - MANAGEMENT_TOKEN
       - ADMIN_UI_API_BASE_URL=http://llm-proxy:8080
     depends_on:
       - llm-proxy
@@ -207,7 +212,7 @@ services:
     image: redis:8
     container_name: llm-proxy-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     restart: unless-stopped
     command: ["redis-server", "--loglevel", "debug"]
 
