@@ -369,6 +369,7 @@ func (p *TransparentProxy) processRequestHeaders(req *http.Request) {
 	// Remove headers that shouldn't be passed to the upstream
 	for _, header := range headersToRemove {
 		req.Header.Del(header)
+		req.Trailer.Del(header) // a chunked request can send the same names after its body
 	}
 
 	// Set X-Forwarded-For if configured to do so

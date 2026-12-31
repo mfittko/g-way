@@ -2462,6 +2462,33 @@ func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
 	}
 }
 
+func TestHandler_RemovesTraceTrailersOfTheClient(t *testing.T) {
+	var received http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // fills the trailers
+		received = r.Trailer.Clone()
+	}))
+	defer upstream.Close()
+	f := newCacheFixture(t, nil, func(cfg *ProxyConfig) { cfg.TargetBaseURL = upstream.URL })
+	// The middleware reads the body, and with it the trailers, before the provider call.
+	f.proxy.obsMiddleware = middleware.NewObservabilityMiddleware(
+		middleware.ObservabilityConfig{Enabled: true, EventBus: noopEventBus{}}, zap.NewNop())
+	server := httptest.NewServer(f.proxy.Handler())
+	defer server.Close()
+
+	// The body has no known length, so the client sends it in chunks.
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/test", io.NopCloser(strings.NewReader("prompt")))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+f.newToken("a", 0))
+	req.Trailer = http.Header{"Baggage": {"user=alice"}, "X-Checksum": {"c1"}}
+	resp, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, http.Header{"X-Checksum": {"c1"}}, received)
+}
+
 // unreadableBody fails the test when the proxy reads it.
 type unreadableBody struct{ t *testing.T }
 
