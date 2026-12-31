@@ -45,12 +45,16 @@ type requestMetrics struct {
 	running      prometheus.Gauge
 	tokens       *prometheus.CounterVec
 	withoutUsage *prometheus.CounterVec
+	cost         *prometheus.CounterVec
+	withoutPrice *prometheus.CounterVec
+	pricesDate   prometheus.GaugeFunc
+	prices       modelPrices
 
 	mu     sync.Mutex
 	models map[string]struct{} // names that the provider answered with a 2xx status
 }
 
-func newRequestMetrics() *requestMetrics {
+func newRequestMetrics(prices modelPrices) *requestMetrics {
 	histogram := func(name, help string) *prometheus.HistogramVec {
 		return prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: name, Help: help,
@@ -72,6 +76,16 @@ func newRequestMetrics() *requestMetrics {
 		withoutUsage: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "llm_proxy_responses_without_usage_total", Help: "Total number of successful provider answers without token counts",
 		}, []string{"project"}),
+		cost: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llm_proxy_estimated_cost_usd_total", Help: "Estimated cost of the reported tokens in US dollars",
+		}, []string{"project", "model"}),
+		withoutPrice: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "llm_proxy_responses_without_price_total", Help: "Total number of answers with token counts that have no complete price",
+		}, []string{"model"}),
+		pricesDate: prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name: "llm_proxy_model_prices_timestamp_seconds", Help: "Date of the built-in price list as a Unix time",
+		}, func() float64 { return float64(prices.Date.Unix()) }),
+		prices: prices,
 		models: map[string]struct{}{},
 	}
 }
@@ -80,7 +94,7 @@ func (m *requestMetrics) collectors() []prometheus.Collector {
 	if m == nil {
 		return nil
 	}
-	return []prometheus.Collector{m.requests, m.duration, m.firstByte, m.running, m.tokens, m.withoutUsage}
+	return []prometheus.Collector{m.requests, m.duration, m.firstByte, m.running, m.tokens, m.withoutUsage, m.cost, m.withoutPrice, m.pricesDate}
 }
 
 // Describe implements prometheus.Collector.

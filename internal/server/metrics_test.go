@@ -1,11 +1,15 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -26,6 +30,21 @@ func TestMetricsPage_LogsErrorsAtErrorLevel(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, rr.Code)
 	require.Equal(t, 1, logs.Len())
 	assert.Equal(t, zapcore.ErrorLevel, logs.All()[0].Level)
+}
+
+func TestMetricsPage_ShowsCostAndDateOfThePrices(t *testing.T) {
+	p := newConfiguredProxy(t, map[string]string{
+		"ENABLE_METRICS": "true", "METRICS_PATH": "/metrics", "ENABLE_PROJECT_METRICS": "true", "MODEL_PRICES": `{"m":{"input":3}}`,
+	})
+	require.Equal(t, http.StatusOK, p.send(http.MethodPost, "/v1/completions", p.token, `{"model":"m"}`).Code)
+
+	data, err := os.ReadFile("../proxy/model_prices.json")
+	require.NoError(t, err)
+	var list struct{ Date time.Time }
+	require.NoError(t, json.Unmarshal(data, &list))
+	page := p.send(http.MethodGet, "/metrics/prometheus", "", "").Body.String()
+	assert.Contains(t, page, fmt.Sprintf("\nllm_proxy_model_prices_timestamp_seconds %v\n", float64(list.Date.Unix())))
+	assert.Contains(t, page, fmt.Sprintf("\nllm_proxy_estimated_cost_usd_total{model=\"m\",project=%q} 3\n", p.project))
 }
 
 func TestMetricsPages(t *testing.T) {
@@ -52,10 +71,11 @@ func TestMetricsPages(t *testing.T) {
 		"llm_proxy_gc_next_bytes":              "gauge",
 	}
 	added := map[string]string{
-		"llm_proxy_api_requests_total":         "counter",
-		"llm_proxy_request_duration_seconds":   "histogram",
-		"llm_proxy_time_to_first_byte_seconds": "histogram",
-		"llm_proxy_requests_running":           "gauge",
+		"llm_proxy_api_requests_total":             "counter",
+		"llm_proxy_request_duration_seconds":       "histogram",
+		"llm_proxy_time_to_first_byte_seconds":     "histogram",
+		"llm_proxy_requests_running":               "gauge",
+		"llm_proxy_model_prices_timestamp_seconds": "gauge",
 	}
 	for _, tt := range []struct {
 		name, value string

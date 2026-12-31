@@ -169,7 +169,8 @@ The proxy exposes cache metrics via `Metrics()`:
 | `FlushInterval` | Streaming flush interval | `100ms` |
 | `HTTPCacheEnabled` | Enable response caching | `false` |
 | `EnforceProjectActive` | Require active project | `false` |
-| `ProjectMetrics` | Add the request and token metrics with the labels project, model, route, status, source and type, and add `stream_options.include_usage: true` to streamed chat completions that do not set it | `false` |
+| `ProjectMetrics` | Add the request, token and cost metrics with the labels project, model, route, status, source and type, and add `stream_options.include_usage: true` to streamed chat completions that do not set it | `false` |
+| `ModelPrices` | Entries that replace or add models of the built-in price list, in US dollars for one million tokens by model and token type | `nil` |
 | `MaxRequestSize` | Maximum request body size in bytes. `0` or less means no limit | `0` |
 
 ## Testing Guidance

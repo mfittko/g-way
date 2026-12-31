@@ -23,6 +23,15 @@ For a chart up to 0.2.0, set `image.tag` to the version without `v`, because the
 
 ### 1. Prepare the Release
 
+Before you start the release PR, update the built-in price list with its own pull request. The script needs `curl`, `jq` and network access:
+
+```bash
+make update-model-prices
+git diff internal/proxy/model_prices.json
+```
+
+Check each changed price in the diff against the price page of the provider. If the script fails, the old file stays. Run it again, or release with the old file.
+
 Before you create the tag, move the entries from `changes/` into `CHANGELOG.md` with a release PR. Start its branch from the current `origin/main`, and run the script from the root of the repository:
 
 ```bash

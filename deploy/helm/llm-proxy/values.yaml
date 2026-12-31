@@ -441,7 +441,12 @@ metrics:
   # This also sets ENABLE_PROJECT_METRICS=true, unless env.ENABLE_PROJECT_METRICS has a value.
   # The page then shows projects and models, and the chart refuses an ingress path that publishes it.
   enabled: false
-  
+
+  # Prices in US dollars for one million tokens. An entry replaces the whole built-in entry of a model.
+  # This sets MODEL_PRICES, unless env.MODEL_PRICES has a value. "input" is required for each model.
+  # Example: { gpt-6-luna: { input: 0.10, cached_input: 0.01, cache_write: 0.125, output: 0.50 } }
+  modelPrices: {}
+
   # Metrics endpoint path (must match METRICS_PATH + "/prometheus" in env)
   path: "/metrics/prometheus"
   

@@ -29,6 +29,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
    - Go 1.27 or higher
    - Docker and Docker Compose (for containerized development)
    - Git
+   - `jq` (`make test` needs it)
 
 2. **Setup**:
    ```bash

@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/rand"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -782,6 +783,57 @@ func TestNew_ManagementToken(t *testing.T) {
 			}
 			if tt.token != "" && strings.Contains(err.Error(), tt.token[:4]) {
 				t.Errorf("Error contains a part of the token: %v", err)
+			}
+		})
+	}
+}
+
+func TestNew_ModelPrices(t *testing.T) {
+	for _, tt := range []struct {
+		name, value string
+		want        map[string]map[string]float64
+		wantError   []string // nil: accepted
+	}{
+		{name: "empty"},
+		{name: "no models", value: `{}`, want: map[string]map[string]float64{}},
+		{name: "all types and only input", value: `{"m": {"input": 0.1, "cached_input": 0, "cache_write": 1.5e-1, "output": 2}, "n": {"input": 3}}`,
+			want: map[string]map[string]float64{"m": {"input": 0.1, "cached_input": 0, "cache_write": 0.15, "output": 2}, "n": {"input": 3}}},
+
+		{name: "no JSON", value: `m=1`, wantError: []string{"JSON object"}},
+		{name: "null", value: `null`, wantError: []string{"JSON object"}},
+		{name: "list", value: `[]`, wantError: []string{"JSON object"}},
+		{name: "trailing data", value: `{"m":{"input":1}} {}`, wantError: []string{"JSON object"}},
+		{name: "model null", value: `{"m":null}`, wantError: []string{`"m"`, "input"}},
+		{name: "model is a number", value: `{"m":1}`, wantError: []string{`"m"`, "input"}},
+		{name: "no input", value: `{"m":{"output":1}}`, wantError: []string{`"m"`, `"input"`}},
+		{name: "unknown key", value: `{"m":{"input":1,"batch":1}}`, wantError: []string{`"m"`, `"batch"`}},
+		{name: "key in the wrong case", value: `{"m":{"input":1,"Output":1}}`, wantError: []string{`"m"`, `"Output"`}},
+		{name: "negative price", value: `{"m":{"input":1,"output":-1}}`, wantError: []string{`"m"`, `"output"`}},
+		{name: "text price", value: `{"m":{"input":"1"}}`, wantError: []string{`"m"`, `"input"`}},
+		{name: "null price", value: `{"m":{"input":1,"cache_write":null}}`, wantError: []string{`"m"`, `"cache_write"`}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("MANAGEMENT_TOKEN", rand.Text())
+			t.Setenv("ENROLLMENT_KEY", "")
+			t.Setenv("ENABLE_PROJECT_METRICS", "false")
+			t.Setenv("MODEL_PRICES", tt.value)
+			cfg, err := New()
+			if tt.wantError == nil {
+				if err != nil {
+					t.Fatalf("Expected no error, got %v", err)
+				}
+				if !reflect.DeepEqual(cfg.ModelPrices, tt.want) {
+					t.Errorf("Expected %v, got %v", tt.want, cfg.ModelPrices)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("Expected an error")
+			}
+			for _, want := range append(tt.wantError, "MODEL_PRICES", "Correct the entry or remove the variable") {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("Expected the error to contain %q, got %v", want, err)
+				}
 			}
 		})
 	}
