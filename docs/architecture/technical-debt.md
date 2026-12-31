@@ -123,7 +123,7 @@ This register tracks all known technical debt, workarounds, and future improveme
 
 **Status**: 🟢 Resolved via AWS infrastructure  
 **Impact**: LOW - AWS ALB handles path-based routing  
-**Location**: `cmd/proxy/admin.go`, `internal/admin/`  
+**Location**: `cmd/gway/admin.go`, `internal/admin/`  
 **GitHub Issue**: [#113](https://github.com/sofatutor/llm-proxy/issues/113) (closed)
 
 **Description**:
@@ -238,7 +238,7 @@ This register tracks all known technical debt, workarounds, and future improveme
 ### ✅ Event Loss Risk on Redis Event Bus (Completed December 30, 2026)
 
 **Status**: ✅ Fixed  
-**GitHub Issue**: [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/g-way/issues/36) (closed)
+**GitHub Issue**: [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/gway/issues/36) (closed)
 
 **Description**:
 - The Redis event bus uses Redis Streams with consumer groups
@@ -501,4 +501,4 @@ See [#174](https://github.com/sofatutor/llm-proxy/issues/174) (AWS ECS Epic) for
 - [#109](https://github.com/sofatutor/llm-proxy/issues/109) - Database Migration System ✅
 - [#110](https://github.com/sofatutor/llm-proxy/issues/110) - Distributed Rate Limiting ✅
 - [#111](https://github.com/sofatutor/llm-proxy/issues/111) - Cache Invalidation API ✅
-- [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/g-way/issues/36) - Durable Event Queue with Guaranteed Delivery ✅
+- [#112](https://github.com/sofatutor/llm-proxy/issues/112), [#36](https://github.com/mfittko/gway/issues/36) - Durable Event Queue with Guaranteed Delivery ✅

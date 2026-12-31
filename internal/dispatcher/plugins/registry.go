@@ -3,7 +3,7 @@ package plugins
 import (
 	"fmt"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/mfittko/gway/internal/dispatcher"
 )
 
 // PluginFactory is a function that creates a new plugin instance

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/token"
+	"github.com/mfittko/gway/internal/token"
 )
 
 // mockTokenStore is a mock implementation of token.TokenStore for testing.

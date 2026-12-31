@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/mfittko/gway/internal/audit"
 )
 
 // TokenValidator defines the interface for token validation

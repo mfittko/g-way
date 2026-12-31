@@ -262,8 +262,8 @@ See `server.go` for the full list of available template functions.
 package main
 
 import (
-    "github.com/sofatutor/llm-proxy/internal/admin"
-    "github.com/sofatutor/llm-proxy/internal/config"
+    "github.com/mfittko/gway/internal/admin"
+    "github.com/mfittko/gway/internal/config"
 )
 
 func main() {

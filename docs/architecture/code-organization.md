@@ -13,7 +13,7 @@ This document provides a comprehensive overview of the LLM Proxy codebase organi
 ```
 llm-proxy/
 ├── cmd/                    # Command-line applications
-│   ├── proxy/             # Main CLI application (gway)
+│   ├── gway/              # Main CLI application (gway)
 │   └── eventdispatcher/   # Standalone event dispatcher CLI
 ├── internal/              # Internal packages (not for external import)
 │   ├── server/            # HTTP server and lifecycle management [README](../../internal/server/README.md)
@@ -80,7 +80,7 @@ The codebase follows a clean architecture with well-defined layers and dependenc
 
 ### Layer 4: Application Layer
 
-**Location**: `cmd/proxy/`, `cmd/eventdispatcher/`
+**Location**: `cmd/gway/`, `cmd/eventdispatcher/`
 
 **Purpose**: CLI applications and configuration
 - Command-line interface definition

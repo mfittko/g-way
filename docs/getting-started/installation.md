@@ -21,14 +21,14 @@ This guide covers all methods to install and run the LLM Proxy.
 The fastest way to get started is with Docker:
 
 ```bash
-docker pull ghcr.io/sofatutor/llm-proxy:latest
+docker pull ghcr.io/mfittko/gway:latest
 mkdir -p ./llm-proxy/data
 docker run -d \
   --name llm-proxy \
   -p 8080:8080 \
   -v ./llm-proxy/data:/app/data \
   -e MANAGEMENT_TOKEN=your-secure-management-token \
-  ghcr.io/sofatutor/llm-proxy:latest
+  ghcr.io/mfittko/gway:latest
 ```
 
 Verify the installation:
@@ -49,7 +49,7 @@ Pull and run the official image:
 
 ```bash
 # Pull the latest image
-docker pull ghcr.io/sofatutor/llm-proxy:latest
+docker pull ghcr.io/mfittko/gway:latest
 
 # Create data directory for persistence
 mkdir -p ./llm-proxy/data
@@ -60,7 +60,7 @@ docker run -d \
   -p 8080:8080 \
   -v ./llm-proxy/data:/app/data \
   -e MANAGEMENT_TOKEN=your-secure-management-token \
-  ghcr.io/sofatutor/llm-proxy:latest
+  ghcr.io/mfittko/gway:latest
 ```
 
 #### With Redis Caching
@@ -81,7 +81,7 @@ docker run -d \
   -e HTTP_CACHE_BACKEND=redis \
   -e REDIS_ADDR=redis:6379 \
   --link redis \
-  ghcr.io/sofatutor/llm-proxy:latest
+  ghcr.io/mfittko/gway:latest
 ```
 
 #### Docker Image Tags
@@ -104,7 +104,7 @@ Create a `docker-compose.yml`:
 
 services:
   llm-proxy:
-    image: ghcr.io/sofatutor/llm-proxy:latest
+    image: ghcr.io/mfittko/gway:latest
     container_name: llm-proxy
     ports:
       - "8080:8080"
@@ -139,7 +139,7 @@ For production with caching and event logging:
 
 services:
   llm-proxy:
-    image: ghcr.io/sofatutor/llm-proxy:latest
+    image: ghcr.io/mfittko/gway:latest
     container_name: llm-proxy
     ports:
       - "8080:8080"
@@ -175,7 +175,7 @@ services:
     restart: unless-stopped
 
   logger:
-    image: ghcr.io/sofatutor/llm-proxy:latest
+    image: ghcr.io/mfittko/gway:latest
     container_name: llm-proxy-logger
     command: ["dispatcher", "--service", "file", "--endpoint", "/app/logs/events.jsonl"]
     volumes:
@@ -217,7 +217,7 @@ services:
     restart: unless-stopped
 
   llm-proxy:
-    image: ghcr.io/sofatutor/llm-proxy:latest
+    image: ghcr.io/mfittko/gway:latest
     container_name: llm-proxy
     ports:
       - "8080:8080"
@@ -265,8 +265,8 @@ Building from source requires Go 1.27.5 or later.
 
 ```bash
 # Clone the repository
-git clone https://github.com/sofatutor/llm-proxy.git
-cd llm-proxy
+git clone https://github.com/mfittko/gway.git
+cd gway
 
 # Install dependencies
 make dev-setup
@@ -276,13 +276,13 @@ make build
 
 # Or build with database support
 # With PostgreSQL support
-go build -tags postgres -o bin/gway ./cmd/proxy
+go build -tags postgres -o bin/gway ./cmd/gway
 
 # With MySQL support
-go build -tags mysql -o bin/gway ./cmd/proxy
+go build -tags mysql -o bin/gway ./cmd/gway
 
 # With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o bin/gway ./cmd/proxy
+go build -tags "postgres,mysql" -o bin/gway ./cmd/gway
 
 # The binary is created at ./bin/gway
 ```
@@ -319,7 +319,7 @@ DB_DRIVER=mysql DATABASE_URL=user:pass@tcp(host:port)/db?parseTime=true ./bin/gw
 
 ### Pre-built Binaries
 
-Pre-built binaries are available from [GitHub Releases](https://github.com/sofatutor/llm-proxy/releases).
+Pre-built binaries are available from [GitHub Releases](https://github.com/mfittko/gway/releases).
 
 #### Download and Install
 
@@ -329,7 +329,7 @@ VERSION=v1.0.0
 PLATFORM=linux-amd64
 
 curl -L -o llm-proxy.tar.gz \
-  "https://github.com/sofatutor/llm-proxy/releases/download/${VERSION}/llm-proxy-${PLATFORM}.tar.gz"
+  "https://github.com/mfittko/gway/releases/download/${VERSION}/llm-proxy-${PLATFORM}.tar.gz"
 
 # Extract
 tar -xzf llm-proxy.tar.gz

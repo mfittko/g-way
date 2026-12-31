@@ -33,7 +33,7 @@ References:
 
 ## Acceptance Criteria
 
-- GitHub Pages enabled for `main`/`docs/`; site accessible at `https://sofatutor.github.io/llm-proxy`.
+- GitHub Pages enabled for `main`/`docs/`; site accessible at `https://mfittko.github.io/gway`.
 - Navbar matches PRD; links and screenshots render correctly.
 - Coverage available at `/coverage/` and updated on each push to `main`.
 - Badges visible above the fold on homepage and in `README.md`.

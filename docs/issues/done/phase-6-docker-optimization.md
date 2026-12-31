@@ -23,7 +23,7 @@ Optimize the Dockerfile and containerization setup for the LLM proxy. This inclu
 - Volumes and health checks are properly configured
 - Security best practices are followed
 - Documentation and tests are updated accordingly 
-- CI builds and publishes multi-arch images to `ghcr.io/sofatutor/llm-proxy`
+- CI builds and publishes multi-arch images to `ghcr.io/mfittko/gway`
 
 ## Notes
 - Removed unnecessary `redis` package from runtime image; Redis runs as a separate service.

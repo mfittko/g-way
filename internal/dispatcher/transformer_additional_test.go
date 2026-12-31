@@ -9,7 +9,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/mfittko/gway/internal/eventbus"
 )
 
 // Covers gzip Content-Encoding with non-gzipped but valid JSON payload: should fall back to raw JSON

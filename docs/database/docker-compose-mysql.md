@@ -18,10 +18,10 @@ By default, the binary is built without MySQL support:
 
 ```bash
 # Build without MySQL support (smaller binary)
-go build ./cmd/proxy
+go build ./cmd/gway
 
 # Or with explicit flags
-go build -o gway ./cmd/proxy
+go build -o gway ./cmd/gway
 ```
 
 ### Build with MySQL Support
@@ -30,10 +30,10 @@ To enable MySQL support, use the `mysql` build tag:
 
 ```bash
 # Build with MySQL support
-go build -tags mysql ./cmd/proxy
+go build -tags mysql ./cmd/gway
 
 # Or with explicit flags
-go build -tags mysql -o gway ./cmd/proxy
+go build -tags mysql -o gway ./cmd/gway
 ```
 
 ### Docker Build Variants

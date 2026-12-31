@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
+	"github.com/mfittko/gway/internal/audit"
 )
 
 // enrollLimitKey names the single global bucket that limits POST /enroll.

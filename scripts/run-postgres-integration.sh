@@ -123,11 +123,11 @@ run_tests() {
     
     local test_exit_code=${PIPESTATUS[0]}
 
-    # Run the command test on its own, because the other tests of ./cmd/proxy expect SQLite
+    # Run the command test on its own, because the other tests of ./cmd/gway expect SQLite
     go test -v -race -tags=postgres,integration \
         -timeout=5m \
         -run '^TestMigrateEncryptPostgres' \
-        ./cmd/proxy \
+        ./cmd/gway \
         2>&1 | tee -a /tmp/postgres-integration-test.log
 
     local encrypt_exit_code=${PIPESTATUS[0]}

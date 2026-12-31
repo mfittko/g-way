@@ -1,7 +1,7 @@
 title: "LLM Proxy"
 description: "Open‑source reverse proxy for LLM APIs with withering tokens, management UI and observability"
-url: "https://sofatutor.github.io"
-baseurl: "/llm-proxy"
+url: "https://mfittko.github.io"
+baseurl: "/gway"
 
 # Use the Just the Docs remote theme for a modern documentation site.
 # See: https://just-the-docs.com/ for theme details.
@@ -31,7 +31,7 @@ exclude:
 
 # Auxiliary links shown in the top navigation bar
 aux_links:
-  "LLM Proxy on GitHub": "https://github.com/sofatutor/llm-proxy"
+  "LLM Proxy on GitHub": "https://github.com/mfittko/gway"
 
 # The navigation sidebar is built automatically from your pages.
 # To control the order of pages, add `nav_order` and `title` in each page's front matter.

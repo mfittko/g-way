@@ -7,7 +7,7 @@ This CLI tool provides a command-line interface for interacting with the LLM Pro
 To build the CLI tool:
 
 ```bash
-go build -o gway ./cmd/proxy
+go build -o gway ./cmd/gway
 ```
 
 ## Commands
@@ -159,7 +159,7 @@ Follow these steps in order to test the entire workflow:
 
 ```bash
 # Build the CLI tool
-go build -o gway ./cmd/proxy
+go build -o gway ./cmd/gway
 
 # Setup with your OpenAI API key (interactive mode)
 ./gway setup --interactive
@@ -272,7 +272,7 @@ kill $(cat tmp/server.pid)
 To run tests:
 
 ```bash
-go test ./cmd/proxy
+go test ./cmd/gway
 ```
 
 ## Notes

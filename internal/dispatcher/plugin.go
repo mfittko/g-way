@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/mfittko/gway/internal/eventbus"
 )
 
 // EventPayload represents the extended event format for external services

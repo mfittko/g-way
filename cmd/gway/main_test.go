@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/api"
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/mfittko/gway/internal/api"
+	"github.com/mfittko/gway/internal/eventbus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"

@@ -8,7 +8,7 @@ import (
 )
 
 func TestCLI_Help(t *testing.T) {
-	cmd := exec.Command("go", "run", "../cmd/proxy", "--help")
+	cmd := exec.Command("go", "run", "../cmd/gway", "--help")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("CLI --help failed: %v\nOutput: %s", err, string(output))
@@ -20,7 +20,7 @@ func TestCLI_Help(t *testing.T) {
 
 func TestCLI_Setup_NonInteractive(t *testing.T) {
 	outputFile := filepath.Join(t.TempDir(), "test.env")
-	cmd := exec.Command("go", "run", "../cmd/proxy", "setup", "--openai-key", "test-key", "--config", outputFile)
+	cmd := exec.Command("go", "run", "../cmd/gway", "setup", "--openai-key", "test-key", "--config", outputFile)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("CLI setup failed: %v\nOutput: %s", err, string(output))

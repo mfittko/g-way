@@ -8,8 +8,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
-	"github.com/sofatutor/llm-proxy/internal/utils"
+	"github.com/mfittko/gway/internal/dispatcher"
+	"github.com/mfittko/gway/internal/utils"
 )
 
 // FilePlugin implements file-based event logging

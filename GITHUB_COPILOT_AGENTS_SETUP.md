@@ -316,7 +316,7 @@ Start with in-memory for MVP. Add Redis as optional backend when:
 For issues or questions:
 
 - **GitHub Copilot Support**: https://support.github.com/
-- **Project Issues**: https://github.com/sofatutor/llm-proxy/issues
+- **Project Issues**: https://github.com/mfittko/gway/issues
 - **Documentation**: [.github/agents/README.md](.github/agents/README.md)
 
 ---

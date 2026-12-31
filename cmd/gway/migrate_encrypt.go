@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
-	"github.com/sofatutor/llm-proxy/internal/database"
-	"github.com/sofatutor/llm-proxy/internal/encryption"
+	"github.com/mfittko/gway/internal/database"
+	"github.com/mfittko/gway/internal/encryption"
 	"github.com/spf13/cobra"
 )
 

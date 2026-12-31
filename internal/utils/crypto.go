@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/sofatutor/llm-proxy/internal/obfuscate"
+	"github.com/mfittko/gway/internal/obfuscate"
 )
 
 // GenerateSecureToken generates a secure random token of the given length

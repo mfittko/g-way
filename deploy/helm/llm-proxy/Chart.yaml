@@ -15,9 +15,9 @@ keywords:
   - openai
   - api
 
-home: https://github.com/sofatutor/llm-proxy
+home: https://github.com/mfittko/gway
 sources:
-  - https://github.com/sofatutor/llm-proxy
+  - https://github.com/mfittko/gway
 
 maintainers:
   - name: sofatutor

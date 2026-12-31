@@ -25,7 +25,7 @@ MOUNTS?=-v $(PWD)/tmp/llm-proxy-data:/app/data
 all: test build
 
 build: | $(BINDIR)
-	$(GOBUILD) -o $(PROXY_BINARY) ./cmd/proxy
+	$(GOBUILD) -o $(PROXY_BINARY) ./cmd/gway
 	ln -sf gway $(PROXY_LINK)
 
 $(BINDIR):
@@ -131,7 +131,7 @@ docker-smoke:
 
 # API documentation
 swag:
-	swag init -g cmd/proxy/main.go -o api/swagger
+	swag init -g cmd/gway/main.go -o api/swagger
 
 # Development setup
 tools:

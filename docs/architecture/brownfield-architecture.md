@@ -37,7 +37,7 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 ## Quick Reference - Critical Files & Entry Points
 
 ### Main Entry Points
-- **Primary CLI**: `cmd/proxy/main.go` - Main gway command with all subcommands
+- **Primary CLI**: `cmd/gway/main.go` - Main gway command with all subcommands
 - **Event Dispatcher**: `cmd/eventdispatcher/main.go` - Standalone dispatcher service
 - **Server Startup**: `internal/server/server.go:New()` - HTTP server initialization
 
@@ -87,7 +87,7 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 ```
 llm-proxy/
 ├── cmd/
-│   ├── proxy/              # Main CLI (all user commands)
+│   ├── gway/               # Main CLI (all user commands)
 │   │   ├── main.go         # Entry point
 │   │   ├── server.go       # Server command
 │   │   ├── admin.go        # Admin UI command
@@ -487,15 +487,15 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 
 1. **Clone and Install**:
    ```bash
-   git clone https://github.com/sofatutor/llm-proxy.git
-   cd llm-proxy
+   git clone https://github.com/mfittko/gway.git
+   cd gway
    make deps  # or go mod download
    ```
 
 2. **Setup Configuration** (CRITICAL):
    ```bash
    # Interactive setup (recommended)
-   go run cmd/proxy/main.go setup --interactive
+   go run cmd/gway/main.go setup --interactive
    
    # This creates .env with MANAGEMENT_TOKEN and other settings
    ```
@@ -503,16 +503,16 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 3. **Start Server**:
    ```bash
    # Start proxy server (SQLite by default)
-   go run cmd/proxy/main.go server
+   go run cmd/gway/main.go server
    
    # Or with PostgreSQL
-   DB_DRIVER=postgres DATABASE_URL=postgres://... go run -tags postgres cmd/proxy/main.go server
+   DB_DRIVER=postgres DATABASE_URL=postgres://... go run -tags postgres cmd/gway/main.go server
    ```
 
 4. **Start Admin UI** (Optional):
    ```bash
    # In separate terminal
-   go run cmd/proxy/main.go admin --management-token $MANAGEMENT_TOKEN
+   go run cmd/gway/main.go admin --management-token $MANAGEMENT_TOKEN
    ```
 
 ### Build & Deployment Process (Actual)
@@ -523,7 +523,7 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 make build  # Creates bin/gway
 
 # Build with PostgreSQL support
-go build -tags postgres -o bin/gway ./cmd/proxy
+go build -tags postgres -o bin/gway ./cmd/gway
 
 # Build Docker image
 make docker-build  # Creates llm-proxy:latest

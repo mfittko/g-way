@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 )
 
 // mockProjectStore is a mock implementation of proxy.ProjectStore for testing.

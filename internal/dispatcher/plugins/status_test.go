@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
+	"github.com/mfittko/gway/internal/dispatcher"
+	"github.com/mfittko/gway/internal/eventbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"

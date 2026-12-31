@@ -12,14 +12,14 @@ kubectl create secret generic llm-proxy-secrets \
   --from-literal=MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
 
 # Install from OCI registry (replace <version> with actual release, e.g., 1.0.0)
-helm install llm-proxy oci://ghcr.io/sofatutor/charts/llm-proxy \
+helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy \
   --version <version> \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
 
-**Available versions:** See [GitHub Container Registry](https://github.com/sofatutor/llm-proxy/pkgs/container/llm-proxy) for all published chart versions.
+**Available versions:** See [GitHub Container Registry](https://github.com/mfittko/gway/pkgs/container/charts%2Fllm-proxy) for all published chart versions.
 
 **Note on Dependencies:** The chart includes an optional PostgreSQL dependency (disabled by default). OCI charts are published with dependencies included. If you enable `postgresql.enabled=true`, the PostgreSQL subchart will be available from the packaged chart.
 
@@ -34,7 +34,7 @@ kubectl create secret generic llm-proxy-secrets \
   --from-literal=MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
 
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
@@ -49,7 +49,7 @@ kubectl create secret generic llm-proxy-db \
   --from-literal=DATABASE_URL="postgres://user:pass@host:5432/db?sslmode=require"
 
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
@@ -59,8 +59,8 @@ helm install llm-proxy deploy/helm/llm-proxy \
 Or using the OCI registry:
 
 ```bash
-helm install llm-proxy oci://ghcr.io/sofatutor/charts/llm-proxy --version <version> \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy --version <version> \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
@@ -79,7 +79,7 @@ kubectl create secret generic llm-proxy-secrets \
   --from-literal=MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
 
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
@@ -89,7 +89,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **IMPORTANT:** Ensure your Docker image is built with PostgreSQL support:
 ```bash
-docker build --build-arg POSTGRES_SUPPORT=true -t ghcr.io/sofatutor/llm-proxy:latest .
+docker build --build-arg POSTGRES_SUPPORT=true -t ghcr.io/mfittko/gway:latest .
 ```
 
 ## Prerequisites
@@ -116,7 +116,7 @@ Then install the chart referencing this secret:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
@@ -127,7 +127,7 @@ For development/testing only, you can have the chart create the secret:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.create=true \
   --set-string secrets.data.managementToken="$(openssl rand -base64 32)"
@@ -145,7 +145,7 @@ SQLite is the default and suitable for development or single-instance deployment
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=sqlite
@@ -172,7 +172,7 @@ kubectl create secret generic llm-proxy-db \
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
@@ -193,7 +193,7 @@ helm dependency update deploy/helm/llm-proxy
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
@@ -233,7 +233,7 @@ kubectl create secret generic llm-proxy-db \
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
@@ -246,7 +246,7 @@ Deploy MySQL as part of the Helm release:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=mysql \
@@ -260,7 +260,7 @@ Or using the example values file:
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   -f deploy/helm/llm-proxy/examples/values-mysql.yaml \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set-string mysql.auth.rootPassword="$(openssl rand -base64 32)" \
   --set-string mysql.auth.password="$(openssl rand -base64 32)"
@@ -296,7 +296,7 @@ To use an external Redis instance:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
@@ -318,7 +318,7 @@ kubectl create secret generic redis-password \
 rm /tmp/redis-password.txt
 
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
@@ -331,7 +331,7 @@ For development or single-instance deployments without Redis:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.LLM_PROXY_EVENT_BUS="in-memory"
@@ -373,7 +373,7 @@ Example with NGINX Ingress and cert-manager:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set ingress.enabled=true \
@@ -431,7 +431,7 @@ Example with CPU-based autoscaling:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres \
@@ -525,7 +525,7 @@ If using the Grafana Helm chart with sidecar discovery enabled, you can automati
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true \
@@ -555,7 +555,7 @@ For Prometheus instances without the Prometheus Operator:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true
@@ -581,7 +581,7 @@ For clusters with Prometheus Operator installed:
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true \
@@ -781,7 +781,7 @@ kubectl create secret generic llm-proxy-encryption \
 3. Configure the chart to use it:
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.encryptionKey.existingSecret.name=llm-proxy-encryption

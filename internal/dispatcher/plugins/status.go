@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
+	"github.com/mfittko/gway/internal/dispatcher"
 )
 
 // statusError turns the HTTP status of a backend into the result of SendEvents.

@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/sofatutor/llm-proxy/internal/dispatcher"
-	"github.com/sofatutor/llm-proxy/internal/eventbus"
-	"github.com/sofatutor/llm-proxy/internal/logging"
+	"github.com/mfittko/gway/internal/dispatcher"
+	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/mfittko/gway/internal/logging"
 	"github.com/stretchr/testify/require"
 )
 

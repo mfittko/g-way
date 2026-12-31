@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/database/migrations"
+	"github.com/mfittko/gway/internal/database/migrations"
 
 	_ "github.com/lib/pq" // PostgreSQL driver
 )

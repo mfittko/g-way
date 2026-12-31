@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/sofatutor/llm-proxy/internal/middleware"
+	"github.com/mfittko/gway/internal/middleware"
 )
 
 // reportsUsage reports whether the proxy reads the token counts from the answer to r.

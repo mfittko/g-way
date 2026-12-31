@@ -8,19 +8,19 @@ nav_order: 2
 
 1) Build CLI
 ```bash
-go build -o gway ./cmd/proxy
+go build -o gway ./cmd/gway
 ```
 
 Or build with database support:
 ```bash
 # With PostgreSQL support
-go build -tags postgres -o gway ./cmd/proxy
+go build -tags postgres -o gway ./cmd/gway
 
 # With MySQL support
-go build -tags mysql -o gway ./cmd/proxy
+go build -tags mysql -o gway ./cmd/gway
 
 # With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o gway ./cmd/proxy
+go build -tags "postgres,mysql" -o gway ./cmd/gway
 ```
 
 2) Setup

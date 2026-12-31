@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/sofatutor/llm-proxy/internal/config"
-	"github.com/sofatutor/llm-proxy/internal/database"
+	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/database"
 )
 
 func TestBuildDatabaseConfig_DBDriverMySQL(t *testing.T) {

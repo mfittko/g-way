@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/sofatutor/llm-proxy/internal/database"
-	"github.com/sofatutor/llm-proxy/internal/database/migrations"
+	"github.com/mfittko/gway/internal/database"
+	"github.com/mfittko/gway/internal/database/migrations"
 	"github.com/spf13/cobra"
 )
 

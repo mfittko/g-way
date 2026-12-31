@@ -34,7 +34,7 @@ kubectl create secret generic llm-proxy-db \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres
@@ -163,7 +163,7 @@ kubectl wait --for=condition=Ready externalsecret/llm-proxy-secrets --timeout=60
 # Deploy the Helm chart
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=postgres
@@ -181,7 +181,7 @@ kubectl create secret generic llm-proxy-secrets \
 # Deploy with SQLite (default)
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=sqlite
 ```
@@ -196,7 +196,7 @@ If your existing secret uses different key names:
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=my-secrets \
   --set secrets.managementToken.existingSecret.key=TOKEN \
   --set secrets.databaseUrl.existingSecret.name=my-secrets \
@@ -211,7 +211,7 @@ Create a `production-values.yaml` file:
 ```yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
   pullPolicy: IfNotPresent
 
 replicaCount: 3
@@ -286,7 +286,7 @@ rm /tmp/redis-password.txt
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
   --set redis.external.db=0 \
@@ -315,7 +315,7 @@ For scaling with multiple replicas (requires Redis for event bus):
 # redis-scaling-values.yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
   pullPolicy: IfNotPresent
 
 replicaCount: 3
@@ -384,7 +384,7 @@ To upgrade an existing deployment:
 # Upgrade with new image version
 helm upgrade llm-proxy deploy/helm/llm-proxy \
   --reuse-values \
-  --set image.tag=v1.1.0
+  --set image.tag=1.1.0
 
 # Upgrade with new values file
 helm upgrade llm-proxy deploy/helm/llm-proxy -f production-values.yaml
@@ -432,7 +432,7 @@ kubectl create secret generic llm-proxy-secrets \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
@@ -478,7 +478,7 @@ rm /tmp/lunary-api-key.txt
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
@@ -525,7 +525,7 @@ rm /tmp/helicone-api-key.txt
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
@@ -568,7 +568,7 @@ rm /tmp/lunary-api-key.txt
 # production-with-dispatcher.yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
   pullPolicy: IfNotPresent
 
 replicaCount: 3
@@ -697,7 +697,7 @@ kubectl create secret generic llm-proxy-db \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres \
@@ -723,7 +723,7 @@ Or using a values file (recommended for production):
 # production-values.yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
 
 secrets:
   managementToken:
@@ -842,7 +842,7 @@ kubectl create secret generic llm-proxy-secrets \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true \
   --set metrics.serviceMonitor.enabled=true \
@@ -856,7 +856,7 @@ Or using a values file:
 # monitoring-values.yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
 
 secrets:
   managementToken:
@@ -942,7 +942,7 @@ kubectl create secret generic llm-proxy-secrets \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true
 ```

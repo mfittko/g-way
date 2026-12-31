@@ -41,7 +41,7 @@ See the **[Kubernetes / Helm Deployment Guide](helm.md)** for complete documenta
 
 Additional Helm chart references:
 
-- Install from OCI: `helm install llm-proxy oci://ghcr.io/sofatutor/llm-proxy --version <version>`
+- Install from OCI: `helm install llm-proxy oci://ghcr.io/mfittko/charts/llm-proxy --version <version>`
 - Chart source: `deploy/helm/llm-proxy`
 - Full chart documentation: [Helm Chart README](../../deploy/helm/llm-proxy/README.md)
 
@@ -52,7 +52,7 @@ kubectl create secret generic llm-proxy-secrets \
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
 
@@ -70,7 +70,7 @@ kubectl create secret generic llm-proxy-db \
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres
@@ -90,7 +90,7 @@ kubectl create secret generic llm-proxy-db \
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=mysql

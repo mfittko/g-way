@@ -46,7 +46,7 @@ For AWS-native deployments without existing K8s infrastructure, consider [AWS EC
 
 ## Quick Start Scenarios
 
-> **Note on chart path**: These examples use the local chart path `deploy/helm/llm-proxy`, which requires the repository to be checked out. If you prefer to install from the published OCI registry, replace `deploy/helm/llm-proxy` with `oci://ghcr.io/sofatutor/llm-proxy --version <version>` in the `helm install` commands below.
+> **Note on chart path**: These examples use the local chart path `deploy/helm/llm-proxy`, which requires the repository to be checked out. If you prefer to install from the published OCI registry, replace `deploy/helm/llm-proxy` with `oci://ghcr.io/mfittko/charts/llm-proxy --version <version>` in the `helm install` commands below.
 
 ### 1. SQLite (Single Instance, Development)
 
@@ -60,7 +60,7 @@ kubectl create secret generic llm-proxy-secrets \
 # Deploy with SQLite
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets
 ```
 
@@ -82,7 +82,7 @@ kubectl create secret generic llm-proxy-db \
 # Deploy with external PostgreSQL
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres
@@ -90,9 +90,9 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **Important**: If building images yourself, ensure PostgreSQL support is enabled:
 ```bash
-docker build --build-arg POSTGRES_SUPPORT=true -t your-registry/llm-proxy:v1.0.0 .
+docker build --build-arg POSTGRES_SUPPORT=true -t your-registry/llm-proxy:1.0.0 .
 ```
-Pre-built images from `ghcr.io/sofatutor/llm-proxy` include PostgreSQL support by default.
+Pre-built images from `ghcr.io/mfittko/gway` include PostgreSQL support by default.
 
 **⚠️ Production HA Note**: For high-availability deployments, use an external managed PostgreSQL service (Aurora, RDS, Cloud SQL, Azure Database). The in-cluster PostgreSQL option is for development/testing only and does not provide HA or automatic failover.
 
@@ -112,7 +112,7 @@ kubectl create secret generic llm-proxy-db \
 # Deploy with external MySQL
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=mysql
@@ -120,9 +120,9 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **Important**: If building images yourself, ensure MySQL support is enabled:
 ```bash
-docker build --build-arg MYSQL_SUPPORT=true -t your-registry/llm-proxy:v1.0.0 .
+docker build --build-arg MYSQL_SUPPORT=true -t your-registry/llm-proxy:1.0.0 .
 ```
-Pre-built images from `ghcr.io/sofatutor/llm-proxy` include MySQL support by default.
+Pre-built images from `ghcr.io/mfittko/gway` include MySQL support by default.
 
 **⚠️ Production HA Note**: For high-availability deployments, use an external managed MySQL service (Aurora MySQL, RDS MySQL, Cloud SQL MySQL, Azure Database for MySQL). The in-cluster MySQL option is for development/testing only and does not provide HA or automatic failover.
 
@@ -148,7 +148,7 @@ rm /tmp/redis-password.txt
 # Deploy with Redis
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres \
@@ -167,7 +167,7 @@ Expose the service via Ingress with automatic TLS:
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres \
@@ -192,7 +192,7 @@ Enable Horizontal Pod Autoscaler for automatic scaling:
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=postgres \
@@ -219,7 +219,7 @@ For production deployments, use a `values.yaml` file:
 # production-values.yaml
 image:
   repository: your-registry/llm-proxy
-  tag: v1.0.0
+  tag: 1.0.0
 
 secrets:
   managementToken:
@@ -294,7 +294,7 @@ kubectl create secret generic dispatcher-secrets \
 # Deploy with dispatcher for Lunary integration
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.0.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set redis.external.addr="redis.example.com:6379" \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
@@ -353,7 +353,7 @@ Upgrade an existing deployment:
 # Upgrade with new image version
 helm upgrade llm-proxy deploy/helm/llm-proxy \
   --reuse-values \
-  --set image.tag=v1.1.0
+  --set image.tag=1.1.0
 
 # Upgrade with new values file
 helm upgrade llm-proxy deploy/helm/llm-proxy -f production-values.yaml

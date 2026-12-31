@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 )
 
 var (

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sofatutor/llm-proxy/internal/audit"
-	"github.com/sofatutor/llm-proxy/internal/logging"
+	"github.com/mfittko/gway/internal/audit"
+	"github.com/mfittko/gway/internal/logging"
 	"go.uber.org/zap"
 )
 

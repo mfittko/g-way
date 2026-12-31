@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/sofatutor/llm-proxy/internal/proxy"
+	"github.com/mfittko/gway/internal/proxy"
 )
 
 // MockProjectStore is an in-memory implementation of ProjectStore for testing and development

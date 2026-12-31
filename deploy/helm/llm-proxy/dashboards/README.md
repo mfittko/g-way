@@ -91,7 +91,7 @@ If using the Grafana Helm chart with sidecar discovery enabled, you can automati
 
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=ghcr.io/sofatutor/llm-proxy \
+  --set image.repository=ghcr.io/mfittko/gway \
   --set image.tag=latest \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set metrics.enabled=true \
@@ -257,8 +257,8 @@ The dashboard is designed to be customizable. Common modifications:
 ## Support
 
 For issues or questions:
-- GitHub Issues: https://github.com/sofatutor/llm-proxy/issues
-- Documentation: https://github.com/sofatutor/llm-proxy/tree/main/docs
+- GitHub Issues: https://github.com/mfittko/gway/issues
+- Documentation: https://github.com/mfittko/gway/tree/main/docs
 
 ## License
 

@@ -431,7 +431,7 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 
 ## Project Directory Structure (Updated)
 
-- `cmd/proxy/`: Main CLI for the LLM Proxy. Contains all user/server commands (setup, server, openai chat, benchmark, etc.), tests, and documentation for the main CLI.
+- `cmd/gway/`: Main CLI for the LLM Proxy. Contains all user/server commands (setup, server, openai chat, benchmark, etc.), tests, and documentation for the main CLI.
 - `cmd/eventdispatcher/`: Standalone CLI tool for running the event dispatcher and writing events to a file (JSONL) or other backends.
 - `internal/`: Shared logic, server, config, token, database, etc.
 - `internal/middleware/instrumentation.go`: Instrumentation middleware emits events to the event bus
@@ -441,7 +441,7 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 **Rationale:**
 - Follows Go best practices and Single Responsibility Principle (SRP).
 - Avoids code duplication and confusion about command ownership.
-- Ensures all user/server/management/benchmark logic is in one place (`cmd/proxy/`).
+- Ensures all user/server/management/benchmark logic is in one place (`cmd/gway/`).
 
 - In-memory DB is only used for tests
 
