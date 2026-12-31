@@ -4,11 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TARGET=internal/proxy/model_prices.json
+# Each run has its own file. It is beside the target, so that mv is atomic.
+OUT="$TARGET.$$.tmp"
 FILE=model_prices_and_context_window.json
 TMP=$(mktemp -d)
 finish() {
     local status=$?
-    rm -rf "$TMP" "$TARGET.tmp"
+    rm -rf "$TMP" "$OUT"
     if [ "$status" -ne 0 ]; then
         echo "ERROR: ${TARGET} is unchanged. Run the script again, or keep the old file." >&2
     fi
@@ -53,5 +55,5 @@ def per_million($model):
     ($models | map("    \(.key | tojson): \(.value | tojson)") | join(",\n")),
     "  }",
     "}"
-  end' "$TMP/prices.json" > "$TARGET.tmp"
-mv "$TARGET.tmp" "$TARGET"
+  end' "$TMP/prices.json" > "$OUT"
+mv "$OUT" "$TARGET"
