@@ -361,6 +361,9 @@ func (p *TransparentProxy) processRequestHeaders(req *http.Request) {
 		"CF-IPCountry",             // Cloudflare headers
 		"X-Client-IP",              // Other proxies
 		"X-Original-Forwarded-For", // Chain of proxies
+		"Traceparent",              // Trace context stays inside
+		"Tracestate",               // Trace context stays inside
+		"Baggage",                  // Can hold user data
 	}
 
 	// Remove headers that shouldn't be passed to the upstream

@@ -92,6 +92,17 @@ The Dockerfile is configured to run as a non-root user:
 - Return appropriate error codes without leaking sensitive information
 - Implement request timeout to prevent DoS attacks
 
+The proxy removes these headers of the client before it sends a request to the provider. There is no setting for this.
+
+- Trace context: `traceparent`, `tracestate` and `baggage`. The `baggage` header can hold user data.
+- Client address: `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `X-Original-Forwarded-For`, `CF-Connecting-IP` and `CF-IPCountry`
+- Proxy token: `Authorization`. The proxy sets the provider key in its place.
+- Cache key: `X-Body-Hash`. Only the proxy sets this header.
+- Compression: `Accept-Encoding`, only for [four paths](../architecture/architecture.md#key-design-principles)
+- Connection: headers that apply to one connection, such as `Connection` and `Keep-Alive`
+
+The provider still receives an `X-Forwarded-For` header. It contains only the address that connects to the proxy. This is the address of the client if no load balancer or other proxy is in between.
+
 ## Logging and Monitoring
 
 ### Secure Logging
