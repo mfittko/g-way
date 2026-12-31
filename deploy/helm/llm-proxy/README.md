@@ -517,6 +517,8 @@ metrics:
     gpt-6-luna: {input: 0.10, cached_input: 0.01, cache_write: 0.125, output: 0.50}
 ```
 
+Set the prices in a values file or with `--set-json`. `--set` passes a decimal number such as `0.10` as text, and the server then refuses to start.
+
 The new pods do not start with an invalid entry, and their log names the model and the key. [Estimated Cost](../../../docs/observability/instrumentation.md#estimated-cost) describes the rules and what the estimate leaves out.
 
 #### Grafana Dashboard
