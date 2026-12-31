@@ -61,7 +61,7 @@ docker run -d \
 #### With Redis Caching
 ```bash
 # Start Redis
-docker run -d --name redis -p 6379:6379 redis:alpine
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:alpine
 
 # Start proxy with caching enabled
 docker run -d \
@@ -96,7 +96,7 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 - `AUDIT_LOG_FILE`: Audit log file path (default `./data/audit.log`)
 - `AUDIT_STORE_IN_DB`: Store audit events in database (default `true`)
 - `AUDIT_CREATE_DIR`: Create audit log directories (default `true`)
-- `OBSERVABILITY_ENABLED`: Deprecated; the async event bus is now always enabled
+- `OBSERVABILITY_ENABLED`: Write an event with the prompt and the answer of each API call to the event bus (default `true`). With `false`, the proxy writes no events
 - `OBSERVABILITY_BUFFER_SIZE`: Event buffer size for instrumentation events (default 1000)
 - `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `gway dispatcher --service file` instead, with its own `REDIS_CONSUMER_GROUP` if [another dispatcher service](docs/observability/instrumentation.md#multiple-dispatcher-services-fan-out) runs.
 
@@ -333,7 +333,7 @@ db:
   image: redis:7
   container_name: llm-proxy-redis
   ports:
-    - "6379:6379"
+    - "127.0.0.1:6379:6379"
   restart: unless-stopped
 ```
 
