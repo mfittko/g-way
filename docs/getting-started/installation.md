@@ -89,7 +89,7 @@ docker run -d \
 | Tag | Description |
 |-----|-------------|
 | `latest` | Latest stable release |
-| `vX.Y.Z` | Specific version (e.g., `v1.0.0`) |
+| `X.Y.Z` | Specific version (e.g., `1.0.0`) |
 | `main` | Latest build from main branch (unstable) |
 
 ### Docker Compose

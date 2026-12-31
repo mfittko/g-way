@@ -85,7 +85,7 @@ This document captures the brownfield reality of the LLM Proxy project as it exi
 ### Repository Structure (Actual)
 
 ```
-llm-proxy/
+gway/
 ├── cmd/
 │   ├── gway/               # Main CLI (all user commands)
 │   │   ├── main.go         # Entry point

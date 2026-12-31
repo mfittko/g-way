@@ -11,7 +11,7 @@ This document provides a comprehensive overview of the LLM Proxy codebase organi
 ## Directory Structure Overview
 
 ```
-llm-proxy/
+gway/
 ├── cmd/                    # Command-line applications
 │   ├── gway/              # Main CLI application (gway)
 │   └── eventdispatcher/   # Standalone event dispatcher CLI

@@ -468,7 +468,7 @@ sequenceDiagram
 | Trigger | Target | ECR Tag | ECS Deploy |
 |---------|--------|---------|------------|
 | Push to `main` | Staging (optional) | `sha-abc123`, `latest` | Configurable |
-| Tag `*-stable` | Production | `v1.2.3`, `stable` | Yes |
+| Tag `*-stable` | Production | `1.2.3`, `stable` | Yes |
 
 **Production deployment requires explicit `-stable` tag** (e.g., `v1.2.3-stable`).
 
