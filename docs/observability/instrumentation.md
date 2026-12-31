@@ -640,7 +640,7 @@ Import the dashboard into Grafana and configure it to use your Prometheus dataso
 
 ### Notes
 
-- The Prometheus endpoint is lightweight and has no external dependencies
+- By default, the Prometheus endpoint is lightweight and has no external dependencies. With `ENABLE_PROJECT_METRICS=true`, each scrape reads the project names from the database and waits at most 2 seconds for them
 - Metrics are in-memory and reset on server restart
 - Both JSON and Prometheus endpoints can be used simultaneously
 - No secrets are exposed in metrics output
