@@ -834,6 +834,25 @@ expect_project_metrics true "${WITH_INGRESS[@]}" --set env.METRICS_PATH=/interna
 expect_project_metrics refused:/internal "${WITH_INGRESS[@]}" --set env.METRICS_PATH=/internal/stats --set "${FIRST_PATH}.path=/internal"
 echo ""
 
+# Test MODEL_PRICES. $1 is the expected YAML value of the variable, or empty. The other arguments go to helm.
+expect_model_prices() {
+    local want=$1 got
+    shift
+    TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" "$@" 2>&1)
+    got=$(echo "$TEMPLATE_OUTPUT" | grep -A1 'name: MODEL_PRICES' | sed -n 's/.*value: //p' || true)
+    if [ "$got" != "$want" ]; then
+        echo "✗ Model prices with '$*': expected '${want}', got '${got}'" >&2
+        exit 1
+    fi
+    echo "✓ Model prices '${want}': $*"
+}
+echo "Testing the model prices..."
+MODEL_PRICES=(--set-json 'metrics.modelPrices={"gpt-6-luna":{"input":0.10,"output":2}}')
+expect_model_prices ''
+expect_model_prices '"{\"gpt-6-luna\":{\"input\":0.1,\"output\":2}}"' "${MODEL_PRICES[@]}"
+expect_model_prices '"{}"' "${MODEL_PRICES[@]}" --set-string 'env.MODEL_PRICES=\{\}'
+echo ""
+
 # Clean up mock chart if we created it
 if [ "$MOCK_CREATED" = true ]; then
     echo "Cleaning up mock postgresql subchart..."

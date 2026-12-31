@@ -451,6 +451,9 @@ The Prometheus endpoint exposes the following metrics:
 | `llm_proxy_requests_running` | gauge | none | Requests in progress |
 | `llm_proxy_tokens_total` | counter | `project`, `model`, `type` | Tokens that the provider reported |
 | `llm_proxy_responses_without_usage_total` | counter | `project` | Provider answers with a 2xx status and without token counts to `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, and all 2xx provider answers of `/v1/messages`. Other paths do not count |
+| `llm_proxy_estimated_cost_usd_total` | counter | `project`, `model` | [Estimated cost](#estimated-cost) of the reported tokens in US dollars |
+| `llm_proxy_responses_without_price_total` | counter | `model` | Answers with token counts that add no cost, because the model or one of their token types has no price |
+| `llm_proxy_model_prices_timestamp_seconds` | gauge | none | Date of the built-in price list as a Unix time |
 
 | Label | Values |
 |-------|--------|
@@ -470,6 +473,30 @@ The proxy reads the token counts from the answers to `POST` requests to the firs
 - The proxy searches the last 16 KB of an answer. In an answer of `/v1/responses`, the `metadata` of the client follows the usage. Very large metadata in a non-Latin script can push the usage out of this range, and the answer then counts as an answer without usage.
 - With `ENABLE_PROJECT_METRICS=true`, the proxy adds `stream_options.include_usage: true` to a streamed chat completion that does not set it, also when observability is off. The client then receives [one more chunk](#usage-of-streamed-chat-completions).
 - For the four paths, the proxy removes `Accept-Encoding` from the request, with any value of `ENABLE_PROJECT_METRICS`. The client receives an uncompressed answer. The provider can still send gzip to the proxy.
+
+#### Estimated Cost
+
+The proxy multiplies the reported tokens of an answer by the prices of the requested model. The prices are US dollars for one million tokens. The number is an estimate, and the invoice of the provider can differ.
+
+The built-in price list `internal/proxy/model_prices.json` holds the chat, embedding and responses models of OpenAI and Anthropic. It has no completion models of OpenAI, because LiteLLM lists `gpt-3.5-turbo-instruct`, `babbage-002` and `davinci-002` under another provider name. These models need an override. The list comes from [`model_prices_and_context_window.json`](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) of LiteLLM (MIT license). The file names the upstream commit and its date. `make update-model-prices` updates it before [each release](../release-process.md#1-prepare-the-release), and the proxy itself downloads no prices.
+
+`MODEL_PRICES` overrides or adds single models, for example to correct a price between two releases or to add a fine-tuned model:
+
+```bash
+MODEL_PRICES='{"gpt-6-luna": {"input": 0.10, "cached_input": 0.01, "cache_write": 0.125, "output": 0.50}}'
+```
+
+- An override replaces the whole entry of the model. `input` is required. An answer with a token type that is missing in the entry adds no cost.
+- The server does not start with an invalid value, also when `ENABLE_PROJECT_METRICS` is `false`. The error names the model and the key.
+- In the Helm chart, set `metrics.modelPrices`. A value in `env.MODEL_PRICES` wins.
+
+These rules apply to the calculation:
+
+- An exact model name wins. For a name without its own entry, the proxy removes a date suffix such as `-2026-12-01` and looks again. An override of `gpt-4o` therefore does not change `gpt-4o-2024-08-06`, which has its own entry in the built-in list. Override the dated name too.
+- If the model or one token type of the answer has no price, the whole answer adds no cost and counts in `llm_proxy_responses_without_price_total`.
+- A new price counts from the restart on. It does not change past cost.
+- The estimate uses the standard price. It leaves out service tiers, batch prices, the higher price above 272,000 input tokens, the 12-hour cache write price, audio tokens, regional surcharges, tool fees and the cost of aborted streams. Answers of `/v1/messages` add no cost, because the proxy does not read their usage.
+- The project is the smallest unit. Use one project for each app to see the cost of each app.
 
 #### Go Runtime Metrics
 
@@ -557,6 +584,9 @@ sum by (project, model) (rate(llm_proxy_api_requests_total[5m]))
 
 # Tokens of the last day by project, model and type (needs ENABLE_PROJECT_METRICS)
 sum by (project, model, type) (increase(llm_proxy_tokens_total[1d]))
+
+# Estimated cost of the last day in US dollars by project (needs ENABLE_PROJECT_METRICS)
+sum by (project) (increase(llm_proxy_estimated_cost_usd_total[1d]))
 
 # 95th percentile of the time to the first byte by model (needs ENABLE_PROJECT_METRICS)
 histogram_quantile(0.95, sum by (le, model) (rate(llm_proxy_time_to_first_byte_seconds_bucket[5m])))

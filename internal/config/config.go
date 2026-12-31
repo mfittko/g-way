@@ -3,9 +3,11 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,7 +93,9 @@ type Config struct {
 	// Monitoring
 	EnableMetrics        bool   // Whether to enable a lightweight metrics endpoint (provider-agnostic)
 	MetricsPath          string // Path for metrics endpoint
-	EnableProjectMetrics bool   // Whether the Prometheus page has the request and token metrics with projects and models
+	EnableProjectMetrics bool   // Whether the Prometheus page has the request, token and cost metrics with projects and models
+	// ModelPrices overrides built-in prices: US dollars for one million tokens by model and token type.
+	ModelPrices map[string]map[string]float64
 
 	// Cleanup
 	TokenCleanupInterval time.Duration // Interval for cleaning up expired tokens
@@ -262,8 +266,48 @@ func New() (*Config, error) {
 	if err := config.validateEnrollment(); err != nil {
 		return nil, err
 	}
+	prices, err := parseModelPrices(getEnvString("MODEL_PRICES", ""))
+	if err != nil {
+		return nil, fmt.Errorf("MODEL_PRICES %w. Correct the entry or remove the variable", err)
+	}
+	config.ModelPrices = prices
 
 	return config, nil
+}
+
+// parseModelPrices reads a JSON object such as {"gpt-6-luna": {"input": 0.1, "output": 0.5}}.
+// It decodes to any, because a typed map turns null into 0.
+func parseModelPrices(value string) (map[string]map[string]float64, error) {
+	if value == "" {
+		return nil, nil
+	}
+	var entries map[string]any
+	if err := json.Unmarshal([]byte(value), &entries); err != nil {
+		return nil, fmt.Errorf("must be a JSON object: %w", err)
+	}
+	if entries == nil {
+		return nil, fmt.Errorf("must be a JSON object and is null")
+	}
+	keys := []string{"input", "cached_input", "cache_write", "output"}
+	prices := map[string]map[string]float64{}
+	for model, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		if _, ok := fields["input"]; !ok {
+			return nil, fmt.Errorf("needs an object with the key \"input\" for the model %q", model)
+		}
+		prices[model] = map[string]float64{}
+		for key, field := range fields {
+			if !slices.Contains(keys, key) {
+				return nil, fmt.Errorf("has the unknown key %q for the model %q. The keys are %s", key, model, strings.Join(keys, ", "))
+			}
+			price, ok := field.(float64)
+			if !ok || price < 0 {
+				return nil, fmt.Errorf("must have a number of 0 or above in the key %q of the model %q", key, model)
+			}
+			prices[model][key] = price
+		}
+	}
+	return prices, nil
 }
 
 // exampleManagementToken is the value of MANAGEMENT_TOKEN in .env.example.

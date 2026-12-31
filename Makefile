@@ -1,4 +1,4 @@
-.PHONY: all build test test-coverage test-coverage-ci test-watch test-coverage-watch test-dev lint clean tools dev-setup db-setup run docker docker-build docker-run docker-smoke docker-stop swag test-benchmark coverage postgres-integration-test mysql-integration-test
+.PHONY: all build test test-coverage test-coverage-ci test-watch test-coverage-watch test-dev lint clean tools dev-setup db-setup run docker docker-build docker-run docker-smoke docker-stop swag test-benchmark coverage postgres-integration-test mysql-integration-test update-model-prices
 
 # Go parameters
 GOCMD=go
@@ -132,6 +132,10 @@ docker-smoke:
 # API documentation
 swag:
 	swag init -g cmd/gway/main.go -o api/swagger
+
+# Built-in price list (requires curl, jq and network access)
+update-model-prices:
+	@./scripts/update-model-prices.sh
 
 # Development setup
 tools:

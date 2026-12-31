@@ -97,9 +97,17 @@ func (m *requestMetrics) recordUsage(res *http.Response, info *callInfo) {
 		counts := tokenCounts(tail)
 		if len(counts) == 0 {
 			m.withoutUsage.WithLabelValues(info.project).Inc()
+			return
 		}
+		model := m.modelLabel(info.model)
 		for kind, count := range counts {
-			m.tokens.WithLabelValues(info.project, m.modelLabel(info.model), kind).Add(float64(count))
+			m.tokens.WithLabelValues(info.project, model, kind).Add(float64(count))
+		}
+		// The requested name has a price also when its label is "other".
+		if cost, ok := m.prices.cost(info.model, counts); ok {
+			m.cost.WithLabelValues(info.project, model).Add(cost)
+		} else {
+			m.withoutPrice.WithLabelValues(model).Inc()
 		}
 	}}
 }

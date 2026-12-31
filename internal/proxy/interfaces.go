@@ -109,8 +109,10 @@ type ProxyConfig struct {
 	// Project active guard configuration
 	EnforceProjectActive bool // Whether to enforce project active status
 
-	// ProjectMetrics adds the request and token metrics with the labels project, model, route, status, source and type
+	// ProjectMetrics adds the request, token and cost metrics with the labels project, model, route, status, source and type
 	ProjectMetrics bool
+	// ModelPrices replaces entries of the built-in price list: US dollars for one million tokens by model and token type
+	ModelPrices map[string]map[string]float64
 
 	// --- HTTP cache (global, opt-in; set programmatically, not via YAML) ---
 	// HTTPCacheEnabled toggles the proxy cache for GET/HEAD based on HTTP semantics

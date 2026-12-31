@@ -341,7 +341,7 @@ docker run --rm llm-proxy benchmark \
 ## Production Enhancements
 - Use PostgreSQL for scalability
 - Add HTTPS via reverse proxy
-- Optional metrics scraping/visualization (e.g., Prometheus/Grafana). Core features must not depend on any specific provider. `ENABLE_PROJECT_METRICS` adds request and token metrics by project and model with `prometheus/client_golang`.
+- Optional metrics scraping/visualization (e.g., Prometheus/Grafana). Core features must not depend on any specific provider. `ENABLE_PROJECT_METRICS` adds request, token and estimated cost metrics by project and model with `prometheus/client_golang`.
 - Clean up expired tokens periodically
 - Store secrets in a secure manager
 - Implement Redis-backed distributed rate limiting
