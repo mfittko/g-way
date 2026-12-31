@@ -80,8 +80,8 @@ Redis exporter dashboard for monitoring Redis used by LLM Proxy (e.g., event bus
 1. Open your Grafana instance
 2. Navigate to **Dashboards** → **Import**
 3. Click **Upload JSON file** and select `llm-proxy.json`
-4. Select your Prometheus datasource when prompted
-5. Click **Import**
+4. Click **Import**
+5. Select your Prometheus datasource in the **Datasource** list at the top of the dashboard
 
 ### Method 2: Provisioning via Grafana Configuration
 
@@ -209,6 +209,7 @@ The dashboard uses the following Prometheus metrics exposed by LLM Proxy:
 | `llm_proxy_gc_pause_total_seconds` | counter | Total GC pause time in seconds |
 
 `ENABLE_PROJECT_METRICS=true` adds the metrics below. The Helm chart sets it with `metrics.enabled`, and it then [refuses an ingress path that publishes the metrics page](../README.md#project-metrics-and-the-ingress-check). That check does not see an ingress outside the chart, a regular expression in a path, or a service of the type `LoadBalancer` or `NodePort`.
+
 | Metric | Type | Labels |
 |--------|------|--------|
 | `llm_proxy_api_requests_total` | counter | `project`, `model`, `route`, `status`, `source` |

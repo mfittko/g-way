@@ -1,5 +1,5 @@
-# Full monitoring with the kube-prometheus-stack. Add this file to your own values:
-#   helm upgrade llm-proxy deploy/helm/llm-proxy -f my-values.yaml -f deploy/helm/llm-proxy/examples/values-monitoring.yaml
+# Full monitoring with the kube-prometheus-stack. Put your own values last, so that they win:
+#   helm upgrade llm-proxy deploy/helm/llm-proxy -f deploy/helm/llm-proxy/examples/values-monitoring.yaml -f my-values.yaml
 # docs/deployment/helm.md, section "Monitoring", describes the Prometheus settings and the setup without the operator.
 
 metrics:
@@ -18,7 +18,8 @@ metrics:
     enabled: true
 
 # The metrics page has no login, so the chart refuses an ingress path that publishes it, such as the default path "/".
-# These paths take effect only with ingress.enabled=true. A list replaces the list of another values file.
+# These paths take effect only with ingress.enabled=true. If your own values set ingress.hosts, their list replaces
+# this one. It then needs the same paths with your host.
 ingress:
   hosts:
     - host: api.example.com

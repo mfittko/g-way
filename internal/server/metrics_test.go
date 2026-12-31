@@ -110,6 +110,7 @@ const chartDir = "../../deploy/helm/llm-proxy/"
 
 type dashboardPanel struct {
 	Title, Type     string
+	FieldConfig     struct{ Defaults struct{ Unit string } }
 	Options         struct{ Content string }
 	Targets         []struct{ Expr string }
 	Transformations []struct {
@@ -213,6 +214,8 @@ func TestDashboard_Cost(t *testing.T) {
 			assert.True(t, tested[values.Replace(target.Expr)], "promtool does not test %s", target.Expr)
 		}
 	}
+	// The unit "short" shows 1351 requests as 1 K.
+	assert.Equal(t, "locale", byTitle["Usage and Cost by Project"].FieldConfig.Defaults.Unit)
 	var join map[string]any
 	for _, transformation := range byTitle["Usage and Cost by Project"].Transformations {
 		if transformation.ID == "joinByField" {

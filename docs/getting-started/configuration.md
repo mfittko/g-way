@@ -339,7 +339,7 @@ See [API Configuration Guide](../guides/api-configuration.md) for detailed provi
 |----------|------|---------|-------------|
 | `ENABLE_METRICS` | bool | `true` | Enable metrics endpoints |
 | `METRICS_PATH` | string | `/metrics` | Base path for metrics endpoints (JSON at base, Prometheus at `<base>/prometheus`) |
-| `ENABLE_PROJECT_METRICS` | bool | `false` | Add the request, token and cost metrics by project and model to the Prometheus page |
+| `ENABLE_PROJECT_METRICS` | bool | `false` | Add the request, token and cost metrics by project and model, and the project names, to the Prometheus page |
 | `MODEL_PRICES` | JSON | empty | Prices in US dollars for one million tokens that replace or add models of the built-in price list, for example `{"gpt-6-luna": {"input": 0.10, "cached_input": 0.01, "cache_write": 0.125, "output": 0.50}}` |
 
 ### Available Metrics Endpoints

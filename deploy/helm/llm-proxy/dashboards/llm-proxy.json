@@ -556,7 +556,7 @@
       "type": "row"
     },
     {
-      "gridPos": {"h": 5, "w": 9, "x": 0, "y": 23},
+      "gridPos": {"h": 4, "w": 24, "x": 0, "y": 23},
       "id": 23,
       "options": {
         "content": "The cost is an estimate and not the invoice of the provider. It leaves out answers without a price and answers without usage.\n\nValues that a new series counted before its first scrape are missing, for example from a short job. To include them, start Prometheus with the feature flag `created-timestamp-zero-ingestion`.",
@@ -575,7 +575,7 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 5, "w": 4, "x": 9, "y": 23},
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 27},
       "id": 24,
       "targets": [
         {
@@ -597,7 +597,7 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 5, "w": 4, "x": 13, "y": 23},
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 27},
       "id": 25,
       "targets": [
         {
@@ -627,7 +627,7 @@
           }
         ]
       },
-      "gridPos": {"h": 5, "w": 7, "x": 17, "y": 23},
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 27},
       "id": 26,
       "targets": [
         {
@@ -657,7 +657,7 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28},
+      "gridPos": {"h": 7, "w": 12, "x": 0, "y": 31},
       "id": 27,
       "interval": "1d",
       "targets": [
@@ -682,7 +682,7 @@
         },
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
+      "gridPos": {"h": 7, "w": 12, "x": 12, "y": 31},
       "id": 28,
       "interval": "1d",
       "targets": [
@@ -700,15 +700,19 @@
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "description": "Sums of the selected time range. A deleted project has no name. The project ID \"none\" holds the requests that the proxy refused before or during the token check.",
       "fieldConfig": {
-        "defaults": {"decimals": 0, "unit": "short"},
+        "defaults": {"decimals": 0, "unit": "locale"},
         "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Project ID"},
+            "properties": [{"id": "custom.width", "value": 325}]
+          },
           {
             "matcher": {"id": "byName", "options": "Estimated Cost"},
             "properties": [{"id": "unit", "value": "currencyUSD"}, {"id": "decimals", "value": 2}]
           }
         ]
       },
-      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 36},
+      "gridPos": {"h": 7, "w": 24, "x": 0, "y": 38},
       "id": 29,
       "options": {"sortBy": [{"desc": true, "displayName": "Estimated Cost"}]},
       "targets": [

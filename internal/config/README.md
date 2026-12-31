@@ -189,7 +189,7 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `EnableMetrics` | `bool` | Enable metrics endpoint | `true` |
 | `MetricsPath` | `string` | Metrics endpoint path | `/metrics` |
-| `EnableProjectMetrics` | `bool` | Add request, token and cost metrics by project and model to the Prometheus page | `false` |
+| `EnableProjectMetrics` | `bool` | Add request, token and cost metrics by project and model, and the project names, to the Prometheus page | `false` |
 | `ModelPrices` | `map[string]map[string]float64` | Overrides of the built-in price list by model and token type, in US dollars for one million tokens | `nil` |
 
 ### Cleanup

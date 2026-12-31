@@ -349,13 +349,13 @@ The metrics page has no login and shows project IDs, project names and model nam
        enabled: true
    ```
 
-3. Add the file to your own values:
+3. If your own values set `ingress.hosts`, publish only the needed paths there, for example `/v1` and `/health`. The list in your own values replaces the list of the example. The chart refuses the path `/`.
+
+4. Put the file before your own values, so that your own values win:
 
    ```bash
-   helm upgrade llm-proxy deploy/helm/llm-proxy -f production-values.yaml -f values-monitoring.yaml
+   helm upgrade llm-proxy deploy/helm/llm-proxy -f values-monitoring.yaml -f production-values.yaml
    ```
-
-   The file also sets `ingress.hosts`. Change the host, or remove this part if your own values already publish only the needed paths.
 
 ### Without the Prometheus Operator
 

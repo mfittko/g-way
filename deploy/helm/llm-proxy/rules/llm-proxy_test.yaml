@@ -107,12 +107,14 @@ tests:
               summary: More than 10 percent of the requests to LLM Proxy fail
               description: 25% of the requests to llm-proxy in the namespace prod have a 5xx status or end in the middle of the answer.
 
-  # 429 for p1: two of three answers. p2 has exactly half, and "none" has only denials of the proxy itself.
+  # 401, 403 and 429 for p1: three of four answers. Without one of these codes, the rule sees half and stays silent.
+  # p2 has exactly half, and "none" has only denials of the proxy itself.
   - name: the provider refuses one project
     interval: 1m
     input_series:
       - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p1", status="429", source="provider"}', values: '0+1x30'}
       - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="p1", status="401", source="provider"}', values: '0+1x30'}
+      - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="2", project="p1", status="403", source="provider"}', values: '0+1x30'}
       - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p1", status="200", source="provider"}', values: '0+1x30'}
       - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p2", status="403", source="provider"}', values: '0+2x30'}
       - {series: 'llm_proxy_api_requests_total{namespace="prod", job="llm-proxy", pod="1", project="p2", status="200", source="provider"}', values: '0+2x30'}
@@ -124,7 +126,7 @@ tests:
           - exp_labels: {severity: warning, namespace: prod, job: llm-proxy, project: p1}
             exp_annotations:
               summary: The provider refuses most requests of a project
-              description: The provider answers 66.67% of the requests of the project p1 with 401, 403 or 429. Check its API key, its quota and its rate limit at the provider.
+              description: The provider answers 75% of the requests of the project p1 with 401, 403 or 429. Check its API key, its quota and its rate limit at the provider.
       - {alertname: LLMProxyErrors, eval_time: 20m}
 
   # Two replicas with 30 requests per minute each, 3 percent errors and refusals, and a restart of pod 1 after 20 minutes.

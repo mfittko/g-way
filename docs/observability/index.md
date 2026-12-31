@@ -26,6 +26,10 @@ Ready-to-import Grafana dashboards are available for visualizing LLM Proxy metri
 
 The operational dashboard (`llm-proxy.json`) includes:
 - Request rate, error rate, and uptime monitoring
+- Requests and tokens by project and model
+- Estimated cost per day by project and by model, and a table of usage and cost by project
+- Request duration and time to the first byte by model
+- Errors by status, and requests that the provider refuses by project
 - Cache performance metrics (hits, misses, bypass, stores)
 - Memory usage and Go runtime metrics
 - Garbage collection statistics
