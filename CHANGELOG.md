@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Common Changelog](https://common-changelog.org/).
 
-New entries go to "Unreleased". The versions v0.1.2, v0.1.3 and v0.1.4 have no entries.
+New entries go to a file in [`changes/`](changes/README.md). A release moves them into this file. The versions v0.1.2, v0.1.3 and v0.1.4 have no entries.
 
 ---
 
