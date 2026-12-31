@@ -1,1 +1,0 @@
-- A pull request now adds its changelog entry as a new file in `changes/` and no longer edits `CHANGELOG.md` (#92)
