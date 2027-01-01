@@ -152,7 +152,7 @@ Audit logging records security-sensitive operations for compliance.
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `AUDIT_ENABLED` | bool | `true` | Enable audit logging |
-| `AUDIT_LOG_FILE` | string | `./data/audit.log` | Audit log file path |
+| `AUDIT_LOG_FILE` | string | `./data/audit.log` | Audit log file path. An empty value turns only the file off |
 | `AUDIT_STORE_IN_DB` | bool | `true` | Store audit events in database |
 | `AUDIT_CREATE_DIR` | bool | `true` | Create audit log directories |
 

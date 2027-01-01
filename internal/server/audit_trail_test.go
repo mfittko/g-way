@@ -48,6 +48,23 @@ func (p *configuredProxy) auditEvents(action string) []map[string]any {
 	return answer.Events
 }
 
+func TestAuditTrail_DatabaseOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	p := newAuditedProxy(t, map[string]string{"AUDIT_LOG_FILE": "", "AUDIT_STORE_IN_DB": "true"})
+	assert.Len(t, p.auditEvents("project.create"), 1)
+	files, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, files, "the server writes no audit file")
+}
+
+func TestAuditTrail_NoTarget(t *testing.T) {
+	p := newConfiguredProxy(t, nil)
+	cfg := *p.srv.config
+	cfg.AuditEnabled, cfg.AuditLogFile, cfg.AuditStoreInDB = true, "", false
+	_, err := NewWithDatabase(&cfg, p.srv.tokenStore, p.srv.projectStore, p.srv.db)
+	require.ErrorContains(t, err, "audit is enabled, but has no target: set AUDIT_LOG_FILE or AUDIT_STORE_IN_DB=true, or turn the audit off with AUDIT_ENABLED=false")
+}
+
 func TestAuditTrail_TimeFilters(t *testing.T) {
 	p := newAuditedProxy(t, nil)
 	noon := time.Date(2026, 1, 31, 12, 0, 0, 0, time.UTC)

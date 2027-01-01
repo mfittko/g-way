@@ -285,6 +285,8 @@ AUDIT_LOG_FILE=""
 AUDIT_STORE_IN_DB=true
 ```
 
+An unset `AUDIT_LOG_FILE` has the default path. Only an empty value turns the file off. With an empty `AUDIT_LOG_FILE` and `AUDIT_STORE_IN_DB=false`, the audit has no target and the server does not start. To start it, set one of the two targets or `AUDIT_ENABLED=false`.
+
 #### Time Filters
 
 `GET /manage/audit` accepts `start_time` and `end_time` as RFC 3339 times, for example `2026-01-31T12:00:00Z`. Both limits belong to the result. Encode the `+` of an offset as `%2B`. Any other value gets the status 400.
