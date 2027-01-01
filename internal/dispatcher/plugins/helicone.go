@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/mfittko/gway/internal/dispatcher"
 )
@@ -21,11 +20,7 @@ type HeliconePlugin struct {
 
 // NewHeliconePlugin creates a new Helicone plugin
 func NewHeliconePlugin() *HeliconePlugin {
-	return &HeliconePlugin{
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
-	}
+	return &HeliconePlugin{client: newClient()}
 }
 
 // Init initializes the Helicone plugin with configuration
