@@ -31,7 +31,8 @@ func CalculateExpiration(duration time.Duration) *time.Time {
 		return nil // No expiration
 	}
 
-	expiry := time.Now().Add(duration)
+	// UTC, because PostgreSQL stores the clock time without its time zone
+	expiry := time.Now().UTC().Add(duration)
 	return &expiry
 }
 
