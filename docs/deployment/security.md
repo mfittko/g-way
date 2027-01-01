@@ -288,13 +288,14 @@ AUDIT_STORE_IN_DB=true
 #### Privacy and Data Protection
 
 **Token Obfuscation Guarantees:**
-- All tokens in audit logs are automatically obfuscated using a consistent pattern
+- Audit events mask the value of the field `token_id`, which holds the ID of a token
 - Original tokens are never stored in audit logs in plaintext
-- Obfuscation preserves prefix (e.g., `tok-`) and shows partial content for identification
-- For tokens with known prefixes (such as `tok-`, `sk-`, `api_`, `Bearer `, or `ghp_`): the obfuscation logic shows the first 4 and last 4 characters of the token, with asterisks in the middle.
-- Example: `tok-1234567890abcdef` becomes `tok-1234****cdef`
-- For tokens without a recognized prefix, the obfuscation may show only the first and last 2 characters, or fully mask the value depending on configuration.
-- Example: `abcd1234efgh5678` (no known prefix) becomes `ab********78`
+- The mask depends only on the length of the value. Prefixes and settings have no effect
+- Up to 4 characters: all characters become asterisks
+- 5 to 12 characters: the first 2 characters stay, and the rest become asterisks
+- More than 12 characters: the first 8 characters, `...` and the last 4 characters stay
+- Example: `tok-1234567890abcdef` becomes `tok-1234...cdef`
+- Example: `abcd1234efgh5678` becomes `abcd1234...5678`
 
 **No-Secrets Policy:**
 - API keys are never logged in audit events

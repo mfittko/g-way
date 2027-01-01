@@ -43,7 +43,7 @@ func GenerateToken() (string, error) {
 // It does not check if the token exists or is valid in the database.
 func ValidateTokenFormat(token string) error {
 	// Fast-path structural validation (avoid regex + decode double work).
-	// Tokens are: "sk-" + base64url(UUID bytes) where UUID is 16 bytes => 22 base64url chars.
+	// Tokens are: "sk-" + base64url(16 bytes) => 22 base64url chars.
 	if len(token) != len(TokenPrefix)+22 {
 		return ErrInvalidTokenFormat
 	}
@@ -63,7 +63,8 @@ func ValidateTokenFormat(token string) error {
 	return nil
 }
 
-// DecodeToken extracts the UUID from a token string.
+// DecodeToken checks the prefix, decodes the base64url part and returns its 16 bytes as a uuid.UUID.
+// New tokens hold random bytes. Only tokens of earlier versions hold a UUIDv7.
 func DecodeToken(token string) (uuid.UUID, error) {
 	// Check if the token has the correct prefix
 	if !strings.HasPrefix(token, TokenPrefix) {
@@ -79,7 +80,7 @@ func DecodeToken(token string) (uuid.UUID, error) {
 		return uuid.UUID{}, fmt.Errorf("failed to decode token: %w", err)
 	}
 
-	// Parse the UUID
+	// Copy the 16 bytes into a uuid.UUID. Any other length is an error.
 	var id uuid.UUID
 	if err := id.UnmarshalBinary(uuidBytes); err != nil {
 		return uuid.UUID{}, fmt.Errorf("failed to unmarshal UUID: %w", err)
