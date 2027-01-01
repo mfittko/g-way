@@ -4,14 +4,11 @@
 
 The token format will follow these principles:
 
-1. **Base Format**: UUID v7 (time-ordered UUID) from github.com/google/uuid
-   - Benefits: 
-     - Widely adopted standard
-     - Built-in cryptographic randomness
-     - Time-ordered for sortability
-     - Globally unique with no collision concerns
+1. **Base Format**: 16 bytes from `crypto/rand`
+   - The database holds a plain SHA-256 hash, so the token needs the full random value
+   - Earlier versions used a UUID v7, which has the same length and stays valid
 
-2. **String Representation**: Formatted as "sk-" + base64url(UUID) to:
+2. **String Representation**: Formatted as "sk-" + base64url(16 bytes) to:
    - Provide a namespace/prefix for our tokens (distinguishable)
    - Reduce token length compared to standard UUID string format
    - Make tokens URL-safe and easy to copy/paste
@@ -22,13 +19,12 @@ The token format will follow these principles:
    - Contains only URL-safe characters: [a-zA-Z0-9_-]
    - Impossible to guess or predict
    - Validates easily with a simple regex pattern
-   - Can be traced back to creation time (using UUID v7 timestamp)
 
 ## Validation Rules
 
 1. **Format Validation**:
    - Must match the pattern `^sk-[A-Za-z0-9_-]{22}$`
-   - Must be decodable to a valid UUID
+   - Must be decodable to 16 bytes
    - Must be the correct length
 
 2. **Existence Check**:
@@ -50,7 +46,7 @@ The token format will follow these principles:
 ## Token Generation
 
 1. **Generation Process**:
-   - Create a UUID v7 for built-in time ordering
+   - Read 16 bytes from `crypto/rand`
    - Convert to URL-safe base64 encoding
    - Add "sk-" prefix
    - Validate uniqueness in the database
@@ -86,7 +82,7 @@ The token format will follow these principles:
 ## Security Considerations
 
 1. **Token Entropy**:
-   - UUIDv7 provides 122 bits of entropy (74 random bits + 48 timestamp bits)
+   - 128 random bits
    - Impossible to brute force or predict
 
 2. **Protection Mechanisms**:

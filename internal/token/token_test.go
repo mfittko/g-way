@@ -44,6 +44,31 @@ func TestGenerateToken(t *testing.T) {
 	}
 }
 
+// A token holds 128 random bits. A fixed bit, for example of a UUID version or a time, keeps one value in all tokens.
+func TestGenerateToken_EveryBitIsRandom(t *testing.T) {
+	var ones [16]byte
+	zeros := ones
+	for i := 0; i < 200; i++ {
+		tok, err := GenerateToken()
+		if err != nil {
+			t.Fatalf("GenerateToken() error = %v", err)
+		}
+		id, err := DecodeToken(tok)
+		if err != nil {
+			t.Fatalf("DecodeToken() error = %v", err)
+		}
+		for j, b := range id {
+			ones[j] |= b
+			zeros[j] |= ^b
+		}
+	}
+	for j := range ones {
+		if ones[j] != 0xff || zeros[j] != 0xff {
+			t.Errorf("byte %d has a bit with the same value in all tokens", j)
+		}
+	}
+}
+
 func TestValidateTokenFormat(t *testing.T) {
 	tests := []struct {
 		name    string

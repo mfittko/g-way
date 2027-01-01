@@ -220,7 +220,7 @@ Internet → ALB (TLS via ACM) → ECS Fargate (1-4 tasks)
 - `revoke.go`: Soft deletion (sets `is_active = false`)
 
 **Critical Implementation Details**:
-- Tokens are UUIDv7 (time-ordered) but we DON'T extract timestamps
+- Tokens hold 128 random bits. Tokens of earlier versions hold a UUIDv7 in the same format
 - Cache uses min-heap for O(log n) eviction (optimized after review)
 - ✅ **Rate limiting is NOW distributed** via Redis (configurable)
 - Revocation is soft delete - tokens never truly deleted from database
@@ -392,11 +392,6 @@ With the AWS ECS deployment approach ([#174](https://github.com/sofatutor/llm-pr
 - **Impact**: Hard to understand package purpose and usage
 - **GitHub Issue**: [#115](https://github.com/sofatutor/llm-proxy/issues/115)
 - **Workaround**: Read code, check main docs
-
-#### 2. Token Timestamp Not Used (Priority 4)
-- **Status**: UUIDv7 has timestamp but we don't extract it
-- **Impact**: Could use for cache key generation, debugging
-- **Workaround**: Use `created_at` from database
 
 ---
 
@@ -617,7 +612,7 @@ go test -v ./internal/token/
 
 ### Token Security (Implemented)
 
-- **Generation**: UUIDv7 (cryptographically random)
+- **Generation**: 128 random bits from `crypto/rand`
 - **Storage**: Database (encryption at rest via AWS/Aurora)
 - **Transmission**: HTTPS via ALB (AWS handles TLS)
 - **Obfuscation**: Tokens obfuscated in logs (first 4 + last 4 chars)

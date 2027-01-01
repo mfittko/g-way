@@ -190,7 +190,7 @@ The logs contain:
 - The path of requests to `/v1/`, which can contain the ID of a file or an answer
 - The query string of requests to the admin UI, for example the search text of the audit page
 - Project names, project IDs and token IDs
-- Proxy tokens in masked form, for example in the entry `token created`
+- At the level `debug`, proxy tokens in masked form if the buffer for the usage counts is full
 - The run ID and the status of a failed delivery to Helicone
 - File paths and addresses from the configuration, for example the base URL of the provider and the endpoint of the dispatcher. Do not put a key into these addresses.
 
@@ -565,7 +565,7 @@ Without encryption (not recommended for production):
 
 With hashing enabled (automatic when `ENCRYPTION_KEY` is set):
 - Tokens are hashed using SHA-256 for database lookup
-- Original tokens are never stored in the database
+- Original tokens are never stored in the database. For tokens of earlier versions, see [Tokens From Earlier Versions](../security/encryption.md#tokens-from-earlier-versions)
 - Token validation uses the hash for lookup
 
 - **PII Handling**: Minimize storage of personally identifiable information

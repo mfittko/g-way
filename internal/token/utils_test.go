@@ -428,7 +428,7 @@ func TestObfuscateToken(t *testing.T) {
 		{
 			name:  "Without prefix",
 			token: "notprefix12345678901234",
-			want:  "notprefix12345678901234", // No obfuscation for tokens without prefix
+			want:  "****",
 		},
 		{
 			name:  "Empty token",

@@ -88,35 +88,6 @@ This register tracks all known technical debt, workarounds, and future improveme
 
 ---
 
-### 4. Token Timestamp Not Extracted from UUIDv7
-
-**Status**: 🟢 Low priority, optimization opportunity  
-**Impact**: LOW - Could use for debugging and cache keys  
-**Location**: `internal/token/token.go`  
-**GitHub Issue**: [#116](https://github.com/sofatutor/llm-proxy/issues/116) (included in optimizations)
-
-**Description**:
-- Tokens use UUIDv7 which includes timestamp
-- Timestamp is not extracted or used anywhere
-- Could be useful for cache key generation, debugging, or sorting
-- Currently use `created_at` from database instead
-
-**Workaround**:
-- Use `created_at` field from database
-- UUIDv7 timestamp is redundant but harmless
-
-**Effort Estimate**: 2-3 days
-- Implement UUIDv7 timestamp extraction
-- Add helper functions for timestamp access
-- Update tests
-- Document usage and limitations
-
-**References**:
-- Brownfield architecture: "Token Timestamp Not Used" section
-- Code comment in `internal/token/token.go`
-
----
-
 ## Priority 4: Deferred (Future Considerations)
 
 ### 6. Admin UI on Separate Port (Non-Issue for AWS Deployment)
@@ -440,7 +411,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 
 - **Priority 1 (Critical)**: 0 items ✅ All resolved!
 - **Priority 2 (Important)**: 0 items (plus 1 non-issue via AWS)
-- **Priority 3 (Minor)**: 2 items
+- **Priority 3 (Minor)**: 1 item
 - **Priority 4 (Deferred)**: 3 items (plus 1 non-issue via AWS)
 - **Resolved**: 8 items
 - **Non-Issues (AWS handles)**: 2 items (HTTPS, Multi-port)

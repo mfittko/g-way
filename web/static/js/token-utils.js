@@ -41,8 +41,8 @@ function showCopyToast() {
     }
 }
 
-function revokeToken(tokenId, obfuscatedToken) {
-    if (confirm('Are you sure you want to revoke token ' + obfuscatedToken + '? This action cannot be undone.')) {
+function revokeToken(tokenId, projectName) {
+    if (confirm('Are you sure you want to revoke token ' + tokenId + ' of project "' + projectName + '"? This action cannot be undone.')) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.action = '/tokens/' + tokenId;
@@ -56,8 +56,8 @@ function revokeToken(tokenId, obfuscatedToken) {
     }
 }
 
-function reactivateToken(tokenId, obfuscatedToken) {
-    if (confirm('Are you sure you want to reactivate token ' + obfuscatedToken + '? This will make the token active again.')) {
+function reactivateToken(tokenId, projectName) {
+    if (confirm('Are you sure you want to reactivate token ' + tokenId + ' of project "' + projectName + '"? This will make the token active again.')) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.action = '/tokens/' + tokenId;
