@@ -303,11 +303,12 @@ func TestTransform_MalformedCachedTokensKeepsCounts(t *testing.T) {
 
 func TestTransform_IdentityMetadata(t *testing.T) {
 	payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{
-		Method: "POST", Path: "/v1/chat/completions", ProjectID: "p1", TokenID: "sk-abcde...wxyz",
+		Method: "POST", Path: "/v1/chat/completions", ProjectID: "p1", TokenID: "sk-abcde...wxyz", Incomplete: true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "p1", payload.Metadata["project_id"])
 	assert.Equal(t, "sk-abcde...wxyz", payload.Metadata["token_id"])
+	assert.Equal(t, true, payload.Metadata["incomplete"])
 }
 
 // An event that an earlier version stored in Redis Streams has no identity fields.

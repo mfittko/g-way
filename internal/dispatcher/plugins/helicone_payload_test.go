@@ -95,3 +95,17 @@ func TestHeliconePayloadFromEvent_Usage(t *testing.T) {
 		})
 	}
 }
+
+func TestHeliconePayloadFromEvent_Incomplete(t *testing.T) {
+	for incomplete, want := range map[bool]any{true: "true", false: nil} {
+		payload, err := heliconePayloadFromEvent(dispatcher.EventPayload{Metadata: map[string]any{"incomplete": incomplete}})
+		require.NoError(t, err)
+		encoded, err := json.Marshal(payload)
+		require.NoError(t, err)
+		var sent struct {
+			ProviderRequest struct{ Meta map[string]any }
+		}
+		require.NoError(t, json.Unmarshal(encoded, &sent))
+		assert.Equal(t, want, sent.ProviderRequest.Meta["incomplete"])
+	}
+}
