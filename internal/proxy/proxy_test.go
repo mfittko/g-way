@@ -1534,7 +1534,8 @@ func newTestProxyWithConfig(cfg ProxyConfig) *TransparentProxy {
 	stubStore := &stubProjectStore{}
 	logger := zap.NewNop()
 	if cfg.TargetBaseURL == "" {
-		cfg.TargetBaseURL = "https://api.example.com"
+		// A closed local port: an allowed request gets 502 at once and no test leaves the computer.
+		cfg.TargetBaseURL = "http://127.0.0.1:1"
 	}
 	p, _ := NewTransparentProxyWithLogger(cfg, stubValidator, stubStore, logger)
 	return p
