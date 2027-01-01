@@ -150,8 +150,8 @@ func finishRequestSpan(span trace.Span, info *callInfo, rec *metricsRecorder, co
 		span.SetAttributes(attribute.String("llm_proxy.project.id", info.project))
 	}
 	span.SetAttributes(attribute.String("llm_proxy.source", info.source))
-	// Before the header of the provider, errorHandler answers 408 to a client that left.
-	if clientGone && (!completed || rec.status == http.StatusRequestTimeout) {
+	// The proxy itself completes the answer to a client that left before the header of the provider, with any error status.
+	if clientGone && (!completed || info.source == sourceProxy) {
 		span.SetAttributes(attribute.Bool("llm_proxy.client_aborted", true))
 	}
 	if rec.status >= 500 || !completed && !clientGone {

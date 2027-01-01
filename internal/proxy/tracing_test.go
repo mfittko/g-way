@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -346,6 +347,77 @@ func TestTracing_ClientAbortEndsBothSpans(t *testing.T) {
 				require.Len(t, span.Events, 1, span.Name)
 				assert.Contains(t, fmt.Sprint(span.Events[0].Attributes), "net/http: abort Handler")
 			}
+		})
+	}
+}
+
+func TestTracing_ClientAbortInTheRequestBody(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		whitelist    map[string][]string
+		wantStatuses []int64
+	}{
+		{"param whitelist", map[string][]string{"model": {"gpt-4o"}}, []int64{400}},
+		{"no param whitelist", nil, []int64{408, 502}}, // the transport reports the cancel or the read error
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(metricsUpstream))
+			defer upstream.Close()
+			p, exporter := newTracedProxy(t, upstream.URL, func(cfg *ProxyConfig) { cfg.ParamWhitelist = tt.whitelist })
+			front := httptest.NewServer(p.Handler())
+			defer front.Close()
+
+			conn, err := net.Dial("tcp", front.Listener.Addr().String())
+			require.NoError(t, err)
+			_, err = io.WriteString(conn, "POST /v1/chat/completions HTTP/1.1\r\nHost: proxy\r\nAuthorization: Bearer "+observedToken+
+				"\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n"+`{"model":"gpt-4o",`)
+			require.NoError(t, err)
+			require.NoError(t, conn.Close())
+
+			spans := waitForSpans(t, exporter)
+			request := spans[len(spans)-1]
+			got := attributesOf(request)
+			assert.Equal(t, true, got["llm_proxy.client_aborted"])
+			assert.Equal(t, "proxy", got["llm_proxy.source"])
+			status, _ := got["http.response.status_code"].(int64)
+			assert.Contains(t, tt.wantStatuses, status)
+			wantCode := codes.Unset
+			if status >= 500 {
+				wantCode = codes.Error
+			}
+			assert.Equal(t, wantCode, request.Status.Code)
+		})
+	}
+}
+
+func TestTracing_ClientAbortDependsOnTheSource(t *testing.T) {
+	for _, tt := range []struct {
+		source      string
+		status      int
+		wantAborted any
+		wantCode    codes.Code
+	}{
+		{sourceProxy, 401, true, codes.Unset},
+		{sourceProxy, 503, true, codes.Error},
+		{sourceProvider, 200, nil, codes.Unset}, // the client left after the last byte
+		{sourceCache, 200, nil, codes.Unset},
+	} {
+		t.Run(fmt.Sprint(tt.source, " ", tt.status), func(t *testing.T) {
+			p, exporter := newTracedProxy(t, "http://127.0.0.1:1")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			handler := p.MetricsMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				callInfoFrom(r.Context()).source = tt.source
+				cancel()
+				w.WriteHeader(tt.status)
+			}))
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/files/file-1", nil).WithContext(ctx))
+
+			span := waitForSpans(t, exporter)[0]
+			got := attributesOf(span)
+			assert.Equal(t, tt.wantAborted, got["llm_proxy.client_aborted"])
+			assert.Equal(t, int64(tt.status), got["http.response.status_code"])
+			assert.Equal(t, tt.wantCode, span.Status.Code)
 		})
 	}
 }
