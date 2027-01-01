@@ -94,11 +94,11 @@ Click **Generate Token**. The new token is displayed.
 
 Generated tokens follow this format:
 ```
-sk-wt-xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+sk-xxxxxxxxxxxxxxxxxxxxxx
 ```
 
-- `sk-wt-` prefix indicates a withering token
-- Followed by random alphanumeric characters
+- `sk-` is the prefix
+- 22 random characters follow: letters, digits, `-` and `_`
 
 ## Viewing Token Details
 

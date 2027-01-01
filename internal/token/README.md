@@ -4,7 +4,7 @@
 
 The `token` package provides comprehensive token lifecycle management for the LLM Proxy. It handles:
 
-- Secure token generation using UUIDv7 (time-ordered)
+- Token generation from 128 random bits
 - Token validation with caching for performance
 - Token expiration and automatic revocation
 - Per-token rate limiting (in-memory and distributed)
@@ -82,11 +82,9 @@ stateDiagram-v2
 
 ## Token Generation
 
-Tokens use UUIDv7 which includes a timestamp component, making them time-ordered:
-
-- Format: `sk-` prefix + base64url-encoded UUIDv7 (22 chars)
+- Format: `sk-` prefix + 16 random bytes in base64url (22 chars)
 - Example: `sk-AYB2gH5xQZ1234567890ab`
-- Benefits: Sortable by creation time, globally unique, URL-safe
+- Earlier versions created a UUIDv7 in the same format. These tokens stay valid until they expire.
 
 ## Validation Flow
 

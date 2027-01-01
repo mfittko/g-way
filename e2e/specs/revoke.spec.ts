@@ -31,7 +31,7 @@ test.describe('Token and Project Revocation', () => {
     
     // Set up dialog handler for confirmation
     page.on('dialog', async dialog => {
-      expect(dialog.message()).toContain('revoke token');
+      expect(dialog.message()).toContain(`revoke token ${tokenId} of project "Revoke Test Project `);
       await dialog.accept();
     });
     
@@ -60,7 +60,7 @@ test.describe('Token and Project Revocation', () => {
     await page.goto(`/tokens/${tokenId}`);
     
     page.on('dialog', async dialog => {
-      expect(dialog.message()).toContain('revoke token');
+      expect(dialog.message()).toContain(`revoke token ${tokenId} of project "Revoke Test Project `);
       await dialog.accept();
     });
     

@@ -192,8 +192,6 @@ type TokenInfo struct {
 
 // GetTokenInfo creates a TokenInfo struct with token details
 func GetTokenInfo(token TokenData) TokenInfo {
-	// Use the canonical creation time from the database
-	// Note: UUIDv7 embeds a timestamp, but the library does not expose it; CreatedAt is the source of truth
 	creationTime := token.CreatedAt
 
 	info := TokenInfo{

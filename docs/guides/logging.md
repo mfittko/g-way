@@ -52,7 +52,7 @@ The proxy uses structured JSON logging via `internal/logging/logger.go`. All fie
 | `client_request_id` | string | `X-Request-ID` of the client, in the line `request started` of requests outside `/v1` |
 | `correlation_id` | string | Cross-service trace ID |
 | `project_id` | string | Project identifier |
-| `token_id` | string | Obfuscated token |
+| `token_id` | string | Token ID, or an obfuscated token at the level `debug` |
 | `client_ip` | string | Client IP address |
 | `method` | string | HTTP method |
 | `path` | string | Request URL path |

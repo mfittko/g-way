@@ -101,7 +101,7 @@ curl -X POST http://localhost:8080/manage/tokens \
 # Response includes the token (shown only once)
 {
   "id": "token-uuid",
-  "token": "sk-wt-xxxxxxxxxxxxxxxxxxxxxxxx",
+  "token": "sk-xxxxxxxxxxxxxxxxxxxxxx",
   "project_id": "<project-id>",
   "expires_at": "2024-01-02T10:00:00Z",
   "max_requests": 1000,
@@ -176,7 +176,7 @@ Tokens are used to authenticate proxy requests:
 ```bash
 # Use token to proxy a request to OpenAI
 curl -X POST http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer sk-wt-your-token-here" \
+  -H "Authorization: Bearer sk-your-token-here" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o",

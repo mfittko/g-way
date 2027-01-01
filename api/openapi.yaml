@@ -694,9 +694,9 @@ components:
       properties:
         token:
           type: string
-          format: uuid
-          description: The token value
-          example: "123e4567-e89b-12d3-a456-426614174000"
+          description: |
+            The full token in the answer that creates it. All other answers mask it. They contain
+            only `****` if the server stores token hashes.
         project_id:
           type: string
           format: uuid
