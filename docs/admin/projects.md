@@ -32,12 +32,6 @@ The list shows:
 - **Tokens**: Number of associated tokens
 - **Actions**: Edit, activate/deactivate
 
-### Filtering Projects
-
-Use the filter options to find specific projects:
-- Search by name
-- Filter by status (active/inactive)
-
 ## Creating a Project
 
 ### Step 1: Open Create Dialog

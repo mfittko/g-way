@@ -50,7 +50,7 @@ This CLI includes **token and project lifecycle management** APIs. While the ful
 - **Individual Token Management**: GET, PATCH (activate/deactivate), DELETE (revoke) operations
 - **Bulk Token Operations**: Revoke all tokens for a project
 - **Project Lifecycle Controls**: Activation/deactivation with audit trails
-- **Enhanced Filtering**: List tokens by project, active status, etc.
+- **Filtering**: List the tokens of a project
 
 **CLI Enhancement Opportunity:** Additional CLI commands for token listing, details, revocation, and project activation could be added in future releases.
 
@@ -434,11 +434,7 @@ curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
 
 # List tokens for specific project
 curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?project_id=123e4567-e89b-12d3-a456-426614174000"
-
-# List only active tokens
-curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?active_only=true"
+  "http://localhost:8080/manage/tokens?projectId=123e4567-e89b-12d3-a456-426614174000"
 ```
 
 **Token Details:**

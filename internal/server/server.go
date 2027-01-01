@@ -1256,9 +1256,16 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 
 		s.createToken(w, r, audit.ActorManagement, http.StatusOK, req.ProjectID, req.DurationMinutes, req.MaxRequests)
 	case http.MethodGet:
-		projectID := r.URL.Query().Get("projectId")
+		// A filter without effect shows the tokens of all projects, and the caller can revoke the wrong one.
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		projectID := query.Get("projectId")
+		if r.URL.RawQuery != "" && (err != nil || len(query) != 1 || len(query["projectId"]) != 1 || projectID == "") {
+			_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenList, audit.ActorManagement, audit.ResultFailure, r, requestID).
+				WithDetail("validation_error", "invalid query parameters"))
+			http.Error(w, `{"error":"the token list accepts only the query parameter projectId, once and with a value"}`, http.StatusBadRequest)
+			return
+		}
 		var tokens []token.TokenData
-		var err error
 		if projectID != "" {
 			tokens, err = s.tokenStore.GetTokensByProjectID(ctx, projectID)
 		} else {
