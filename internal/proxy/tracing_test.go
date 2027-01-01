@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -390,6 +391,45 @@ func TestTracing_ClientAbortInTheRequestBody(t *testing.T) {
 	}
 }
 
+func TestTracing_ReadTimeoutIsNoClientAbort(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		path         string
+		whitelist    map[string][]string
+		wantStatuses []int
+	}{
+		{"param whitelist", "/v1/chat/completions", map[string][]string{"model": {"gpt-4o"}}, []int{400}},
+		{"no param whitelist", "/v1/chat/completions", nil, []int{408, 502}}, // the transport reports the cancel or the read error
+		{"unread body", "/v1/files/file-1", nil, []int{408, 502}},            // the close of the body reads the rest
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p, exporter := newTracedProxy(t, "http://127.0.0.1:1", func(cfg *ProxyConfig) { cfg.ParamWhitelist = tt.whitelist })
+			front := httptest.NewUnstartedServer(p.Handler())
+			front.Config.ReadTimeout = 200 * time.Millisecond
+			front.Start()
+			defer front.Close()
+
+			conn, err := net.Dial("tcp", front.Listener.Addr().String())
+			require.NoError(t, err)
+			defer func() { _ = conn.Close() }()
+			require.NoError(t, conn.SetReadDeadline(time.Now().Add(testGuard)))
+			_, err = io.WriteString(conn, "POST "+tt.path+" HTTP/1.1\r\nHost: proxy\r\nAuthorization: Bearer "+observedToken+
+				"\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n"+`{"model":"gpt-4o",`)
+			require.NoError(t, err)
+			res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer func() { _ = res.Body.Close() }()
+			assert.Contains(t, tt.wantStatuses, res.StatusCode)
+
+			spans := waitForSpans(t, exporter)
+			got := attributesOf(spans[len(spans)-1])
+			assert.NotContains(t, got, "llm_proxy.client_aborted")
+			assert.Equal(t, "proxy", got["llm_proxy.source"])
+			assert.Equal(t, int64(res.StatusCode), got["http.response.status_code"])
+		})
+	}
+}
+
 func TestTracing_ClientAbortDependsOnTheSource(t *testing.T) {
 	for _, tt := range []struct {
 		source      string
@@ -400,7 +440,7 @@ func TestTracing_ClientAbortDependsOnTheSource(t *testing.T) {
 		{sourceProxy, 401, true, codes.Unset},
 		{sourceProxy, 503, true, codes.Error},
 		{sourceProvider, 200, nil, codes.Unset}, // the client left after the last byte
-		{sourceCache, 200, nil, codes.Unset},
+		{sourceCache, 200, true, codes.Unset},
 	} {
 		t.Run(fmt.Sprint(tt.source, " ", tt.status), func(t *testing.T) {
 			p, exporter := newTracedProxy(t, "http://127.0.0.1:1")

@@ -2,10 +2,14 @@ package proxy
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -151,7 +155,8 @@ func finishRequestSpan(span trace.Span, info *callInfo, rec *metricsRecorder, co
 	}
 	span.SetAttributes(attribute.String("llm_proxy.source", info.source))
 	// The proxy itself completes the answer to a client that left before the header of the provider, with any error status.
-	if clientGone && (!completed || info.source == sourceProxy) {
+	// It also completes a cached answer, because the cache path ignores a failed write.
+	if clientGone && (!completed || info.source != sourceProvider) {
 		span.SetAttributes(attribute.Bool("llm_proxy.client_aborted", true))
 	}
 	if rec.status >= 500 || !completed && !clientGone {
@@ -278,6 +283,16 @@ func (p *TransparentProxy) MetricsMiddleware() Middleware {
 					defer span.End()
 				}
 				r = r.WithContext(context.WithValue(ctx, ctxKeyCallInfo, info))
+				if span != nil && r.Body != nil {
+					body := &timeoutBody{ReadCloser: r.Body}
+					r.Body = body
+					info.clientErr = func() error {
+						if body.timedOut.Load() {
+							return nil
+						}
+						return clientCtx.Err()
+					}
+				}
 			}
 
 			completed := false
@@ -297,6 +312,32 @@ func (p *TransparentProxy) MetricsMiddleware() Middleware {
 			next.ServeHTTP(rec, r)
 			completed = true
 		})
+	}
+}
+
+// timeoutBody remembers that the read deadline of the server ended a read of the request body.
+// The server then cancels the request context, as it does when the client leaves.
+type timeoutBody struct {
+	io.ReadCloser
+	timedOut atomic.Bool // the transport can read the body in another goroutine
+}
+
+func (b *timeoutBody) Read(buf []byte) (int, error) {
+	n, err := b.ReadCloser.Read(buf)
+	b.note(err)
+	return n, err
+}
+
+// Close notes the error too, because the body of the server reads its rest on Close.
+func (b *timeoutBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.note(err)
+	return err
+}
+
+func (b *timeoutBody) note(err error) {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		b.timedOut.Store(true)
 	}
 }
 
