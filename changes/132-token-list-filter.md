@@ -1,1 +1,0 @@
-- Breaking: `GET /manage/tokens` answers 400 to an empty `projectId` and to other parameters such as `project_id`, see [Query Parameters](docs/guides/token-management.md#query-parameters) (#132)

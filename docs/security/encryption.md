@@ -19,7 +19,7 @@ Earlier versions created tokens with the creation time and only 62 random bits. 
 
 The log of an earlier version alone can also be enough. If a count failed during a database failure, its entry with `failed to increment` contains a part of the hash. Its entry `token created` contains a part of the token.
 
-These tokens continue to work after the update to the version whose changelog names issue 48. If nobody else could read your database, its backups, the token lists and the logs, let them expire.
+These tokens continue to work after the update to v0.6.0. If nobody else could read your database, its backups, the token lists and the logs, let them expire.
 
 If somebody else could read one of them, replace the tokens that were created before the update. Create new tokens, give them to the clients, and [revoke the old tokens](../guides/token-management.md#revoking-tokens). An installed app that uses `/enroll` must enroll again.
 
