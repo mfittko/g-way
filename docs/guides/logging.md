@@ -53,7 +53,7 @@ The proxy uses structured JSON logging via `internal/logging/logger.go`. All fie
 | `correlation_id` | string | Cross-service trace ID |
 | `project_id` | string | Project identifier |
 | `token_id` | string | Obfuscated token |
-| `client_ip` | string | Client IP address |
+| `client_ip` | string | Client IP address, see [Client Address](../deployment/security.md#client-address) |
 | `method` | string | HTTP method |
 | `path` | string | Request URL path |
 | `status_code` | int64 | HTTP response status code |

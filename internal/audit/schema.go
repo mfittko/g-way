@@ -193,11 +193,10 @@ func (e *Event) WithReason(reason string) *Event {
 	return e.WithDetail("reason", reason)
 }
 
-// Limits in bytes. The first two are the sizes of the columns in MySQL. With maxDetail, the details
+// Limits in bytes. maxID is the size of the columns in MySQL. With maxDetail, the details
 // of an event also fit into the TEXT column of MySQL.
 const (
 	maxID     = 191
-	maxIP     = 45
 	maxDetail = 1024
 )
 
@@ -206,7 +205,6 @@ const (
 func (e *Event) bound() {
 	e.ProjectID = clean(e.ProjectID, maxID)
 	e.RequestID = clean(e.RequestID, maxID)
-	e.ClientIP = clean(e.ClientIP, maxIP)
 	for key, value := range e.Details {
 		if text, ok := value.(string); ok {
 			e.Details[key] = clean(text, maxDetail)

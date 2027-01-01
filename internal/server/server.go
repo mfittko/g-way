@@ -28,6 +28,7 @@ import (
 	"github.com/mfittko/gway/internal/obfuscate"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
+	"github.com/mfittko/gway/internal/utils"
 	"github.com/mfittko/gway/internal/version"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
@@ -40,6 +41,7 @@ import (
 // and handles request routing and server lifecycle management.
 type Server struct {
 	server        *http.Server
+	mux           *http.ServeMux
 	config        *config.Config
 	tokenStore    token.TokenStore
 	projectStore  proxy.ProjectStore
@@ -191,6 +193,7 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 	}
 
 	s := &Server{
+		mux:          mux,
 		config:       cfg,
 		tokenStore:   tokenStore,
 		projectStore: projectStore,
@@ -201,7 +204,7 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 		db:           db,
 		server: &http.Server{
 			Addr:         cfg.ListenAddr,
-			Handler:      mux,
+			Handler:      utils.ResolveClientIP(mux, cfg.TrustedProxies),
 			ReadTimeout:  cfg.RequestTimeout,
 			WriteTimeout: cfg.RequestTimeout,
 			IdleTimeout:  cfg.RequestTimeout * 2,
@@ -510,7 +513,7 @@ func (s *Server) initializeAPIRoutes() error {
 	}
 
 	// Register proxy routes
-	s.server.Handler.(*http.ServeMux).Handle("/v1/", proxyHandler.Handler())
+	s.mux.Handle("/v1/", proxyHandler.Handler())
 
 	s.logger.Info("Initialized proxy",
 		zap.String("target_base_url", proxyConfig.TargetBaseURL),
@@ -630,6 +633,7 @@ func (s *Server) managementAuthMiddleware(next http.HandlerFunc) http.HandlerFun
 		}
 		token := header[len(prefix):]
 		if token != s.config.ManagementToken {
+			s.logger.Warn("management token refused", logging.ClientIP(utils.ClientIP(r)), zap.String("request_id", getRequestID(r.Context())))
 			http.Error(w, `{"error":"invalid management token"}`, http.StatusUnauthorized)
 			return
 		}
@@ -1766,7 +1770,7 @@ func (s *Server) logRequestMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		reqLogger = logging.WithCorrelationContext(ctx, reqLogger)
 
 		reqLogger.Info("request started",
-			logging.ClientIP(s.getClientIP(r)),
+			logging.ClientIP(utils.ClientIP(r)),
 			zap.String("method", r.Method),
 			zap.String("path", r.URL.Path),
 			zap.String("user_agent", r.UserAgent()),
@@ -1790,29 +1794,6 @@ func (s *Server) logRequestMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			)
 		}
 	}
-}
-
-// getClientIP extracts the client IP address from the request
-func (s *Server) getClientIP(r *http.Request) string {
-	// Check for X-Forwarded-For header first (in case of proxy)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// Take the first IP in the list
-		if idx := strings.Index(xff, ","); idx != -1 {
-			return strings.TrimSpace(xff[:idx])
-		}
-		return strings.TrimSpace(xff)
-	}
-
-	// Check for X-Real-IP header
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
-	}
-
-	// Fall back to RemoteAddr
-	if idx := strings.LastIndex(r.RemoteAddr, ":"); idx != -1 {
-		return r.RemoteAddr[:idx]
-	}
-	return r.RemoteAddr
 }
 
 // responseWriter wraps http.ResponseWriter to capture status code
@@ -1862,7 +1843,7 @@ func (s *Server) auditEvent(action string, actor string, result audit.ResultType
 		WithRequestID(requestID).
 		WithHTTPMethod(r.Method).
 		WithEndpoint(r.URL.Path).
-		WithClientIP(s.getClientIP(r)).
+		WithClientIP(utils.ClientIP(r)).
 		WithUserAgent(userAgent)
 	if forwardedRef != "" {
 		ev = ev.WithDetail("referer", forwardedRef)

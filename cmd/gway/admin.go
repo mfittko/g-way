@@ -75,6 +75,12 @@ func runAdmin(cmd *cobra.Command, args []string) {
 		log.Fatalf("Failed to load configuration: %v", err)
 	}
 
+	trustedProxies, err := config.TrustedProxiesFromEnv()
+	if err != nil {
+		log.Fatalf("Failed to load configuration: %v", err)
+	}
+	cfg.TrustedProxies = trustedProxies
+
 	// Create admin server
 	adminServer, err := admin.NewServer(cfg)
 	if err != nil {
