@@ -275,6 +275,13 @@ func TestPostgresIntegration_TokenCRUD(t *testing.T) {
 		assert.Nil(t, activated.MaxRequests)
 		assert.Equal(t, 1, activated.RequestCount)
 	}
+
+	t.Run("no UUID", func(t *testing.T) {
+		for _, id := range []string{"no-uuid", "a\x00b", "a\xffb"} {
+			_, err := db.GetTokenByID(ctx, id)
+			require.ErrorIs(t, err, ErrTokenNotFound)
+		}
+	})
 }
 
 // TestPostgresIntegration_AuditEvents tests audit event operations on PostgreSQL.

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/mfittko/gway/internal/obfuscate"
@@ -399,6 +400,10 @@ func (c *APIClient) newRequest(ctx context.Context, method, path string, body an
 
 	return req, nil
 }
+
+// isNotFound reports whether err is a 404 answer of the Management API.
+// Other errors can contain 404 too, for example in the ID of a token.
+func isNotFound(err error) bool { return strings.HasPrefix(err.Error(), "API error (404)") }
 
 // doRequest executes an HTTP request and handles the response
 func (c *APIClient) doRequest(req *http.Request, result any) error {

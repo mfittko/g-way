@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -785,6 +786,14 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// lookupFailure returns the status and the text of the answer if the read of a project or a token failed.
+func lookupFailure(record string, err error) (int, string) {
+	if errors.Is(err, database.ErrProjectNotFound) || errors.Is(err, token.ErrTokenNotFound) {
+		return http.StatusNotFound, record + " not found"
+	}
+	return http.StatusInternalServerError, "failed to get " + record
+}
+
 // GET /manage/projects/{id}
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -796,8 +805,9 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	}
 	project, err := s.projectStore.GetProjectByID(ctx, id)
 	if err != nil {
-		s.logger.Error("project not found", zap.String("id", id), zap.Error(err))
-		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		status, text := lookupFailure("project", err)
+		s.logger.Error("failed to get project", zap.String("id", id), zap.Error(err))
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -856,15 +866,16 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	project, err := s.projectStore.GetProjectByID(ctx, id)
 	if err != nil {
-		s.logger.Error("project not found for update", zap.String("id", id), zap.Error(err))
+		status, text := lookupFailure("project", err)
+		s.logger.Error("failed to get project for update", zap.String("id", id), zap.Error(err))
 
-		// Audit: project update failure - not found
+		// Audit: project update failure - no project
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionProjectUpdate, audit.ActorManagement, audit.ResultFailure, r, requestID).
 			WithProjectID(id).
 			WithError(err).
-			WithDetail("error_type", "project not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -1048,15 +1059,16 @@ func (s *Server) handleBulkRevokeProjectTokens(w http.ResponseWriter, r *http.Re
 	// Verify project exists
 	_, err := s.projectStore.GetProjectByID(ctx, projectID)
 	if err != nil {
-		s.logger.Error("project not found for bulk token revoke", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
+		status, text := lookupFailure("project", err)
+		s.logger.Error("failed to get project for bulk token revoke", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
 
-		// Audit: bulk revoke failure - project not found
+		// Audit: bulk revoke failure - no project
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenRevokeBatch, audit.ActorManagement, audit.ResultFailure, r, requestID).
 			WithProjectID(projectID).
 			WithError(err).
-			WithDetail("error_type", "project not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -1313,15 +1325,16 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor strin
 	// Check project exists and is active
 	project, err := s.projectStore.GetProjectByID(ctx, projectID)
 	if err != nil {
-		s.logger.Error("project not found for token create", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
+		status, text := lookupFailure("project", err)
+		s.logger.Error("failed to get project for token create", zap.String("project_id", projectID), zap.Error(err), zap.String("request_id", requestID))
 
-		// Audit: token creation failure - project not found
+		// Audit: token creation failure - no project
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenCreate, actor, audit.ResultFailure, r, requestID).
 			WithProjectID(projectID).
 			WithError(err).
-			WithDetail("error_type", "project not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -1445,15 +1458,16 @@ func (s *Server) handleGetToken(w http.ResponseWriter, r *http.Request, tokenID 
 	// Get token from store
 	tokenData, err := s.tokenStore.GetTokenByID(ctx, tokenID)
 	if err != nil {
+		status, text := lookupFailure("token", err)
 		s.logger.Error("failed to get token", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
 		// Audit: token get failure
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenRead, audit.ActorManagement, audit.ResultFailure, r, requestID).
 			WithTokenID(tokenID).
 			WithError(err).
-			WithDetail("error_type", "token not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"token not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -1510,15 +1524,16 @@ func (s *Server) handleUpdateToken(w http.ResponseWriter, r *http.Request, token
 	// Get existing token
 	tokenData, err := s.tokenStore.GetTokenByID(ctx, tokenID)
 	if err != nil {
+		status, text := lookupFailure("token", err)
 		s.logger.Error("failed to get token for update", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
-		// Audit: token update failure - token not found
+		// Audit: token update failure - no token
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenUpdate, audit.ActorManagement, audit.ResultFailure, r, requestID).
 			WithTokenID(tokenID).
 			WithError(err).
-			WithDetail("error_type", "token not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"token not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 
@@ -1632,15 +1647,16 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 	// Get existing token first to verify it exists and get project ID
 	tokenData, err := s.tokenStore.GetTokenByID(ctx, tokenID)
 	if err != nil {
+		status, text := lookupFailure("token", err)
 		s.logger.Error("failed to get token for revocation", zap.String("token_id", tokenID), zap.Error(err), zap.String("request_id", requestID))
 
-		// Audit: token revoke failure - token not found
+		// Audit: token revoke failure - no token
 		_ = s.auditLogger.Log(s.auditEvent(audit.ActionTokenRevoke, audit.ActorManagement, audit.ResultFailure, r, requestID).
 			WithTokenID(tokenID).
 			WithError(err).
-			WithDetail("error_type", "token not found"))
+			WithDetail("error_type", text))
 
-		http.Error(w, `{"error":"token not found"}`, http.StatusNotFound)
+		http.Error(w, `{"error":"`+text+`"}`, status)
 		return
 	}
 

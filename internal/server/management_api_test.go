@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/database"
 	"github.com/mfittko/gway/internal/logging"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
@@ -335,7 +336,7 @@ func TestHandleProjectByID(t *testing.T) {
 
 	// Setup mock for get project
 	projectStore.On("GetProjectByID", mock.Anything, "test-project-id").Return(testProject, nil)
-	projectStore.On("GetProjectByID", mock.Anything, "non-existent-id").Return(proxy.Project{}, errors.New("not found"))
+	projectStore.On("GetProjectByID", mock.Anything, "non-existent-id").Return(proxy.Project{}, database.ErrProjectNotFound)
 
 	// Setup mock for update project
 	projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(nil)
@@ -452,7 +453,7 @@ func TestHandleTokens(t *testing.T) {
 
 	// Setup mocks
 	projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(testProject, nil)
-	projectStore.On("GetProjectByID", mock.Anything, "non-existent-project").Return(proxy.Project{}, errors.New("not found"))
+	projectStore.On("GetProjectByID", mock.Anything, "non-existent-project").Return(proxy.Project{}, database.ErrProjectNotFound)
 	tokenStore.On("CreateToken", mock.Anything, mock.AnythingOfType("token.TokenData")).Return(nil)
 	tokenStore.On("ListTokens", mock.Anything).Return(testTokens, nil)
 	tokenStore.On("GetTokensByProjectID", mock.Anything, "project-1").Return([]token.TokenData{testTokens[0]}, nil)
@@ -768,7 +769,7 @@ func TestHandleGetProject_InvalidID(t *testing.T) {
 
 func TestHandleGetProject_NotFound(t *testing.T) {
 	server, _, projectStore := setupServerAndMocks(t)
-	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, errors.New("not found"))
+	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, database.ErrProjectNotFound)
 	req := httptest.NewRequest("GET", "/manage/projects/notfound", nil)
 	w := httptest.NewRecorder()
 	server.handleGetProject(w, req)
@@ -793,7 +794,7 @@ func TestHandleUpdateProject_InvalidBody(t *testing.T) {
 
 func TestHandleUpdateProject_NotFound(t *testing.T) {
 	server, _, projectStore := setupServerAndMocks(t)
-	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, errors.New("not found"))
+	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, database.ErrProjectNotFound)
 	req := httptest.NewRequest("PATCH", "/manage/projects/notfound", bytes.NewReader([]byte(`{"name":"foo"}`)))
 	w := httptest.NewRecorder()
 	server.handleUpdateProject(w, req)
@@ -858,7 +859,7 @@ func TestHandleTokens_MissingFields(t *testing.T) {
 
 func TestHandleTokens_ProjectNotFound(t *testing.T) {
 	server, _, projectStore := setupServerAndMocks(t)
-	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, errors.New("not found"))
+	projectStore.On("GetProjectByID", mock.Anything, "notfound").Return(proxy.Project{}, database.ErrProjectNotFound)
 	body, _ := json.Marshal(map[string]interface{}{"project_id": "notfound", "duration_minutes": 1})
 	req := httptest.NewRequest("POST", "/manage/tokens", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer test_management_token")
@@ -922,7 +923,7 @@ func TestHandleTokenByID(t *testing.T) {
 
 	// Setup mocks
 	tokenStore.On("GetTokenByID", mock.Anything, "sk-test123456789").Return(testToken, nil)
-	tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, errors.New("not found"))
+	tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, token.ErrTokenNotFound)
 	tokenStore.On("UpdateToken", mock.Anything, "stored-id", mock.Anything, mock.Anything).Return(nil)
 
 	t.Run("GET_Token_Success", func(t *testing.T) {
@@ -1066,7 +1067,7 @@ func TestHandleGetToken(t *testing.T) {
 	})
 
 	t.Run("TokenNotFound", func(t *testing.T) {
-		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, errors.New("not found")).Once()
+		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, token.ErrTokenNotFound).Once()
 
 		req := httptest.NewRequest("GET", "/manage/tokens/sk-nonexistent", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1153,7 +1154,7 @@ func TestHandleUpdateToken(t *testing.T) {
 	})
 
 	t.Run("TokenNotFound", func(t *testing.T) {
-		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, errors.New("not found")).Once()
+		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, token.ErrTokenNotFound).Once()
 
 		reqBody := map[string]interface{}{
 			"is_active": false,
@@ -1244,7 +1245,7 @@ func TestHandleRevokeToken(t *testing.T) {
 	})
 
 	t.Run("TokenNotFound", func(t *testing.T) {
-		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, errors.New("not found")).Once()
+		tokenStore.On("GetTokenByID", mock.Anything, "sk-nonexistent").Return(token.TokenData{}, token.ErrTokenNotFound).Once()
 
 		req := httptest.NewRequest("DELETE", "/manage/tokens/sk-nonexistent", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")
@@ -1322,7 +1323,7 @@ func TestHandleBulkRevokeProjectTokens(t *testing.T) {
 	})
 
 	t.Run("ProjectNotFound", func(t *testing.T) {
-		projectStore.On("GetProjectByID", mock.Anything, "nonexistent").Return(proxy.Project{}, errors.New("not found")).Once()
+		projectStore.On("GetProjectByID", mock.Anything, "nonexistent").Return(proxy.Project{}, database.ErrProjectNotFound).Once()
 
 		req := httptest.NewRequest("POST", "/manage/projects/nonexistent/tokens/revoke", nil)
 		req.Header.Set("Authorization", "Bearer test_management_token")

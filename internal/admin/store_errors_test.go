@@ -1,0 +1,67 @@
+package admin
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+)
+
+// TestStoreErrors_Pages checks that a page reports a missing record only if the Management API says so.
+func TestStoreErrors_Pages(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const id = "5f404a1c-0000-4000-8000-000000000000" // contains 404, and the text of a connection error contains the ID
+
+	down := httptest.NewServer(nil)
+	down.Close()
+	answer := func(status int, body string) string {
+		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, body, status) }))
+		t.Cleanup(api.Close)
+		return api.URL
+	}
+	backends := []struct {
+		name, url  string
+		wantStatus int
+	}{
+		{"missing record", answer(404, `{"error":"record not found"}`), 404},
+		{"store error", answer(500, `{"error":"failed to get record"}`), 500},
+		{"no connection", down.URL, 500},
+		{"other server", answer(404, "404 page not found"), 500},
+	}
+	s := &Server{}
+	pages := []struct {
+		name, method string
+		handle       gin.HandlerFunc
+	}{
+		{"project", "GET", s.handleProjectsShow},
+		{"project edit", "GET", s.handleProjectsEdit},
+		{"project revoke", "POST", s.handleProjectsBulkRevoke},
+		{"token", "GET", s.handleTokensShow},
+		{"token edit", "GET", s.handleTokensEdit},
+		{"token update", "PUT", s.handleTokensUpdate},
+		{"token revoke", "DELETE", s.handleTokensRevoke},
+		{"audit event", "GET", s.handleAuditShow},
+	}
+	for _, backend := range backends {
+		for _, page := range pages {
+			t.Run(backend.name+"/"+page.name, func(t *testing.T) {
+				engine := gin.New()
+				engine.SetFuncMap(s.templateFuncs())
+				engine.LoadHTMLFiles("../../web/templates/error.html")
+				engine.Handle(page.method, "/:id/:token", func(c *gin.Context) {
+					c.Set("apiClient", APIClientInterface(NewAPIClient(backend.url, "management-token")))
+					page.handle(c)
+				})
+				w := httptest.NewRecorder()
+				engine.ServeHTTP(w, httptest.NewRequest(page.method, "/"+id+"/"+id, strings.NewReader("")))
+
+				assert.Equal(t, backend.wantStatus, w.Code)
+				assert.Equal(t, backend.wantStatus == 404, strings.Contains(w.Body.String(), "not found"))
+				assert.NotContains(t, w.Body.String(), "127.0.0.1")
+			})
+		}
+	}
+}

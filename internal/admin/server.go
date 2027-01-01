@@ -397,9 +397,15 @@ func (s *Server) handleProjectsShow(c *gin.Context) {
 	}
 	project, err := apiClient.GetProject(ctx, id)
 	if err != nil {
-		c.HTML(http.StatusNotFound, "error.html", gin.H{
-			"error": "Project not found",
-		})
+		if isNotFound(err) {
+			c.HTML(http.StatusNotFound, "error.html", gin.H{
+				"error": "Project not found",
+			})
+		} else {
+			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
+				"error": "Failed to load project",
+			})
+		}
 		return
 	}
 
@@ -427,9 +433,15 @@ func (s *Server) handleProjectsEdit(c *gin.Context) {
 	}
 	project, err := apiClient.GetProject(ctx, id)
 	if err != nil {
-		c.HTML(http.StatusNotFound, "error.html", gin.H{
-			"error": "Project not found",
-		})
+		if isNotFound(err) {
+			c.HTML(http.StatusNotFound, "error.html", gin.H{
+				"error": "Project not found",
+			})
+		} else {
+			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
+				"error": "Failed to load project",
+			})
+		}
 		return
 	}
 
@@ -741,7 +753,7 @@ func (s *Server) handleTokensShow(c *gin.Context) {
 
 	token, err := apiClient.GetToken(ctx, tokenID)
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
 				"error":   "Token not found",
 				"details": fmt.Sprintf("Token %s was not found", tokenID),
@@ -1322,7 +1334,7 @@ func (s *Server) handleTokensEdit(c *gin.Context) {
 
 	token, err := apiClient.GetToken(ctx, tokenID)
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
 				"error":   "Token not found",
 				"details": fmt.Sprintf("Token %s was not found", tokenID),
@@ -1428,7 +1440,7 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 
 	_, err := apiClient.UpdateToken(ctx, tokenID, req.IsActive, maxRequests)
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
 				"error":   "Token not found",
 				"details": fmt.Sprintf("Token %s was not found", tokenID),
@@ -1469,7 +1481,7 @@ func (s *Server) handleTokensRevoke(c *gin.Context) {
 
 	err := apiClient.RevokeToken(ctx, tokenID)
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
 				"error":   "Token not found",
 				"details": fmt.Sprintf("Token %s was not found", tokenID),
@@ -1538,7 +1550,7 @@ func (s *Server) handleProjectsBulkRevoke(c *gin.Context) {
 
 	err := apiClient.RevokeProjectTokens(ctx, projectID)
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
 				"error":   "Project not found",
 				"details": fmt.Sprintf("Project %s was not found", projectID),

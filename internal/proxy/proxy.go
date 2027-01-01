@@ -625,7 +625,9 @@ func (p *TransparentProxy) errorHandler(w http.ResponseWriter, r *http.Request, 
 	writeErrorResponseForRequest(w, r, statusCode, errorResponse)
 }
 
-// handleValidationError handles errors specific to token validation
+var errNoAuthorization = errors.New("missing or invalid authorization header")
+
+// handleValidationError answers a request whose token is missing or not valid, or whose token check failed
 func (p *TransparentProxy) handleValidationError(w http.ResponseWriter, r *http.Request, err error) {
 	requestID, _ := r.Context().Value(ctxKeyRequestID).(string)
 
@@ -653,10 +655,23 @@ func (p *TransparentProxy) handleValidationError(w http.ResponseWriter, r *http.
 		errorResponse.Error = "Rate limit exceeded"
 		errorResponse.Code = "rate_limit_exceeded"
 
-	default:
+	// The texts of these errors describe only the header.
+	case errors.Is(err, errNoAuthorization), errors.Is(err, token.ErrInvalidTokenFormat), errors.Is(err, token.ErrTokenDecodingFailed):
 		errorResponse.Error = "Invalid token"
 		errorResponse.Description = err.Error()
 		errorResponse.Code = "invalid_token"
+
+	// The client left, so the store did not fail. After a timeout of the proxy, the cause is DeadlineExceeded.
+	case errors.Is(context.Cause(r.Context()), context.Canceled):
+		statusCode = http.StatusRequestTimeout
+		errorResponse.Error = "Request canceled"
+		errorResponse.Code = "canceled"
+
+	// The store failed. Its error can name hosts, so the answer does not contain it.
+	default:
+		statusCode = http.StatusServiceUnavailable
+		errorResponse.Error = "Service temporarily unavailable"
+		errorResponse.Code = "service_unavailable"
 	}
 
 	w.Header().Set("X-Request-ID", requestID)
@@ -911,7 +926,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		authHeader := r.Header.Get("Authorization")
 		tokenStr := extractTokenFromHeader(authHeader)
 		if tokenStr == "" {
-			p.handleValidationError(w, r, errors.New("missing or invalid authorization header"))
+			p.handleValidationError(w, r, errNoAuthorization)
 			return
 		}
 		var (
