@@ -1303,8 +1303,8 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			up := upstreamFrom(r.Context())
 
-			// --- Validation Scope: Only token, path, and method are validated here ---
-			// Do not add API-specific validation or transformation logic here.
+			// Validation scope: method, path, parameters and origin. authenticate has already checked the token and the project.
+			// Do not add transformation logic here.
 
 			// Check if method is allowed
 			if !p.isMethodAllowed(r.Method) {
@@ -1331,8 +1331,6 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 				})
 				return
 			}
-
-			// --- End of validation scope ---
 
 			// --- Begin param whitelist validation ---
 			// The client controls Content-Type, so the check does not depend on it.

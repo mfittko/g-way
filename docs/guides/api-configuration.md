@@ -235,6 +235,7 @@ The proxy checks each request to `/v1/` in this order and answers with the first
 - Only a request that passes step 11 counts as usage of the token and publishes an event. A refused request and a cached answer do not count.
 - One refusal comes later: without `param_whitelist`, the proxy sees that a body without a declared length is above `MAX_REQUEST_SIZE` only while it sends the body. This request gets 413, counts as usage and publishes an event.
 - Step 3 can use token data that is up to 30 seconds old. A token that has just reached its limit can therefore still get a cached answer or the refusal of a later step.
+- If step 11 finds that the token was revoked, expired or deleted since step 3, the answer is the matching 401 of step 3.
 - If the database fails during step 3, 4 or 11, the answer is 503 `service_unavailable`.
 - A project that is deactivated during the upload of a request can still serve this request.
 - Each refusal of an inactive project writes an audit event and counts no usage, so the request limit of the token does not end these events. To end them, deactivate the project with `revoke_tokens: true`, or revoke the token.
@@ -257,4 +258,4 @@ Earlier versions matched endpoints by prefix, rejected a configuration file with
 
 ## Testing Your Configuration
 
-You can test your configuration by sending requests to the proxy endpoints and verifying that only allowed endpoints and methods are accepted. Disallowed endpoints will return a 404 Not Found error, and disallowed methods will return a 405 Method Not Allowed error.
+You can test your configuration by sending requests to the proxy endpoints and verifying that only allowed endpoints and methods are accepted. Send each test request with a valid token of an active project. A request without a valid token gets a 401 error for every endpoint and method except `OPTIONS` (see [Order of the Checks](#order-of-the-checks)). Disallowed endpoints will return a 404 Not Found error, and disallowed methods will return a 405 Method Not Allowed error.
