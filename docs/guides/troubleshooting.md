@@ -431,7 +431,10 @@ MAX_REQUEST_SIZE=52428800
 ```nginx
 proxy_set_header Host $http_host;
 proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
+
+The audit trail needs `X-Forwarded-For` for the client address, see [Client Address](../deployment/security.md#client-address).
 
 Without `X-Forwarded-Proto: https`, the session cookie has no `Secure` attribute, and nothing warns you. To check it, look for `Secure` in the `Set-Cookie` header of the login response.
 

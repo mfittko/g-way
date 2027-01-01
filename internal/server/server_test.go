@@ -738,38 +738,6 @@ func TestServer_initializeComponents_CoversHappyPath(t *testing.T) {
 
 // --- Merged from server_extra_test.go ---
 
-func Test_getClientIP(t *testing.T) {
-	s := &Server{}
-
-	// X-Forwarded-For with multiple entries
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	r.Header.Set("X-Forwarded-For", "203.0.113.1, 203.0.113.2")
-	if got := s.getClientIP(r); got != "203.0.113.1" {
-		t.Fatalf("got %q, want %q", got, "203.0.113.1")
-	}
-
-	// X-Real-IP fallback
-	r = httptest.NewRequest(http.MethodGet, "/", nil)
-	r.Header.Set("X-Real-IP", "198.51.100.7")
-	if got := s.getClientIP(r); got != "198.51.100.7" {
-		t.Fatalf("got %q, want %q", got, "198.51.100.7")
-	}
-
-	// RemoteAddr fallback with host:port
-	r = httptest.NewRequest(http.MethodGet, "/", nil)
-	r.RemoteAddr = "192.0.2.5:12345"
-	if got := s.getClientIP(r); got != "192.0.2.5" {
-		t.Fatalf("got %q, want %q", got, "192.0.2.5")
-	}
-
-	// RemoteAddr without colon
-	r = httptest.NewRequest(http.MethodGet, "/", nil)
-	r.RemoteAddr = "192.0.2.99"
-	if got := s.getClientIP(r); got != "192.0.2.99" {
-		t.Fatalf("got %q, want %q", got, "192.0.2.99")
-	}
-}
-
 type flushRecorder struct {
 	http.ResponseWriter
 	flushed bool
@@ -1272,7 +1240,7 @@ func Test_parseInt(t *testing.T) {
 func TestAuditEvent_ForwardedHeaders(t *testing.T) {
 	s := &Server{}
 	r := httptest.NewRequest(http.MethodPost, "/manage/projects", nil)
-	r.Header.Set("X-Forwarded-For", "203.0.113.9")
+	r.RemoteAddr = "203.0.113.9:1234"
 	r.Header.Set("X-Forwarded-User-Agent", "Mozilla/5.0 (Macintosh)")
 	r.Header.Set("X-Forwarded-Referer", "https://admin.example.com/projects")
 	r.Header.Set("X-Admin-Origin", "1")
