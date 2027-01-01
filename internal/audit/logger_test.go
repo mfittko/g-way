@@ -87,17 +87,6 @@ func TestNewLogger(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to open audit log file")
 	})
 
-	t.Run("fails with empty file path", func(t *testing.T) {
-		config := LoggerConfig{
-			FilePath:  "",
-			CreateDir: true,
-		}
-
-		_, err := NewLogger(config)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "audit log file path cannot be empty")
-	})
-
 	t.Run("fails when directory creation fails", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		// Create a file where we want to create a directory

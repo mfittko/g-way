@@ -285,6 +285,8 @@ AUDIT_LOG_FILE=""
 AUDIT_STORE_IN_DB=true
 ```
 
+An unset `AUDIT_LOG_FILE` has the default path. Only an empty value turns the file off. With an empty `AUDIT_LOG_FILE` and `AUDIT_STORE_IN_DB=false`, the audit has no target and the server does not start. To start it, set one of the two targets or `AUDIT_ENABLED=false`.
+
 #### Client Address
 
 The server and the admin UI read `X-Forwarded-For` only if the connection comes from a trusted proxy. By default, the loopback and private addresses are trusted: `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`. The program reads the header from the right and uses the first address that is not a trusted proxy. If all addresses are trusted, it uses the left one. Without the header, it reads `X-Real-IP`. For each other connection, the client address is the address of the connection.

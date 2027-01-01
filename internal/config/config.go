@@ -58,7 +58,7 @@ type Config struct {
 
 	// Audit logging
 	AuditEnabled   bool   // Enable audit logging for security events
-	AuditLogFile   string // Path to audit log file (empty to disable)
+	AuditLogFile   string // Path to audit log file (empty for no file)
 	AuditCreateDir bool   // Create parent directories for audit log file
 	AuditStoreInDB bool   // Store audit events in database for analytics
 

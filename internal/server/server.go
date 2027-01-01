@@ -115,7 +115,7 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 
 	// Initialize audit logger with optional database backend
 	var auditLogger *audit.Logger
-	if cfg.AuditEnabled && cfg.AuditLogFile != "" {
+	if cfg.AuditEnabled {
 		auditConfig := audit.LoggerConfig{
 			FilePath:       cfg.AuditLogFile,
 			CreateDir:      cfg.AuditCreateDir,
