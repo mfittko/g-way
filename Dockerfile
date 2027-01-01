@@ -8,11 +8,6 @@ FROM --platform=$TARGETPLATFORM golang:1.27.5-alpine3.25 AS builder
 # Build with PostgreSQL:    docker build --build-arg POSTGRES_SUPPORT=true .
 ARG POSTGRES_SUPPORT=true
 
-# Build argument for MySQL support (default: disabled)
-# Build without MySQL: docker build --build-arg MYSQL_SUPPORT=false .
-# Build with MySQL:    docker build --build-arg MYSQL_SUPPORT=true .
-ARG MYSQL_SUPPORT=false
-
 WORKDIR /app
 
 # Copy go.mod and go.sum files first for better caching
@@ -27,7 +22,7 @@ COPY . .
 RUN --mount=type=cache,target=/var/cache/apk apk add gcc musl-dev sqlite-dev
 
 # Build the application with CGO enabled for go-sqlite3
-# Include postgres and/or mysql build tags based on build arguments
+# Include the postgres build tag based on the build argument
 ENV CGO_ENABLED=1
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -36,14 +31,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     if [ "$POSTGRES_SUPPORT" = "true" ]; then \
         echo "Enabling PostgreSQL support..." && \
         BUILD_TAGS="postgres"; \
-    fi && \
-    if [ "$MYSQL_SUPPORT" = "true" ]; then \
-        echo "Enabling MySQL support..." && \
-        if [ -n "$BUILD_TAGS" ]; then \
-            BUILD_TAGS="$BUILD_TAGS,mysql"; \
-        else \
-            BUILD_TAGS="mysql"; \
-        fi; \
     fi && \
     if [ -n "$BUILD_TAGS" ]; then \
         echo "Building with tags: $BUILD_TAGS" && \

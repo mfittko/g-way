@@ -348,20 +348,16 @@ func runServerForeground() {
 
 	// Database configuration
 	dbConfig := buildDatabaseConfig(cfg)
-	if dbConfig.Driver == database.DriverMySQL {
-		zapLogger.Warn("v0.6.0 is the last version with MySQL support. Move the data to PostgreSQL before the next update",
-			zap.String("guide", "https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md"))
-	}
 
 	db, dbErr := newDatabaseFromConfig(dbConfig)
 	if dbErr != nil {
 		switch dbConfig.Driver {
 		case database.DriverPostgres:
 			zapLogger.Fatal("Failed to connect to PostgreSQL database", zap.Error(dbErr))
-		case database.DriverMySQL:
-			zapLogger.Fatal("Failed to connect to MySQL database", zap.Error(dbErr))
-		default:
+		case database.DriverSQLite:
 			zapLogger.Fatal("Failed to connect to SQLite database", zap.Error(dbErr))
+		default:
+			zapLogger.Fatal("Server refuses to start", zap.Error(dbErr))
 		}
 	}
 	switch dbConfig.Driver {
@@ -373,8 +369,6 @@ func runServerForeground() {
 		}
 	case database.DriverPostgres:
 		zapLogger.Info("Connected to PostgreSQL database")
-	case database.DriverMySQL:
-		zapLogger.Info("Connected to MySQL database")
 	}
 
 	// The encryptor stays nil if ENCRYPTION_KEY is not set

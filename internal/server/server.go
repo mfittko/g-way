@@ -1386,7 +1386,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor strin
 	dbToken := token.TokenData{
 		ID:           tokenID,
 		Token:        tokenStr,
-		ProjectID:    project.ID, // the project caches use this ID as key; MySQL also finds a project by a case variant
+		ProjectID:    project.ID,
 		ExpiresAt:    expiresAt,
 		IsActive:     true,
 		RequestCount: 0,
@@ -1679,7 +1679,7 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, token
 	// Check if already inactive
 	if !tokenData.IsActive {
 		// Another process can have revoked the token while this process still caches it.
-		// Use the stored ID, because PostgreSQL and MySQL also find an uppercase ID from the URL.
+		// Use the stored ID, because PostgreSQL also finds an uppercase ID from the URL.
 		s.tokenCache.InvalidateToken(tokenData.ID)
 		s.logger.Warn("token already revoked", zap.String("token_id", tokenID), zap.String("request_id", requestID))
 

@@ -82,7 +82,7 @@ The command opens the database that `DB_DRIVER`, `DATABASE_URL` and `DATABASE_PA
 
 If the command fails or stops, correct the cause and run it again with the same key. A new run skips converted data and completes the migration. A crash can leave encrypted provider keys next to plaintext tokens. A server with the key rejects these tokens until `migrate encrypt` runs again. For this reason, start the server only after the command reports success.
 
-On SQLite, the command also removes the former plaintext values from the database file and the `-wal` file. This step temporarily needs free disk space of up to twice the size of the database file. It also cleans a file that an older version migrated. On PostgreSQL and MySQL, old row versions, logs and backups can still contain the former values. Replacing the provider keys covers them.
+On SQLite, the command also removes the former plaintext values from the database file and the `-wal` file. This step temporarily needs free disk space of up to twice the size of the database file. It also cleans a file that an older version migrated. On PostgreSQL, old row versions, logs and backups can still contain the former values. Replacing the provider keys covers them.
 
 ### Backup Before the Migration
 
@@ -94,9 +94,6 @@ sqlite3 "file:<path-to-database>?mode=rw" ".backup backup.db"
 
 # PostgreSQL
 pg_dump -h <host> -U <user> -d <database> -f backup.sql
-
-# MySQL
-mysqldump -h <host> -u <user> -p --result-file=backup.sql <database>
 ```
 
 For SQLite, the path is the `DATABASE_PATH` of the server, by default `data/llm-proxy.db`. Continue only if the command reports no error. A wrong path gives an error and can leave an empty `backup.db`.

@@ -174,6 +174,7 @@ Save the key in a safe place before you set it as `ENCRYPTION_KEY`. Without the 
 - **Location:** `internal/database/migrations/sql/postgres/` (dialect-specific directory)
 - **Format:** goose format with `-- +goose Up` and `-- +goose Down` markers
 - **Versioning:** Sequential numbering: `00001_initial.sql`, `00002_feature.sql`, etc.
+- **Decision record:** A PR that adds, changes or deletes a migration also adds or updates a record in `docs/decisions/`
 - **Execution:** Migrations run automatically via `migrations.NewMigrationRunner(db, migrationsPath).Up()`
 - **Library:** Uses [pressly/goose](https://github.com/pressly/goose) - proper Go migration framework
 - **Dialect Isolation:** The migration runner only scans the dialect-specific directory (`postgres/`), so goose only runs migrations built for that engine. This ensures PostgreSQL migrations never accidentally run against SQLite and vice versa.

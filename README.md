@@ -18,7 +18,7 @@ A transparent, secure proxy for OpenAI's API with token management, rate limitin
 - **Async Event Bus & Dispatcher**: All API instrumentation events are handled via an always-on, fully asynchronous event bus (in-memory or Redis) with support for multiple subscribers, batching, retry logic, and graceful shutdown. Persistent event logging is handled by the dispatcher CLI or, with the in-memory bus only, by the `--file-event-log` flag.
 - **OpenAI Token Counting**: Accurate prompt and completion token counting using tiktoken-go.
 - **Metrics Endpoint (provider-agnostic)**: Optional JSON metrics endpoint; Prometheus scraping/export is optional and not required by core features
-- **Multiple Database Support**: SQLite (default), PostgreSQL, and MySQL with automatic migrations
+- **Multiple Database Support**: SQLite (default) and PostgreSQL with automatic migrations
 - **Database Migrations**: Version-controlled schema changes with rollback support. See [Migration Guide](docs/database/migrations.md)
 - **Docker Deployment**
 
@@ -101,9 +101,9 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 - `FILE_EVENT_LOG`: Path to the event log file of the server. Only for `LLM_PROXY_EVENT_BUS=in-memory`. With Redis Streams, the server refuses to start, so run `gway dispatcher --service file` instead, with its own `REDIS_CONSUMER_GROUP` if [another dispatcher service](docs/observability/instrumentation.md#multiple-dispatcher-services-fan-out) runs.
 
 ### Database Configuration
-The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
+The LLM Proxy supports **SQLite** (default) and **PostgreSQL** as database backends.
 
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md).
+> **v0.6.0 is the last version with MySQL.** Newer versions refuse to start with `DB_DRIVER=mysql`. See [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md).
 
 **SQLite (default):**
 - `DB_DRIVER`: Database driver, set to `sqlite` (default)
@@ -113,10 +113,6 @@ The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as da
 - `DB_DRIVER`: Set to `postgres` for PostgreSQL
 - `DATABASE_URL`: PostgreSQL connection string (e.g., `postgres://user:password@localhost:5432/llmproxy?sslmode=require`)
 
-**MySQL:**
-- `DB_DRIVER`: Set to `mysql` for MySQL
-- `DATABASE_URL`: MySQL connection string (e.g., `llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true&tls=true`)
-
 **Connection Pool (all drivers):**
 - `DATABASE_POOL_SIZE`: Maximum open connections (default `10`)
 - `DATABASE_MAX_IDLE_CONNS`: Maximum idle connections (default `5`)
@@ -125,9 +121,8 @@ The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as da
 **Build Requirements:**
 - SQLite: No build tags required (included by default)
 - PostgreSQL: Requires `-tags postgres` build flag
-- MySQL: Requires `-tags mysql` build flag
 
-See [Database Selection Guide](docs/database/database-selection.md) for choosing the right database, or the [PostgreSQL Setup Guide](docs/database/docker-compose-postgres.md) and [MySQL Setup Guide](docs/database/docker-compose-mysql.md) for detailed configuration.
+See [Database Selection Guide](docs/database/database-selection.md) for choosing the right database, or the [PostgreSQL Setup Guide](docs/database/docker-compose-postgres.md) for detailed configuration.
 
 ### Caching Configuration
 - `HTTP_CACHE_ENABLED`: Enable HTTP response caching (default `true`)

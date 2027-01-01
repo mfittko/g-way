@@ -193,14 +193,13 @@ func (e *Event) WithReason(reason string) *Event {
 	return e.WithDetail("reason", reason)
 }
 
-// Limits in bytes. maxID is the size of the columns in MySQL. With maxDetail, the details
-// of an event also fit into the TEXT column of MySQL.
+// Limits in bytes. The index of PostgreSQL refuses long values, so the IDs need a limit.
 const (
 	maxID     = 191
 	maxDetail = 1024
 )
 
-// bound shortens the texts that a client controls and replaces bytes that PostgreSQL or MySQL refuse.
+// bound shortens the texts that a client controls and replaces bytes that PostgreSQL refuses.
 // Without it, a client could keep an event out of the database.
 func (e *Event) bound() {
 	e.ProjectID = clean(e.ProjectID, maxID)

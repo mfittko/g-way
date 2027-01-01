@@ -15,12 +15,6 @@ Or build with database support:
 ```bash
 # With PostgreSQL support
 go build -tags postgres -o gway ./cmd/gway
-
-# With MySQL support
-go build -tags mysql -o gway ./cmd/gway
-
-# With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o gway ./cmd/gway
 ```
 
 2) Setup
@@ -50,18 +44,6 @@ docker compose --profile postgres up -d postgres
 
 # Start proxy with PostgreSQL (requires -tags postgres build)
 DB_DRIVER=postgres DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable ./gway server
-```
-
-3d) Start with MySQL (optional)
-
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
-
-```bash
-# Start MySQL with Docker Compose
-docker compose --profile mysql up -d mysql
-
-# Start proxy with MySQL (requires -tags mysql build)
-DB_DRIVER=mysql DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true ./gway server
 ```
 
 4) Generate a token

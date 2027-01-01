@@ -417,7 +417,7 @@ func TestCachedValidator_InvalidateToken(t *testing.T) {
 		store.AddToken(key, TokenData{ID: id, Token: "hash-" + id, ProjectID: "p", ExpiresAt: &future, IsActive: true})
 		cv.cacheToken(context.Background(), key)
 	}
-	// A case-insensitive database also finds a case variant of the token string.
+	// A second entry with the same ID must go too.
 	store.AddToken("TOKEN-b", TokenData{ID: "b", Token: "hash-b", ProjectID: "p", ExpiresAt: &future, IsActive: true})
 	cv.cacheToken(context.Background(), "TOKEN-b")
 

@@ -1,4 +1,4 @@
-//go:build !postgres && !mysql
+//go:build !postgres
 
 package main
 
@@ -173,8 +173,8 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 		"wrong key":     {"sqlite", wrongKey, "none of the 1 encrypted provider keys"},
 		"missing key":   {"sqlite", "", "ENCRYPTION_KEY is not set, but the database holds"},
 		"malformed key": {"sqlite", "invented-short-key", "Failed to initialize encryptor - check ENCRYPTION_KEY format"},
-		"MySQL": {"mysql", key, `v0.6.0 is the last version with MySQL support. Move the data to PostgreSQL before the next update",` +
-			`"guide":"https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md"`},
+		"MySQL":         {"mysql", key, "move the data to PostgreSQL and set DB_DRIVER=postgres, see https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md"},
+		"unknown":       {"postgresql", key, "DB_DRIVER 'postgresql' is not supported; set it to sqlite or postgres"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, _ := newSQLiteFixture(t, []string{encryptValue(t, encryptor, "sk-invented")}, nil)

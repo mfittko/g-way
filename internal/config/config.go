@@ -362,7 +362,7 @@ func (c *Config) validateEnrollment() error {
 		return fmt.Errorf("ENROLLMENT_PROJECT_ID is required when ENROLLMENT_KEY is set")
 	case c.EnrollmentTokenDurationMinutes < 1 || c.EnrollmentTokenDurationMinutes > 525600: // 365 days, the maximum of /manage/tokens
 		return fmt.Errorf("ENROLLMENT_TOKEN_DURATION_MINUTES must be between 1 and 525600")
-	case c.EnrollmentTokenMaxRequests < 1 || c.EnrollmentTokenMaxRequests > math.MaxInt32: // max_requests is a 32-bit column in PostgreSQL and MySQL
+	case c.EnrollmentTokenMaxRequests < 1 || c.EnrollmentTokenMaxRequests > math.MaxInt32: // max_requests is a 32-bit column in PostgreSQL
 		return fmt.Errorf("ENROLLMENT_TOKEN_MAX_REQUESTS must be set to an integer between 1 and 2147483647 when ENROLLMENT_KEY is set")
 	case c.EnrollmentMaxPerHour < 1:
 		return fmt.Errorf("ENROLLMENT_MAX_PER_HOUR must be at least 1")

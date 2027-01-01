@@ -24,3 +24,7 @@ queue:
     next_up: Ready
     in_progress: In progress
     ready_for_review: In review
+
+decisions:
+  triggerPaths:
+    - internal/database/migrations/sql/** # a migration needs a record in docs/decisions

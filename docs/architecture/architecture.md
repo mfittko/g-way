@@ -373,9 +373,8 @@ The proxy implementation is based on Go's `httputil.ReverseProxy` with customiza
 - **Technology**: 
   - **SQLite** (default): Zero-dependency option for local development, MVP, and small-scale/self-hosted deployments
   - **PostgreSQL**: Recommended for production deployments requiring high concurrency, advanced features, or distributed/cloud-native scaling
-  - **MySQL**: v0.6.0 is the last version with MySQL, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md)
-  - The codebase and schema/migrations are designed to support all three databases, enabling a smooth migration path as needed
-  - Build tags (`-tags postgres` or `-tags mysql`) control which database drivers are compiled into the binary
+  - The codebase and schema/migrations are designed to support both databases, enabling a smooth migration path as needed
+  - The build tag `-tags postgres` compiles the PostgreSQL driver into the binary
 
 ### Token Management
 
@@ -582,7 +581,7 @@ The application is designed for flexible deployment:
 
 - For MVP, local, and small-scale deployments, a single container with SQLite is recommended for simplicity.
 - For production or scaling needs, PostgreSQL can be used as the backing database, either in a container or as a managed service. The application should be configured to connect to it.
-- Build tags must be used when compiling with PostgreSQL (`-tags postgres`) or MySQL (`-tags mysql`) support.
+- The build tag `-tags postgres` is necessary for PostgreSQL support.
 
 ### Single Container Deployment
 
@@ -627,7 +626,7 @@ flowchart TD
     Proxy2 --> Redis
     Proxy3 --> Redis
     
-    Proxy1 --> Database[("PostgreSQL/MySQL")]
+    Proxy1 --> Database[("PostgreSQL")]
     Proxy2 --> Database
     Proxy3 --> Database
     

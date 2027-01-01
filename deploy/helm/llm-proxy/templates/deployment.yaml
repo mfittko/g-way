@@ -1,7 +1,7 @@
+{{- include "llm-proxy.refuseMysql" . }}
 {{- include "llm-proxy.validateSqliteConfig" . }}
 {{- include "llm-proxy.validateRedisConfig" . }}
 {{- include "llm-proxy.validatePostgresConfig" . }}
-{{- include "llm-proxy.validateMysqlConfig" . }}
 {{- include "llm-proxy.validateEncryptionKeyConfig" . }}
 {{- include "llm-proxy.validateMetricsIngress" . }}
 apiVersion: apps/v1
@@ -64,10 +64,9 @@ spec:
         {{- $redisPasswordSecret := include "llm-proxy.redisPasswordSecretName" . }}
         {{- $encryptionKeySecret := include "llm-proxy.encryptionKeySecretName" . }}
         {{- $postgresqlEnabled := .Values.postgresql.enabled }}
-        {{- $mysqlEnabled := .Values.mysql.enabled }}
         {{- /* The parentheses allow old values without otel, for example with --reuse-values. */}}
         {{- $otelEndpoint := (.Values.otel).endpoint }}
-        {{- if or .Values.env $otelEndpoint $managementTokenSecret $databaseUrlSecret $postgresqlEnabled $mysqlEnabled .Values.redis.external.addr $redisPasswordSecret $encryptionKeySecret }}
+        {{- if or .Values.env $otelEndpoint $managementTokenSecret $databaseUrlSecret $postgresqlEnabled .Values.redis.external.addr $redisPasswordSecret $encryptionKeySecret }}
         env:
         {{- if .Values.env }}
         {{- range $key := keys .Values.env | sortAlpha }}
@@ -122,14 +121,6 @@ spec:
               key: {{ include "llm-proxy.postgresql.secretKey" . }}
         - name: DATABASE_URL
           value: {{ include "llm-proxy.postgresql.url" . | quote }}
-        {{- else if $mysqlEnabled }}
-        - name: MYSQL_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "llm-proxy.mysql.secretName" . }}
-              key: {{ include "llm-proxy.mysql.secretKey" . }}
-        - name: DATABASE_URL
-          value: {{ include "llm-proxy.mysql.url" . | quote }}
         {{- else if $databaseUrlSecret }}
         - name: DATABASE_URL
           valueFrom:

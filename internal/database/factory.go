@@ -3,6 +3,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -24,19 +25,17 @@ const (
 	DriverSQLite DriverType = "sqlite"
 	// DriverPostgres represents the PostgreSQL database driver.
 	DriverPostgres DriverType = "postgres"
-	// DriverMySQL represents the MySQL database driver.
-	DriverMySQL DriverType = "mysql"
 )
 
 // FullConfig contains the complete database configuration for all drivers.
 type FullConfig struct {
-	// Driver specifies which database driver to use (sqlite, postgres, mysql).
+	// Driver specifies which database driver to use (sqlite, postgres).
 	Driver DriverType
 	// SQLite-specific configuration
 	// Path is the path to the SQLite database file.
 	Path string
-	// PostgreSQL and MySQL-specific configuration
-	// DatabaseURL is the PostgreSQL or MySQL connection string.
+	// PostgreSQL-specific configuration
+	// DatabaseURL is the PostgreSQL connection string.
 	DatabaseURL string
 	// Connection pool settings (used by all drivers)
 	// MaxOpenConns is the maximum number of open connections.
@@ -60,17 +59,13 @@ func DefaultFullConfig() FullConfig {
 }
 
 // ConfigFromEnv creates a FullConfig from environment variables.
-// Invalid configuration values are logged as warnings and defaults are used.
+// Invalid pool settings are logged as warnings and defaults are used.
 func ConfigFromEnv() FullConfig {
 	config := DefaultFullConfig()
 
 	if driver := os.Getenv("DB_DRIVER"); driver != "" {
-		driverType := DriverType(strings.ToLower(driver))
-		if driverType != DriverSQLite && driverType != DriverPostgres && driverType != DriverMySQL {
-			log.Printf("Warning: unsupported DB_DRIVER '%s', defaulting to sqlite", driver)
-		} else {
-			config.Driver = driverType
-		}
+		// NewFromConfig refuses an unknown value
+		config.Driver = DriverType(strings.ToLower(driver))
 	}
 
 	if path := os.Getenv("DATABASE_PATH"); path != "" {
@@ -125,10 +120,11 @@ func NewFromConfig(config FullConfig) (*DB, error) {
 		return newSQLiteDB(config)
 	case DriverPostgres:
 		return newPostgresDB(config)
-	case DriverMySQL:
-		return newMySQLDB(config)
+	case "mysql":
+		return nil, errors.New("v0.6.0 is the last version with MySQL support; move the data to PostgreSQL and set DB_DRIVER=postgres, see " +
+			"https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md")
 	default:
-		return nil, fmt.Errorf("unsupported database driver: %s", config.Driver)
+		return nil, fmt.Errorf("DB_DRIVER '%s' is not supported; set it to sqlite or postgres", config.Driver)
 	}
 }
 
@@ -179,7 +175,7 @@ func newSQLiteDB(config FullConfig) (*DB, error) {
 }
 
 // runMigrationsForDriver runs database migrations for the specified driver.
-// Note: Only PostgreSQL and MySQL use migrations. SQLite uses schema.sql directly.
+// Note: Only PostgreSQL uses migrations. SQLite uses schema.sql directly.
 func runMigrationsForDriver(db *sql.DB, dialect string) error {
 	if dialect == "sqlite3" || dialect == "sqlite" {
 		// SQLite does NOT use migrations - it uses schema.sql directly
@@ -200,7 +196,7 @@ func runMigrationsForDriver(db *sql.DB, dialect string) error {
 }
 
 // getMigrationsPathForDialect returns the path to migrations for the specified dialect.
-// Note: Only PostgreSQL and MySQL use migrations. SQLite uses schema.sql directly.
+// Note: Only PostgreSQL uses migrations. SQLite uses schema.sql directly.
 func getMigrationsPathForDialect(dialect string) (string, error) {
 	// SQLite does not use migrations
 	if dialect == "sqlite3" || dialect == "sqlite" {
@@ -229,7 +225,7 @@ func getMigrationsPathForDialect(dialect string) (string, error) {
 
 	// Try each base path for the specified dialect
 	for _, basePath := range basePaths {
-		// PostgreSQL and MySQL migrations are in sql/{dialect}/
+		// PostgreSQL migrations are in sql/{dialect}/
 		dialectPath := filepath.Join(basePath, "sql", dialect)
 		if _, err := os.Stat(dialectPath); err == nil {
 			return dialectPath, nil
@@ -240,7 +236,7 @@ func getMigrationsPathForDialect(dialect string) (string, error) {
 }
 
 // MigrationsPathForDriver returns the migrations directory for the given driver type.
-// Note: Only PostgreSQL and MySQL use migrations. SQLite uses schema.sql directly.
+// Note: Only PostgreSQL uses migrations. SQLite uses schema.sql directly.
 // This ensures CLI and server code share the same dialect-aware lookup logic.
 func MigrationsPathForDriver(driver DriverType) (string, error) {
 	switch driver {
@@ -248,8 +244,6 @@ func MigrationsPathForDriver(driver DriverType) (string, error) {
 		return "", fmt.Errorf("SQLite does not use migrations; use schema.sql instead")
 	case DriverPostgres:
 		return getMigrationsPathForDialect("postgres")
-	case DriverMySQL:
-		return getMigrationsPathForDialect("mysql")
 	default:
 		return getMigrationsPathForDialect(string(driver))
 	}
