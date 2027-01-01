@@ -313,6 +313,7 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 		}
 	}
 
+	noEstimate := t.NoEstimate
 	if respBody, ok := evt["ResponseBody"].(string); ok && respBody != "" {
 		decoded, okDecoded := DecompressAndDecode(respBody, hdrMap)
 		if !okDecoded {
@@ -328,6 +329,10 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 			evt["response_body_binary"] = true
 		} else {
 			if IsOpenAIStreaming(decoded) {
+				// A stream without the end marker can be a cut answer, and its estimate would be wrong.
+				if !strings.Contains(decoded, "\ndata: [DONE]") {
+					noEstimate = true
+				}
 				var merged map[string]any
 				var err error
 				if strings.Contains(decoded, "event: thread.run") {
@@ -378,7 +383,7 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 	}
 
 	// Token usage fallback
-	if _, has := evt["TokenUsage"]; !has && !t.NoEstimate {
+	if _, has := evt["TokenUsage"]; !has && !noEstimate {
 		if resp, ok := evt["response_body"].(string); ok && json.Valid([]byte(resp)) {
 			pt, ct := 0, 0
 			// Compose prompt token source: messages + instructions if present

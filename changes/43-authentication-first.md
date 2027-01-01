@@ -3,4 +3,5 @@
 - Requests that the proxy refuses for an inactive project, a failed project check or a failed read of the provider key publish no event (#43)
 - A limited token of an inactive project gets 403 and an audit event for each request, because refused requests no longer use up its limit (#43)
 - The metrics and traces show the project of a request with a denied path, method, model or origin (#43)
+- The file event log has no `token_usage` for a stream without `data: [DONE]` and without reported usage (#43)
 - The cache ignores its entries from before the update once (#43)
