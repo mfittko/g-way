@@ -342,6 +342,7 @@ docker run --rm llm-proxy benchmark \
 - Use PostgreSQL for scalability
 - Add HTTPS via reverse proxy
 - Optional metrics scraping/visualization (e.g., Prometheus/Grafana). Core features must not depend on any specific provider. `ENABLE_PROJECT_METRICS` adds request, token and estimated cost metrics by project and model, and the project names, with `prometheus/client_golang`.
+- Optional traces of the proxy over OTLP/HTTP with the OpenTelemetry SDK. Prometheus stays the source for the metrics. [Traces](docs/observability/instrumentation.md#traces) describes the setup and the spans.
 - Clean up expired tokens periodically
 - Store secrets in a secure manager
 - Implement Redis-backed distributed rate limiting

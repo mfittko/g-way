@@ -29,6 +29,7 @@ import (
 	"github.com/mfittko/gway/internal/token"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.uber.org/zap"
 )
 
@@ -53,6 +54,9 @@ type Server struct {
 	tokenCache    *token.CachedValidator          // Token cache of the proxy, nil until initializeAPIRoutes runs
 
 	metricsRegistry *prometheus.Registry // Own registry, so that the page has only the metrics of this program
+
+	tracerProvider  *sdktrace.TracerProvider // nil when the traces are off
+	traceFlushLimit time.Duration            // Time that Shutdown gives the last export of the traces
 }
 
 // ServerOption is a functional option for configuring the server.
@@ -200,6 +204,7 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 			IdleTimeout:  cfg.RequestTimeout * 2,
 		},
 		metricsRegistry: prometheus.NewRegistry(),
+		traceFlushLimit: defaultTraceFlushLimit,
 	}
 	s.metricsRegistry.MustRegister(totalsCollector{s})
 	if cfg.EnableProjectMetrics && db != nil {
@@ -471,6 +476,16 @@ func (s *Server) initializeAPIRoutes() error {
 	if err := s.metricsRegistry.Register(proxyHandler); err != nil {
 		return fmt.Errorf("failed to register the proxy metrics: %w", err)
 	}
+	if s.tracerProvider, err = newTracerProvider(context.Background(), s.logger); err != nil {
+		s.logger.Error("The proxy sends no traces", zap.Error(err)) // traces are optional
+	}
+	if s.tracerProvider != nil {
+		provider := s.config.DefaultAPIProvider
+		if apiConfig.APIs[provider] == nil {
+			provider = apiConfig.DefaultAPI
+		}
+		proxyHandler.SetTracerProvider(s.tracerProvider, provider)
+	}
 
 	// Initialize cache stats aggregator for per-token cache hit tracking.
 	// NOTE: Cache stats tracking is only enabled when HTTP caching is enabled (HTTPCacheEnabled=true).
@@ -509,6 +524,7 @@ func (s *Server) initializeAPIRoutes() error {
 // Shutdown gracefully shuts down the server without interrupting
 // active connections. It waits for all connections to complete
 // or for the provided context to be canceled, whichever comes first.
+// With trace export on, it then waits at most traceFlushLimit for the last traces.
 //
 // The context should typically include a timeout to prevent
 // the shutdown from blocking indefinitely.
@@ -534,6 +550,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			s.logger.Error("failed to close audit logger during shutdown", zap.Error(err))
 		}
 	}
+	defer s.flushTraces() // after the last request, also when a running one makes the HTTP shutdown fail
 	return s.server.Shutdown(ctx)
 }
 

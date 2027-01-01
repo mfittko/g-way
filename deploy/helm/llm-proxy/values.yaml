@@ -445,6 +445,20 @@ dispatcher:
   # Affinity rules for dispatcher pods
   affinity: {}
 
+# Traces of the proxy for any backend that accepts OTLP over HTTP
+otel:
+  # Address of the collector with its scheme, for example "http://otel-collector:4318". Empty turns the traces off.
+  # The chart then also sets OTEL_SERVICE_NAME to the full name of the release and OTEL_TRACES_SAMPLER to always_on.
+  # The same variable in env wins. Set other OTEL_ variables in env.
+  endpoint: ""
+  # Headers for the collector, for example a login. The value in the Secret has the form "name=value,name=value".
+  headers:
+    existingSecret:
+      # Name of the existing Kubernetes Secret
+      name: ""
+      # Key within the Secret that contains the headers
+      key: "OTEL_EXPORTER_OTLP_HEADERS"
+
 # Prometheus metrics scraping configuration
 # The application exposes metrics at /metrics/prometheus when ENABLE_METRICS=true
 metrics:

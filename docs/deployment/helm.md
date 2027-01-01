@@ -373,6 +373,39 @@ Both rules need `ENABLE_PROJECT_METRICS=true`, which `metrics.enabled` sets.
 | `LLMProxyErrors` | For 10 minutes, more than 10 percent of the requests have a 5xx status or end in the middle of the answer, with more than 5 such requests in 5 minutes. It fires for each namespace and job. |
 | `LLMProxyProviderRefusesProject` | The provider answers more than half of the requests of one project with 401, 403 or 429, with more than 5 such requests in 15 minutes. Check the API key, the quota and the rate limit of the project at the provider. |
 
+### Traces
+
+The proxy can send traces to any collector that accepts OTLP over HTTP. The chart installs no collector.
+
+1. If the collector needs a login, create a Secret with the headers in the form `name=value,name=value`. A space in a value is `%20`.
+
+   ```bash
+   kubectl create secret generic otel-headers \
+     --from-literal=OTEL_EXPORTER_OTLP_HEADERS='authorization=Basic%20<credentials>'
+   ```
+
+2. Set the address with its scheme. Leave out `headers` if the collector needs no login.
+
+   ```yaml
+   otel:
+     endpoint: http://otel-collector.monitoring:4318
+     headers:
+       existingSecret:
+         name: otel-headers
+   ```
+
+3. With `otel.endpoint`, the chart sets `OTEL_TRACES_SAMPLER` to `always_on`, so each request has a trace. To keep fewer traces, set the sampler in `env`:
+
+   ```yaml
+   env:
+     OTEL_TRACES_SAMPLER: traceidratio
+     OTEL_TRACES_SAMPLER_ARG: "0.1"
+   ```
+
+[Traces](../observability/instrumentation.md#traces) describes the spans, all variables and the link from a log line to a trace in Grafana.
+
+A pod of the proxy has 40 seconds to stop: 30 seconds for the running requests and 5 seconds for the last traces.
+
 ---
 
 ## Verification

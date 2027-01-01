@@ -72,6 +72,7 @@ apis:
 // configuredProxy is a server from config.New with one project, one token and a counting upstream.
 type configuredProxy struct {
 	t        *testing.T
+	srv      *Server
 	server   *http.Server
 	handler  http.Handler
 	project  string
@@ -125,6 +126,7 @@ apis:
 	srv, err := NewWithDatabase(cfg, database.NewDBTokenStoreAdapter(db), db, db)
 	require.NoError(t, err)
 	require.NoError(t, srv.initializeAPIRoutes())
+	p.srv = srv
 	p.server = srv.server
 	p.handler = srv.server.Handler
 
