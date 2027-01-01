@@ -132,7 +132,7 @@ The `Event` struct captures HTTP request/response data for observability. Only a
 | `TokenID` | `string` | Obfuscated token, never the raw token |
 | `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only |
 | `ImageInputs` | `int` | Number of image inputs in the request; set under the same conditions as `Model` |
-| `Incomplete` | `bool` | `true` when the answer ended in the middle; `ResponseBody` then has the part that the proxy received |
+| `Incomplete` | `bool` | `true` when the answer ended in the middle |
 | `StreamID` | `string` | Redis message ID, empty for the in-memory bus; never part of the JSON |
 
 ## Configuration Options
