@@ -111,6 +111,8 @@ This order applies to an update from v0.4.0 or older. `ENCRYPTION_KEY` now also 
 
 Steps 4 and 5 can create the Redis container again. Its waiting events can then be lost, so step 2 waits until they are delivered.
 
+> **v0.6.0 is the last version with MySQL.** For an existing installation, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 First build the new image with `docker compose build llm-proxy`, because compose reuses an existing `llm-proxy:latest`. The MySQL stack also starts `llm-proxy` with PostgreSQL, and both proxies use this image. For the MySQL stack, build it with both drivers: `docker compose build --build-arg MYSQL_SUPPORT=true llm-proxy`.
 
 1. Run `docker compose stop llm-proxy`. For the MySQL stack, run `docker compose --profile mysql stop llm-proxy llm-proxy-mysql`.

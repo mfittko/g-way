@@ -103,6 +103,8 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 ### Database Configuration
 The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md).
+
 **SQLite (default):**
 - `DB_DRIVER`: Database driver, set to `sqlite` (default)
 - `DATABASE_PATH`: Path to SQLite database file (default `./data/llm-proxy.db`)

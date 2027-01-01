@@ -19,7 +19,7 @@ Production deployment guides for LLM Proxy.
 
 For production deployments, we recommend **AWS ECS with CDK**:
 
-- Aurora PostgreSQL Serverless v2 or Aurora MySQL for database
+- Aurora PostgreSQL Serverless v2 for database
 - ElastiCache Redis for caching and rate limiting
 - ALB with ACM for HTTPS termination
 - Auto-scaling based on CPU/request count
@@ -32,7 +32,7 @@ See the [AWS ECS Architecture Guide](aws-ecs-cdk.md) for details.
 For organizations with existing Kubernetes infrastructure, we provide a **comprehensive Helm chart**:
 
 - Single-instance deployments with SQLite (development)
-- Multi-replica deployments with PostgreSQL, MySQL, and Redis (production)
+- Multi-replica deployments with PostgreSQL and Redis (production)
 - Ingress support with TLS (NGINX, Traefik, etc.)
 - Horizontal Pod Autoscaler (HPA) for automatic scaling
 - Event dispatcher for observability platforms (Lunary, Helicone)
@@ -78,6 +78,8 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **Helm Quick Start (Production with MySQL)**:
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 > **Note**: If using a custom-built image, ensure it's built with MySQL support: `docker build --build-arg MYSQL_SUPPORT=true ...`. See the [full guide](helm.md) for details.
 
 ```bash
@@ -90,7 +92,7 @@ kubectl create secret generic llm-proxy-db \
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=1.0.0 \
+  --set image.tag=0.6.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=mysql
