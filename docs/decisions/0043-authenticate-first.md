@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted, 2027-01-01 ([issue 43](https://github.com/mfittko/gway/issues/43), [PR 139](https://github.com/mfittko/gway/pull/139))
 
 ## Context
 
