@@ -173,11 +173,15 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set ingress.className=nginx \
   --set 'ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt-prod' \
   --set ingress.hosts[0].host=api.example.com \
-  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].path=/v1 \
   --set ingress.hosts[0].paths[0].pathType=Prefix \
+  --set ingress.hosts[0].paths[1].path=/health \
+  --set ingress.hosts[0].paths[1].pathType=Exact \
   --set ingress.tls[0].secretName=llm-proxy-tls \
   --set ingress.tls[0].hosts[0]=api.example.com
 ```
+
+The example publishes only `/v1` and `/health`. The path `/` would also publish the page `/metrics`, which has no login. Add `/enroll` only for [client enrollment](../guides/token-management.md#client-app-enrollment), and `/manage` only for management from outside the cluster.
 
 **Prerequisites**:
 - NGINX Ingress Controller (or another Ingress controller) installed
@@ -249,9 +253,12 @@ ingress:
     cert-manager.io/cluster-issuer: letsencrypt-prod
   hosts:
     - host: api.example.com
+      # Do not publish "/", see "Ingress + TLS (External Access)".
       paths:
-        - path: /
+        - path: /v1
           pathType: Prefix
+        - path: /health
+          pathType: Exact
   tls:
     - secretName: llm-proxy-tls
       hosts:
@@ -477,7 +484,7 @@ For Ingress deployments:
 kubectl get ingress
 
 # Test external access (after DNS is configured)
-curl https://api.example.com/live
+curl https://api.example.com/health
 ```
 
 ---

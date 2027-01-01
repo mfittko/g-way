@@ -701,8 +701,10 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set 'ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt-prod' \
   --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/ssl-redirect=true' \
   --set ingress.hosts[0].host=api.example.com \
-  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].path=/v1 \
   --set ingress.hosts[0].paths[0].pathType=Prefix \
+  --set ingress.hosts[0].paths[1].path=/health \
+  --set ingress.hosts[0].paths[1].pathType=Exact \
   --set ingress.tls[0].secretName=llm-proxy-tls \
   --set ingress.tls[0].hosts[0]=api.example.com \
   --set autoscaling.enabled=true \
@@ -743,8 +745,10 @@ ingress:
   hosts:
     - host: api.example.com
       paths:
-        - path: /
+        - path: /v1
           pathType: Prefix
+        - path: /health
+          pathType: Exact
   tls:
     - secretName: llm-proxy-tls
       hosts:
@@ -772,6 +776,8 @@ Deploy with values file:
 helm install llm-proxy deploy/helm/llm-proxy -f production-values.yaml
 ```
 
+Both examples publish only `/v1` and `/health`. The path `/` would also publish the page `/metrics`, which has no login. Add `/enroll` only for [client enrollment](../../../docs/guides/token-management.md#client-app-enrollment), and `/manage` only for management from outside the cluster.
+
 ### Step 3: Verify Deployment
 
 ```bash
@@ -791,7 +797,7 @@ kubectl get certificate
 kubectl describe certificate llm-proxy-tls
 
 # Test external access (after DNS is configured)
-curl https://api.example.com/live
+curl https://api.example.com/health
 ```
 
 ### Step 4: Monitor Autoscaling
