@@ -291,7 +291,7 @@ AUDIT_STORE_IN_DB=true
 
 #### Request ID and Text Limits
 
-The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
+The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. The filter `request_id` of `/manage/audit` finds the ID of the server: read it from the answer, or use the filter `search` with the ID of the client. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
 
 #### Privacy and Data Protection
 

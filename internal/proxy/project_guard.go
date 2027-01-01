@@ -28,10 +28,10 @@ func shouldAllowProject(ctx context.Context, enforceActive bool, checker Project
 		userAgent := r.UserAgent()
 
 		if logger := getLoggerFromContext(ctx); logger != nil {
-			logger.Error("Failed to check project active status",
-				zap.String("request_id", requestID),
+			logger.Error("Failed to check project active status", requestFields(ctx,
 				zap.String("project_id", projectID),
-				zap.Error(err))
+				zap.Error(err),
+			)...)
 		}
 
 		// Emit audit event for service unavailable
