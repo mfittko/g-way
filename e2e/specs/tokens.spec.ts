@@ -42,6 +42,21 @@ test.describe('Tokens Management', () => {
     await expect(page.locator('table tbody tr').first().locator('.badge').first()).toBeVisible();
   });
 
+  test('should show only tokens of the project on page 2', async ({ page }) => {
+    await seed.createToken(projectId, 120);
+    const otherProject = await seed.createProject('Other Project', 'sk-test-key');
+    await seed.createToken(otherProject, 120);
+
+    await page.goto(`/tokens?project_id=${projectId}&size=1`);
+    await page.getByRole('link', { name: 'Next' }).click();
+
+    await expect(page.locator('.page-item.active')).toHaveText('2');
+    await expect(page.getByText('Showing tokens for project')).toBeVisible();
+    await expect(page.locator(`table tbody a[href="/tokens/${tokenId}/edit"]`)).toBeVisible();
+    await expect(page.locator('table tbody tr')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Next' })).toHaveCount(0);
+  });
+
   test('should navigate to token edit page', async ({ page }) => {
     await page.goto('/tokens');
     

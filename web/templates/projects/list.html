@@ -80,7 +80,7 @@
                 </div>
                 
                 {{/* Render pagination using partial */}}
-                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Projects pagination" "queryParams" "" }}
+                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Projects pagination" "query" .query }}
                 {{ template "partials/pagination.html" $paginationData }}
             </div>
         </div>
