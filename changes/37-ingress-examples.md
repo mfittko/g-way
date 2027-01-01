@@ -1,1 +1,0 @@
-- The Helm ingress examples publish only `/v1` and `/health`. The path `/` in your own values still publishes `/metrics`, which has no login (#37)
