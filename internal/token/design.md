@@ -12,10 +12,10 @@ The token format will follow these principles:
    - Provide a namespace/prefix for our tokens (distinguishable)
    - Reduce token length compared to standard UUID string format
    - Make tokens URL-safe and easy to copy/paste
-   - Example: `sk-1a2b3c4d5e6f7g8h9i0j`
+   - Example: `sk-AYB2gH5xQZ1234567890ab`
 
 3. **Properties**:
-   - Length: ~22 characters after encoding (shorter than standard 36-char UUID)
+   - Length: exactly 22 characters after the prefix (shorter than standard 36-char UUID)
    - Contains only URL-safe characters: [a-zA-Z0-9_-]
    - Impossible to guess or predict
    - Validates easily with a simple regex pattern
