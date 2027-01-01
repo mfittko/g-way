@@ -8,6 +8,36 @@ New entries go to a file in [`changes/`](changes/README.md). A release moves the
 
 ---
 
+## v0.5.0 (January 01, 2027)
+
+### Changed
+
+- Breaking: compose publishes Redis, PostgreSQL and MySQL only on `127.0.0.1`, see [Docker Compose](docs/deployment/security.md#connect-from-another-computer) (#37)
+- Breaking: compose passes `ENCRYPTION_KEY` to the proxy, which then refuses plaintext tokens, see [the update steps](docs/deployment/security.md#update-an-existing-compose-stack) (#37)
+- The Helm ingress examples publish only `/v1` and `/health`. The path `/` in your own values still publishes `/metrics`, which has no login (#37)
+- Breaking: during a database failure, `/v1` answers 503 instead of 401 `invalid_token`, see [Database Failures](docs/guides/troubleshooting.md#database-failures) (#40)
+- Breaking: `/manage` and `/enroll` answer 500 instead of 404 if a read fails, see [Database Failures](docs/guides/troubleshooting.md#database-failures) (#40)
+- The project and token pages of the admin UI show "not found" only for a missing record (#40)
+- Breaking: the provider no longer receives the `OpenAI-Organization` and `OpenAI-Project` of the client, see [Billing Headers](docs/deployment/security.md#billing-headers) (#42)
+- Breaking: the proxy no longer sends `X-Forwarded-For` and removes more forwarding headers and invalid query parameters, see [API Security](docs/deployment/security.md#api-security) (#42)
+- Breaking: a request gets 400 if a `param_whitelist` name occurs twice or in another letter case, see [Parameter Names](docs/guides/api-configuration.md#parameter-names) (#42)
+
+### Added
+
+- `REDIS_PASSWORD`, `REDIS_USERNAME` and `REDIS_TLS` protect the Redis connection of the proxy and the dispatcher (#37)
+- Breaking: if `REDIS_USERNAME` or `REDIS_TLS` is already set, it now has an effect, see [the settings](docs/getting-started/configuration.md#event-bus-and-instrumentation) (#37)
+- Breaking: a login inside `REDIS_ADDR` no longer works for the Redis cache. Move the login to `REDIS_PASSWORD` or `REDIS_CACHE_URL` (#37)
+- Before you set a password in Redis, replace a Helm secret that ends with a line break, see [Protect Redis](docs/deployment/helm.md#protect-redis) (#37)
+- With an invalid `REDIS_DB`, the Redis cache uses database 0 instead of the memory of the process (#37)
+- The proxy sends [traces](docs/observability/instrumentation.md#traces) over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` or Helm `otel.endpoint` is set (#58)
+- With traces on, log lines of `/v1/` requests with a `request_id` also have the `trace_id` (#58)
+- A pod of the proxy can take 40 seconds to stop instead of 30, so that the last traces arrive (#58)
+
+### Fixed
+
+- `/health` and the header `X-Proxy-Version` report the version of the image. Images up to 0.4.0 always report `0.1.0` (#111)
+- Breaking: tokens expire at the promised time if the server does not run in UTC. On PostgreSQL, revoke the tokens that such a server created before and create new ones (#118)
+
 ## v0.4.0 (January 01, 2027)
 
 ### Changed

@@ -1,2 +1,0 @@
-- Breaking: compose publishes Redis, PostgreSQL and MySQL only on `127.0.0.1`, see [Docker Compose](docs/deployment/security.md#connect-from-another-computer) (#37)
-- Breaking: compose passes `ENCRYPTION_KEY` to the proxy, which then refuses plaintext tokens, see [the update steps](docs/deployment/security.md#update-an-existing-compose-stack) (#37)
