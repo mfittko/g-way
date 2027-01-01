@@ -45,6 +45,7 @@ func TestProviderRequest_NoBillingHeaders(t *testing.T) {
 	resp, err := server.Client().Do(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	got := <-received
 	assert.Equal(t, http.Header{"X-Checksum": {"c1"}}, got.Trailer)

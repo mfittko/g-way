@@ -80,7 +80,7 @@ func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 		t.Fatalf("expected one encoded value to differ from two parameters")
 	}
 
-	// A query that does not parse goes to the upstream unchanged, so it has its own key
+	// The key uses a query that does not parse unchanged, so the query has its own key
 	seen := map[string]string{}
 	for _, q := range []string{"", "limit=1", "limit=1;x", "a=%zz"} {
 		k := CacheKeyFromRequest(&http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: q}}, "p")
