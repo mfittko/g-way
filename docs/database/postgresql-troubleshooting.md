@@ -125,9 +125,9 @@ failed to apply migrations: failed to initialize: failed to acquire lock
 - Another instance runs a migration for more than five minutes.
 - The host of the migrating instance disappeared without closing its connection. PostgreSQL keeps the lock until it notices the loss.
 
-After a normal crash, PostgreSQL releases the lock when the interrupted statement ends. The next start then succeeds without a manual step.
+After a crash or a stop during the start, PostgreSQL releases the lock when the interrupted statement ends. The next start then succeeds without a manual step.
 
-The log shows no message during the wait. A server that waits or migrates at its start reacts to SIGTERM or Ctrl+C only after the start is complete.
+The log shows no message during the wait. SIGTERM or Ctrl+C ends a waiting server at once.
 
 **Solutions:**
 

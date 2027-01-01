@@ -40,7 +40,7 @@ An advisory lock with the ID 3141592653 protects the whole migration. The sessio
 - An instance without a pending migration needs no lock and starts at once.
 - An instance with a pending migration tries once per second for five minutes to get the lock. Then it reads the version table again, so a migration never runs twice. After five minutes, it stops with an error.
 - `gway migrate down` always needs the lock and waits in the same way.
-- If an instance crashes, PostgreSQL first ends the interrupted statement and then releases the lock. The next instance waits for this and applies the migration. No manual step is necessary.
+- If an instance crashes, or gets SIGTERM or Ctrl+C before its start is complete, PostgreSQL first runs the interrupted statement to its end and then releases the lock. The next instance waits for this and applies the migration. No manual step is necessary.
 - If a host disappears without closing its connection, PostgreSQL keeps the lock until it notices the loss. [PostgreSQL Troubleshooting](postgresql-troubleshooting.md#failed-to-acquire-lock) gives the recovery.
 - The lock belongs to a database session. Use a direct connection or a pooler in session mode. The lock does not work with transaction pooling, for example in PgBouncer.
 
