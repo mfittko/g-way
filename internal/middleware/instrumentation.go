@@ -139,6 +139,7 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 			}
 
 			details := &callDetails{}
+			completed := false
 			// Deferred, because ReverseProxy panics when an answer ends in the middle.
 			defer func() {
 				// The handler records the project only for a request that it sends to the provider. Without this check,
@@ -172,6 +173,7 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 					TokenID:         details.tokenID,
 					Model:           details.model,
 					ImageInputs:     details.imageInputs,
+					Incomplete:      !completed,
 				}
 
 				// Publish is non-blocking; avoid spawning a goroutine per request.
@@ -179,6 +181,7 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 				m.cfg.EventBus.Publish(context.Background(), evt)
 			}()
 			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
+			completed = true
 		})
 	}
 }

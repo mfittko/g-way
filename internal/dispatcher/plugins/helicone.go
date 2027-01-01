@@ -110,6 +110,9 @@ func heliconePayloadFromEvent(event dispatcher.EventPayload) (map[string]interfa
 				meta[k] = s
 			}
 		}
+		if event.Metadata["incomplete"] == true {
+			meta["incomplete"] = "true" // the values of meta are strings
+		}
 		// Ensure request_id is propagated if present in metadata
 		if rid, ok := event.Metadata["request_id"].(string); ok && rid != "" {
 			meta["request_id"] = rid

@@ -88,7 +88,7 @@ These settings primarily affect hot-path performance characteristics rather than
 - The middleware wraps all proxy requests and responses.
 - Captures request ID, method, path, status, duration, response headers, and the request and response bodies up to their capture limits.
 - Captures the caller, the requested model and the number of image inputs (see [Identity, Model and Image Inputs](#identity-model-and-image-inputs)).
-- Emits an event to the async event bus (in-memory or Redis). Only a request that the proxy sends to the provider publishes an event. An `OPTIONS` request, a cached answer and a request that the proxy refuses publish none, see [Order of the Checks](../guides/api-configuration.md#order-of-the-checks). An answer that ends in the middle, for example because the client leaves during a stream, also publishes an event: it holds the status of the answer header and the part of the body that the proxy sent, up to the capture limit, and it does not show that the answer is incomplete.
+- Emits an event to the async event bus (in-memory or Redis). Only a request that the proxy sends to the provider publishes an event. An `OPTIONS` request, a cached answer and a request that the proxy refuses publish none, see [Order of the Checks](../guides/api-configuration.md#order-of-the-checks). An answer that ends in the middle, for example because the client leaves during a stream, also publishes an event, see [Incomplete Answers](#incomplete-answers).
 - Event delivery is fully async, non-blocking, batched, and resilient to failures.
 
 ## Event Bus Backends
@@ -113,6 +113,7 @@ Event {
   TokenID         string
   Model           string
   ImageInputs     int
+  Incomplete      bool
 }
 ```
 
@@ -126,12 +127,24 @@ The file event log and the dispatcher metadata carry these fields under their sn
 | `TokenID` | `token_id` | Obfuscated token: the first 8 and the last 4 characters. The raw token never appears in an event. The management API and the admin UI mask tokens in other formats. |
 | `Model` | `model` | Top-level `model` string of the request, cut to at most 256 bytes |
 | `ImageInputs` | `image_inputs` | Number of image inputs in the request |
+| `Incomplete` | `incomplete` | `true` when the answer ended in the middle, see [Incomplete Answers](#incomplete-answers) |
 
 `ProjectID` and `TokenID` are set in every event, because the proxy knows both before it sends a request to the provider.
 
 The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
 
 An image input is a content part of type `image_url` or `input_image` (OpenAI) or `image` (Anthropic) in the `content` arrays under `messages` and `input`. Images inside `tool_result` content count too.
+
+### Incomplete Answers
+
+An answer can end in the middle, for example because the client leaves, the provider ends the connection, or the idle limit ends the call. The event then has `incomplete: true`, the part of the answer that the proxy received, up to the capture limit, and the status that the provider sent, for example 200. The provider can charge for such a request.
+
+- The usage of a stream is in its last chunk, so it is usually missing. Helicone and Lunary then get no token counts from the proxy, so their totals can be below the bill of the provider.
+- Helicone gets the mark as `meta.incomplete` with the value `"true"`. An incomplete JSON answer has no readable object, so Helicone gets an empty one. The plugin sends no event without any response body.
+- A client that closes the connection right after `data: [DONE]` can also cause `incomplete: true`. The event then has the full answer and its usage.
+- If the proxy wants to cache an answer that is no stream, and this answer ends in the middle, the event has no response body.
+- A long answer that is only cut at the capture limit is complete and has `incomplete: false`.
+- An answer without a length and without chunks over HTTP/1 ends with its connection. The proxy cannot see that such an answer is incomplete.
 
 ### Token Usage
 
@@ -240,7 +253,8 @@ The dispatcher transforms internal events into a rich format suitable for extern
     "project_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "token_id": "sk-abcde...wxyz",
     "model": "gpt-4",
-    "image_inputs": 0
+    "image_inputs": 0,
+    "incomplete": false
   }
 }
 ```

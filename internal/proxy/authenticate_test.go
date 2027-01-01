@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/mfittko/gway/internal/eventbus"
 	"github.com/mfittko/gway/internal/middleware"
@@ -193,11 +194,17 @@ func TestHandler_EventForAnAnswerThatEndsInTheMiddle(t *testing.T) {
 	}{
 		{"client leaves", "stalled stream", true},
 		{"provider ends the connection", "broken stream", false},
+		{"idle limit", "stalled stream", false},
+		{"complete", "stream", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(metricsUpstream))
 			defer upstream.Close()
-			p, _ := newObservedProxy(t, upstream.URL, false)
+			p, _ := newObservedProxy(t, upstream.URL, false, func(cfg *ProxyConfig) {
+				if tt.name == "idle limit" {
+					cfg.RequestTimeout = time.Second
+				}
+			})
 			bus := eventbus.NewInMemoryEventBus(10)
 			t.Cleanup(bus.Stop)
 			events := bus.Subscribe()
@@ -219,8 +226,13 @@ func TestHandler_EventForAnAnswerThatEndsInTheMiddle(t *testing.T) {
 			_, err = io.ReadFull(res.Body, got)
 			require.NoError(t, err)
 			require.Equal(t, sent, string(got))
+			want := sent
 			if tt.clientLeaves {
 				cancel()
+			} else if tt.name == "complete" {
+				rest, err := io.ReadAll(res.Body)
+				require.NoError(t, err)
+				want += string(rest)
 			} else {
 				_, err = io.ReadAll(res.Body)
 				require.Error(t, err, "the client must see that the answer is not complete")
@@ -233,7 +245,8 @@ func TestHandler_EventForAnAnswerThatEndsInTheMiddle(t *testing.T) {
 			evt := <-events
 			assert.Equal(t, "p1", evt.ProjectID)
 			assert.Equal(t, http.StatusOK, evt.Status)
-			assert.Equal(t, sent, string(evt.ResponseBody))
+			assert.Equal(t, want, string(evt.ResponseBody))
+			assert.Equal(t, tt.name != "complete", evt.Incomplete)
 		})
 	}
 }
