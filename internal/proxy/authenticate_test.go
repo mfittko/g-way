@@ -236,6 +236,7 @@ func TestHandler_EventForAnAnswerThatEndsInTheMiddle(t *testing.T) {
 			} else {
 				_, err = io.ReadAll(res.Body)
 				require.Error(t, err, "the client must see that the answer is not complete")
+				require.NoError(t, ctx.Err(), "the proxy must end the answer, not the guard of the test")
 			}
 
 			front.Close() // waits for the handler
