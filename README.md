@@ -133,7 +133,8 @@ See [Database Selection Guide](docs/database/database-selection.md) for choosing
 - `HTTP_CACHE_STREAM_RESPONSES`: Cache completed streaming responses when requests explicitly opt in (default `false`)
 - `REDIS_ADDR`: Redis server address, shared with event bus (default `localhost:6379`)
 - `REDIS_DB`: Redis database number (default `0`)
-- `REDIS_CACHE_URL`: Optional override for Redis cache URL (constructed from `REDIS_ADDR` and `REDIS_DB` if not set)
+- `REDIS_PASSWORD`, `REDIS_USERNAME`, `REDIS_TLS`: [Login and TLS for Redis](docs/getting-started/configuration.md#event-bus-and-instrumentation), shared with event bus
+- `REDIS_CACHE_URL`: Optional Redis URL for the cache (default: built from the `REDIS_*` settings above). If it is set, the cache ignores them, and TLS needs the scheme `rediss://`
 - `REDIS_CACHE_KEY_PREFIX`: Cache key prefix (default `llmproxy:cache:`)
 - `HTTP_CACHE_MAX_OBJECT_BYTES`: Maximum cached object size in bytes (default 1048576)
 

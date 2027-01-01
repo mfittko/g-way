@@ -382,10 +382,11 @@ func runDispatcher(cmd *cobra.Command, args []string) {
 				redisDB = dbVal
 			}
 		}
-		client := redis.NewClient(&redis.Options{
-			Addr: redisAddr,
-			DB:   redisDB,
-		})
+		opt, err := config.RedisOptions(redisAddr, redisDB)
+		if err != nil {
+			logger.Fatal("Invalid Redis configuration", zap.Error(err))
+		}
+		client := redis.NewClient(opt)
 
 		// Configure Redis Streams
 		config := eventbus.DefaultRedisStreamsConfig()

@@ -304,18 +304,11 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams"
 ```
 
-**Note:** If your Redis instance requires authentication, create a secret with the password:
+**Note:** If your Redis instance requires authentication, create a secret with the password. For an existing password, a running installation, an own user or TLS, see [Protect Redis](../../../docs/deployment/helm.md#protect-redis).
 
 ```bash
-# Create password file with restricted permissions (more secure than command-line)
-umask 077  # Ensure file is only readable by current user
-echo -n "your-redis-password" > /tmp/redis-password.txt
-
-kubectl create secret generic redis-password \
-  --from-file=REDIS_PASSWORD=/tmp/redis-password.txt
-
-# Clean up the temporary file
-rm /tmp/redis-password.txt
+# A new password
+openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
 
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=ghcr.io/mfittko/gway \
@@ -754,6 +747,8 @@ postgresql:
 | `redis.external.db` | Redis database number | `0` |
 | `redis.external.password.existingSecret.name` | Name of existing Secret containing Redis password | `""` |
 | `redis.external.password.existingSecret.key` | Key within the Secret for Redis password | `"REDIS_PASSWORD"` |
+| `env.REDIS_USERNAME` | Name of a Redis ACL user, for the proxy and the dispatcher. It has an effect only with a password | unset |
+| `env.REDIS_TLS` | `"true"` connects the proxy and the dispatcher with TLS and checks the certificate. If `env.REDIS_CACHE_URL` is set, the cache uses only this URL, and TLS needs the scheme `rediss://` | unset |
 
 The chart supports the following Redis configurations:
 

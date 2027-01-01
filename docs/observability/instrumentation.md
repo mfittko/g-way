@@ -836,6 +836,9 @@ LLM_PROXY_EVENT_BUS=redis-streams gway server ...
 | `LLM_PROXY_EVENT_BUS` | Event bus backend | `redis-streams` |
 | `REDIS_ADDR` | Redis server address | `localhost:6379` |
 | `REDIS_DB` | Redis database number | `0` |
+| `REDIS_PASSWORD` | Password for Redis. Set the same login and TLS on the proxy and the dispatcher. | - |
+| `REDIS_USERNAME` | Name of a Redis ACL user. It has an effect only with a password. | - |
+| `REDIS_TLS` | `true` connects with TLS and checks the certificate. The cache also uses these three settings, unless [`REDIS_CACHE_URL`](../getting-started/configuration.md#caching-configuration) is set. | `false` |
 | `REDIS_STREAM_KEY` | Stream key name | `llm-proxy-events` |
 | `REDIS_CONSUMER_GROUP` | Consumer group name | `llm-proxy-dispatchers` |
 | `REDIS_CONSUMER_NAME` | Consumer name (unique per instance) | Auto-generated |

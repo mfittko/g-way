@@ -137,12 +137,13 @@ func NewWithDatabase(cfg *config.Config, tokenStore token.TokenStore, projectSto
 	var bus eventbus.EventBus
 	switch cfg.EventBusBackend {
 	case "redis-streams":
-		client := redis.NewClient(&redis.Options{
-			Addr: cfg.RedisAddr,
-			DB:   cfg.RedisDB,
-			// Publish runs on the request path; the go-redis default of 5 attempts multiplies the dial timeout.
-			DialerRetries: 1,
-		})
+		opt, err := config.RedisOptions(cfg.RedisAddr, cfg.RedisDB)
+		if err != nil {
+			return nil, err
+		}
+		// Publish runs on the request path; the go-redis default of 5 attempts multiplies the dial timeout.
+		opt.DialerRetries = 1
+		client := redis.NewClient(opt)
 		// Redis diagnostics
 		logger.Info("Connecting to Redis for Streams", zap.String("addr", cfg.RedisAddr), zap.Int("db", cfg.RedisDB))
 		pong, err := client.Ping(context.Background()).Result()
@@ -393,16 +394,11 @@ func (s *Server) initializeAPIRoutes() error {
 		// Use REDIS_CACHE_URL if explicitly set, otherwise construct from REDIS_ADDR
 		url := os.Getenv("REDIS_CACHE_URL")
 		if url == "" {
-			// Construct URL from unified REDIS_ADDR config (same as event bus)
-			addr := os.Getenv("REDIS_ADDR")
-			if addr == "" {
-				addr = "localhost:6379"
+			opt, err := config.RedisOptions(s.config.RedisAddr, s.config.RedisDB)
+			if err != nil {
+				return err
 			}
-			db := os.Getenv("REDIS_DB")
-			if db == "" {
-				db = "0"
-			}
-			url = fmt.Sprintf("redis://%s/%s", addr, db)
+			url = config.RedisURL(opt)
 		}
 		proxyConfig.RedisCacheURL = url
 		if kp := os.Getenv("REDIS_CACHE_KEY_PREFIX"); kp != "" {

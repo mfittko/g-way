@@ -139,11 +139,8 @@ kubectl create secret generic llm-proxy-secrets \
 kubectl create secret generic llm-proxy-db \
   --from-literal=DATABASE_URL="postgres://USER:PASSWORD@postgres.example.com:5432/llmproxy?sslmode=verify-full"
 
-# Create Redis password secret (if authentication is enabled)
-openssl rand -base64 32 > /tmp/redis-password.txt
-kubectl create secret generic redis-password \
-  --from-file=REDIS_PASSWORD=/tmp/redis-password.txt
-rm /tmp/redis-password.txt
+# Create a secret with a new Redis password. For an existing password, see "Protect Redis" below
+openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
 
 # Deploy with Redis
 helm install llm-proxy deploy/helm/llm-proxy \
@@ -310,6 +307,50 @@ helm install llm-proxy deploy/helm/llm-proxy \
 - `helicone` - Forward to Helicone for LLM analytics
 
 **Important**: Dispatcher requires Redis 7.0 or newer. It cannot be used with the in-memory event bus.
+
+---
+
+## Protect Redis
+
+The proxy and the dispatcher log in to Redis with the password from `redis.external.password.existingSecret`. Set the name of an ACL user in `env.REDIS_USERNAME`, and turn on TLS with `env.REDIS_TLS`. The chart passes both to the proxy and the dispatcher. If you set `env.REDIS_CACHE_URL`, put the login and the scheme `rediss://` for the cache into this URL.
+
+In a running installation, first update the image and the chart to a version that knows `REDIS_TLS`. An older image ignores the settings. Set passwords and users in the configuration file or the ACL file of Redis, or in the settings of the provider, and not in a command line. If Redis has no storage, its restart loses the events that wait.
+
+### Password for the Default User
+
+1. Create the secret. If it came from an earlier version of this guide, it ends with a line break, and Redis refuses it with `WRONGPASS`. Delete it first with `kubectl delete secret redis-password`.
+
+   ```bash
+   # A new password
+   openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
+   ```
+
+   ```bash
+   # The password of an existing Redis. The input is not visible. Enter this line alone.
+   IFS= read -rs REDIS_PASSWORD
+   ```
+
+   ```bash
+   printf '%s' "$REDIS_PASSWORD" | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
+   unset REDIS_PASSWORD
+   ```
+
+2. Set `redis.external.password.existingSecret.name`. Restart the proxy and the dispatcher, and wait until all pods are new. Redis 6.2 or newer without a password accepts the login.
+3. Set the same password in Redis. This command shows it: `kubectl get secret redis-password -o jsonpath='{.data.REDIS_PASSWORD}' | base64 --decode`.
+
+### Own User
+
+1. Create the user with its password in Redis. It needs access to the stream `llm-proxy-events` and to the cache keys `llmproxy:cache:*`. The default user stays active.
+2. Set `env.REDIS_USERNAME` and the secret together, and wait until all pods are new.
+3. Protect or turn off the default user.
+
+### TLS
+
+The proxy and the dispatcher check the certificate and the host name. The certificate must come from an authority that the image trusts.
+
+1. Open a TLS port in Redis next to the port without TLS.
+2. Set `redis.external.addr` to the TLS port and `env.REDIS_TLS` to `"true"`, and wait until all pods are new.
+3. Close the port without TLS.
 
 ---
 
