@@ -491,6 +491,7 @@ A restart of the admin service signs out every administrator, also with "Keep me
 **Solutions**:
 - Increase `REDIS_STREAM_MAX_LEN` for the proxy and the dispatcher
 - Correct the API key or the endpoint if the log shows status 401, 403 or 404
+- Set `--endpoint` (Helm: `dispatcher.endpoint`) to the final address, for example with `https://` in place of `http://`, if the log shows a 3xx status. The dispatcher does not follow redirects. `curl -s -o /dev/null -w '%{redirect_url}' -X POST <endpoint>` prints the next address, without a key or an event in the request.
 - For the file service, increase `--batch-size`. It has no effect for Lunary and Helicone, which get one event in each request and up to 20 requests at the same time.
 - Run more dispatcher instances with the same `REDIS_CONSUMER_GROUP`
 - Monitor dispatcher lag

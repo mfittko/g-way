@@ -136,7 +136,7 @@ The Helicone and Lunary plugins use the same rule:
 | Answer | Action |
 |--------|--------|
 | 2xx | Accepted. For Lunary, an entry in `results` with `success: false` counts as 500. |
-| No answer, 401, 402, 403, 404, 405, 408, 429, 502, 503, 504 | Wait and send again without a limit. These describe the key, the address, the account or the availability. |
+| No answer, every 3xx, 401, 402, 403, 404, 405, 408, 429, 502, 503, 504 | Wait and send again without a limit. These describe the key, the address, the account or the availability. The plugins do not follow a redirect. |
 | 400, 413, 422 | Drop this event at once. These describe the event. |
 | Every other status, 500 included | Retry `RetryAttempts` times, then drop this event. |
 
