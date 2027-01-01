@@ -96,18 +96,18 @@ func (s *SecureProjectStore) GetProjectByID(ctx context.Context, projectID strin
 	return project, nil
 }
 
-// UpdateProject encrypts the API key and updates the project.
-func (s *SecureProjectStore) UpdateProject(ctx context.Context, project proxy.Project) error {
+// UpdateProject encrypts a new API key and updates the project.
+func (s *SecureProjectStore) UpdateProject(ctx context.Context, projectID string, update proxy.ProjectUpdate) error {
 	// Only encrypt if the API key is not already encrypted
-	if !IsEncrypted(project.APIKey) {
-		encryptedKey, err := s.encryptor.Encrypt(project.APIKey)
+	if update.APIKey != nil && !IsEncrypted(*update.APIKey) {
+		encryptedKey, err := s.encryptor.Encrypt(*update.APIKey)
 		if err != nil {
 			return fmt.Errorf("failed to encrypt API key: %w", err)
 		}
-		project.APIKey = encryptedKey
+		update.APIKey = &encryptedKey
 	}
 
-	return s.store.UpdateProject(ctx, project)
+	return s.store.UpdateProject(ctx, projectID, update)
 }
 
 // DeleteProject deletes a project.

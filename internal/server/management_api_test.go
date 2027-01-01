@@ -99,8 +99,8 @@ func (m *MockProjectStoreExtended) GetProjectByID(ctx context.Context, id string
 	return args.Get(0).(proxy.Project), args.Error(1)
 }
 
-func (m *MockProjectStoreExtended) UpdateProject(ctx context.Context, p proxy.Project) error {
-	args := m.Called(ctx, p)
+func (m *MockProjectStoreExtended) UpdateProject(ctx context.Context, id string, update proxy.ProjectUpdate) error {
+	args := m.Called(ctx, id, update)
 	return args.Error(0)
 }
 
@@ -339,7 +339,7 @@ func TestHandleProjectByID(t *testing.T) {
 	projectStore.On("GetProjectByID", mock.Anything, "non-existent-id").Return(proxy.Project{}, database.ErrProjectNotFound)
 
 	// Setup mock for update project
-	projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(nil)
+	projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.AnythingOfType("proxy.ProjectUpdate")).Return(nil)
 
 	// Setup mock for delete project
 	projectStore.On("DeleteProject", mock.Anything, "test-project-id").Return(nil)
@@ -804,7 +804,7 @@ func TestHandleUpdateProject_NotFound(t *testing.T) {
 func TestHandleUpdateProject_StoreError(t *testing.T) {
 	server, _, projectStore := setupServerAndMocks(t)
 	projectStore.On("GetProjectByID", mock.Anything, "id").Return(proxy.Project{ID: "id"}, nil)
-	projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(errors.New("db error"))
+	projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.AnythingOfType("proxy.ProjectUpdate")).Return(errors.New("db error"))
 	req := httptest.NewRequest("PATCH", "/manage/projects/id", bytes.NewReader([]byte(`{"name":"foo"}`)))
 	w := httptest.NewRecorder()
 	server.handleUpdateProject(w, req)
@@ -1511,7 +1511,7 @@ func TestHandleUpdateProject_WithTokenRevocation(t *testing.T) {
 	}
 
 	projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(testProject, nil)
-	projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(nil)
+	projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.AnythingOfType("proxy.ProjectUpdate")).Return(nil)
 	tokenStore.On("GetTokensByProjectID", mock.Anything, "project-1").Return(testTokens, nil)
 	tokenStore.On("UpdateToken", mock.Anything, mock.Anything, new(false), (*int)(nil)).Return(nil)
 
@@ -1545,7 +1545,7 @@ func TestHandleUpdateProject_WithTokenRevocation(t *testing.T) {
 		deactivatedProject.DeactivatedAt = &now
 
 		projectStore.On("GetProjectByID", mock.Anything, "project-reactivate").Return(deactivatedProject, nil)
-		projectStore.On("UpdateProject", mock.Anything, mock.AnythingOfType("proxy.Project")).Return(nil)
+		projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.AnythingOfType("proxy.ProjectUpdate")).Return(nil)
 
 		reqBody := map[string]interface{}{
 			"is_active": true,

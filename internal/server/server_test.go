@@ -513,8 +513,10 @@ func (m *mockProjectStore) CreateProject(ctx context.Context, p proxy.Project) e
 func (m *mockProjectStore) GetProjectByID(ctx context.Context, id string) (proxy.Project, error) {
 	return proxy.Project{}, nil
 }
-func (m *mockProjectStore) UpdateProject(ctx context.Context, p proxy.Project) error { return nil }
-func (m *mockProjectStore) DeleteProject(ctx context.Context, id string) error       { return nil }
+func (m *mockProjectStore) UpdateProject(ctx context.Context, id string, update proxy.ProjectUpdate) error {
+	return nil
+}
+func (m *mockProjectStore) DeleteProject(ctx context.Context, id string) error { return nil }
 
 // recordingTokenStore captures the last created token for assertions.
 type recordingTokenStore struct {

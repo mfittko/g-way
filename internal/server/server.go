@@ -888,6 +888,8 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	update := proxy.ProjectUpdate{Name: req.Name, IsActive: req.IsActive}
+
 	// Track what fields are being updated
 	var updatedFields []string
 	if req.Name != nil {
@@ -908,29 +910,24 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		project.APIKey = *req.APIKey
+		update.APIKey = req.APIKey
 		updatedFields = append(updatedFields, "api_key")
 	}
 
-	// Handle project activation/deactivation
+	// The status is always written, also if it is unchanged, so that the last request wins.
 	if req.IsActive != nil {
-		if *req.IsActive != project.IsActive {
-			project.IsActive = *req.IsActive
-			updatedFields = append(updatedFields, "is_active")
-
-			// If deactivating project, set deactivated timestamp
-			if !*req.IsActive {
-				now := time.Now().UTC()
-				project.DeactivatedAt = &now
-				updatedFields = append(updatedFields, "deactivated_at")
-			} else {
-				// Reactivating project, clear deactivated timestamp
-				project.DeactivatedAt = nil
-			}
+		updatedFields = append(updatedFields, "is_active")
+		project.IsActive = *req.IsActive
+		if project.IsActive {
+			project.DeactivatedAt = nil
+		} else if project.DeactivatedAt == nil {
+			project.DeactivatedAt = new(time.Now().UTC())
+			updatedFields = append(updatedFields, "deactivated_at")
 		}
 	}
 
 	project.UpdatedAt = time.Now().UTC()
-	if err := s.projectStore.UpdateProject(ctx, project); err != nil {
+	if err := s.projectStore.UpdateProject(ctx, id, update); err != nil {
 		s.logger.Error("failed to update project", zap.String("id", id), zap.Error(err))
 
 		// Audit: project update failure - store error

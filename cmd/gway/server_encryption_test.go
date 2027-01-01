@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfittko/gway/internal/encryption"
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -140,10 +141,7 @@ func TestCheckStoredSecrets_Recovery(t *testing.T) {
 			assert.Zero(t, logs.Len())
 
 			store := encryption.NewSecureProjectStore(db, encryptor)
-			project, err := store.GetProjectByID(ctx, "project-00")
-			require.NoError(t, err)
-			project.APIKey = "sk-new"
-			require.NoError(t, store.UpdateProject(ctx, project))
+			require.NoError(t, store.UpdateProject(ctx, "project-00", proxy.ProjectUpdate{APIKey: new("sk-new")}))
 
 			stored, err := db.GetAPIKeyForProject(ctx, "project-00")
 			require.NoError(t, err)

@@ -11,13 +11,13 @@ import (
 )
 
 type countingActiveStore struct {
-	mu      sync.Mutex
-	activeN int
-	createN int
-	updateN int
-	deleteN int
-	active  bool
-	err     error
+	onUpdate func() error
+	mu       sync.Mutex
+	activeN  int
+	createN  int
+	deleteN  int
+	active   bool
+	err      error
 }
 
 func (s *countingActiveStore) GetAPIKeyForProject(ctx context.Context, projectID string) (string, error) {
@@ -42,10 +42,10 @@ func (s *countingActiveStore) CreateProject(ctx context.Context, project Project
 func (s *countingActiveStore) GetProjectByID(ctx context.Context, projectID string) (Project, error) {
 	return Project{}, nil
 }
-func (s *countingActiveStore) UpdateProject(ctx context.Context, project Project) error {
-	s.mu.Lock()
-	s.updateN++
-	s.mu.Unlock()
+func (s *countingActiveStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	if s.onUpdate != nil {
+		return s.onUpdate()
+	}
 	return nil
 }
 func (s *countingActiveStore) DeleteProject(ctx context.Context, projectID string) error {
@@ -132,20 +132,25 @@ func TestCachedProjectActiveStore_EmptyProjectID_IsNotCached(t *testing.T) {
 	require.Equal(t, 2, under.activeN, "empty project ID should not be cached")
 }
 
-func TestCachedProjectActiveStore_UpdateProject_Invalidate(t *testing.T) {
+func TestCachedProjectActiveStore_UpdateProject_PurgesAfterWrite(t *testing.T) {
 	ctx := context.Background()
+	for name, storeErr := range map[string]error{"saved": nil, "saved, but the store reports an error": errors.New("connection lost")} {
+		t.Run(name, func(t *testing.T) {
+			under := &countingActiveStore{active: true}
+			c := NewCachedProjectActiveStore(under, CachedProjectActiveStoreConfig{TTL: time.Minute, Max: 10})
+			under.onUpdate = func() error {
+				_, _ = c.GetProjectActive(ctx, "p1") // a request just before the change is saved
+				under.active = false
+				return storeErr
+			}
 
-	under := &countingActiveStore{active: true}
-	c := NewCachedProjectActiveStore(under, CachedProjectActiveStoreConfig{TTL: time.Minute, Max: 10})
-
-	_, _ = c.GetProjectActive(ctx, "p1")
-	require.NoError(t, c.UpdateProject(ctx, Project{ID: "p1"}))
-	_, _ = c.GetProjectActive(ctx, "p1")
-
-	under.mu.Lock()
-	defer under.mu.Unlock()
-	require.Equal(t, 2, under.activeN, "expected cache to be invalidated on UpdateProject")
-	require.Equal(t, 1, under.updateN)
+			_, _ = c.GetProjectActive(ctx, "p1")
+			require.Equal(t, storeErr, c.UpdateProject(ctx, "p1", ProjectUpdate{}))
+			active, err := c.GetProjectActive(ctx, "p1")
+			require.NoError(t, err)
+			require.False(t, active)
+		})
+	}
 }
 
 func TestCachedProjectActiveStore_DeleteProject_Invalidate(t *testing.T) {
@@ -218,7 +223,7 @@ func TestCachedProjectActiveStore_ConcurrentAccess(t *testing.T) {
 				require.NoError(t, err)
 				require.True(t, v)
 				if i%10 == 0 {
-					_ = c.UpdateProject(ctx, Project{ID: pid})
+					_ = c.UpdateProject(ctx, pid, ProjectUpdate{})
 				}
 				if i%25 == 0 {
 					_ = c.DeleteProject(ctx, pid)

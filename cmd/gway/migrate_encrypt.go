@@ -10,6 +10,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/mfittko/gway/internal/database"
 	"github.com/mfittko/gway/internal/encryption"
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/spf13/cobra"
 )
 
@@ -299,8 +300,7 @@ func encryptProjectAPIKeys(ctx context.Context, db *database.DB, encryptor *encr
 		}
 
 		// Update the project with encrypted key
-		project.APIKey = encryptedKey
-		if err := db.UpdateProject(ctx, project); err != nil {
+		if err := db.UpdateProject(ctx, project.ID, proxy.ProjectUpdate{APIKey: &encryptedKey}); err != nil {
 			return encrypted, skipped, fmt.Errorf("failed to update project %s: %w", project.ID, err)
 		}
 

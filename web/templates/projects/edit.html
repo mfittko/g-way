@@ -74,6 +74,7 @@
                     <div class="mb-3">
                         <label class="form-label">Project Status</label>
                         <div class="form-check form-switch">
+                            <input type="hidden" name="was_active" value="{{ .project.IsActive }}">
                             <!-- Hidden field to ensure false value is sent when checkbox is unchecked -->
                             <input type="hidden" name="is_active" value="false">
                             <input class="form-check-input" 

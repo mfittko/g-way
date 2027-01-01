@@ -414,6 +414,7 @@ func (s *Server) handleProjectsEdit(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-store") // After "Back", the browser must not mix its old switch with was_active.
 	c.HTML(http.StatusOK, "projects/edit.html", gin.H{
 		"title":   "Edit Project",
 		"active":  "projects",
@@ -428,9 +429,10 @@ func (s *Server) handleProjectsUpdate(c *gin.Context) {
 	id := c.Param("id")
 
 	var req struct {
-		Name     string `form:"name" binding:"required"`
-		APIKey   string `form:"api_key"` // Optional - empty means keep existing
-		IsActive *bool  `form:"is_active"`
+		Name      string `form:"name" binding:"required"`
+		APIKey    string `form:"api_key"` // Optional - empty means keep existing
+		IsActive  *bool  `form:"is_active"`
+		WasActive *bool  `form:"was_active"` // Status that the edit page showed.
 	}
 
 	if err := c.ShouldBind(&req); err != nil {
@@ -440,9 +442,13 @@ func (s *Server) handleProjectsUpdate(c *gin.Context) {
 		return
 	}
 
-	// Checkbox handling via helper for clarity and reuse
+	// Send the status only if the user changed the box, so that saving an old page
+	// does not undo a deactivation.
 	isActive := parseBoolFormField(c, "is_active")
 	isActivePtr := &isActive
+	if req.WasActive != nil && *req.WasActive == isActive {
+		isActivePtr = nil
+	}
 
 	ctx := c.Request.Context()
 	project, err := apiClient.UpdateProject(ctx, id, req.Name, req.APIKey, isActivePtr)
@@ -1253,6 +1259,7 @@ func (s *Server) handleTokensEdit(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-store") // After "Back", the browser must not mix its old switch with was_active.
 	c.HTML(http.StatusOK, "tokens/edit.html", gin.H{
 		"title":   "Edit Token",
 		"active":  "tokens",
