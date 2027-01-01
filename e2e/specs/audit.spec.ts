@@ -171,30 +171,6 @@ test.describe('Audit Interface', () => {
     await expect(searchInput).toHaveValue('');
   });
 
-  test('should handle pagination navigation', async ({ page }) => {
-    await page.goto('/audit');
-    
-    // Check if pagination exists (may not be visible with few events)
-    const paginationContainer = page.locator('.pagination');
-    
-    // If pagination is present, test navigation
-    if (await paginationContainer.isVisible()) {
-      // Test next page if available
-      const nextButton = paginationContainer.locator('a[rel="next"]');
-      if (await nextButton.isVisible()) {
-        await nextButton.click();
-        await expect(page).toHaveURL(/[?&]page=2/);
-        
-        // Test previous page
-        const prevButton = paginationContainer.locator('a[rel="prev"]');
-        if (await prevButton.isVisible()) {
-          await prevButton.click();
-          await expect(page).toHaveURL(/audit(?:\?(?!.*page=2).*)?$/);
-        }
-      }
-    }
-  });
-
   test('should handle empty audit events state', async ({ page }) => {
     // Navigate to audit page when no events exist (before creating any test data)
     const freshSeed = new SeedFixture(BASE_URL, MANAGEMENT_TOKEN);
@@ -231,18 +207,17 @@ test.describe('Audit Interface', () => {
     // Verify search input retains value
     await expect(searchInput).toHaveValue('revoke');
     
-    // If pagination exists with search, navigate and verify search is maintained
-    const paginationContainer = page.locator('.pagination');
-    if (await paginationContainer.isVisible()) {
-      const nextButton = paginationContainer.locator('a[rel="next"]');
-      if (await nextButton.isVisible()) {
-        await nextButton.click();
-        // Search should be maintained in URL
-        await expect(page).toHaveURL(/[?&]search=revoke/);
-        // Search input should still have value
-        await expect(searchInput).toHaveValue('revoke');
-      }
-    }
+    // One event per page, so that the result has several pages
+    await page.goto('/audit?search=revoke&page_size=1');
+
+    await page.getByRole('link', { name: 'Next' }).click();
+    await expect(page.locator('.page-item.active')).toHaveText('2');
+    await expect(searchInput).toHaveValue('revoke');
+    await expect(page.locator('table tbody tr')).toHaveCount(1);
+
+    await page.getByRole('link', { name: 'Previous' }).click();
+    await expect(page.locator('.page-item.active')).toHaveText('1');
+    await expect(searchInput).toHaveValue('revoke');
   });
 
   test('should display outcome badges correctly', async ({ page }) => {

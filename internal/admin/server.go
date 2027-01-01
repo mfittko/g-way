@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -323,6 +324,7 @@ func (s *Server) handleProjectsList(c *gin.Context) {
 		"active":     "projects",
 		"projects":   projects,
 		"pagination": pagination,
+		"query":      c.Request.URL.Query(),
 	})
 }
 
@@ -556,6 +558,7 @@ func (s *Server) handleTokensList(c *gin.Context) {
 		"active":       "tokens",
 		"tokens":       tokens,
 		"pagination":   pagination,
+		"query":        c.Request.URL.Query(),
 		"projectId":    projectID,
 		"projectNames": projectNames,
 		"now":          time.Now(),
@@ -914,6 +917,11 @@ func (s *Server) templateFuncs() template.FuncMap {
 				pages = append(pages, i)
 			}
 			return pages
+		},
+		// pageURL keeps the filters and the page size of the current list and changes only the page.
+		"pageURL": func(query url.Values, page int) string {
+			query.Set("page", strconv.Itoa(page))
+			return "?" + query.Encode()
 		},
 		"dict": func(values ...interface{}) map[string]interface{} {
 			if len(values)%2 != 0 {

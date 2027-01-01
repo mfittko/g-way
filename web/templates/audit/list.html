@@ -80,9 +80,7 @@
                 </div>
                 
                 {{/* Render pagination using partial */}}
-                {{ $searchParam := "" }}
-                {{ if index .filters "search" }}{{ $searchParam = printf "&search=%s" (index .filters "search") }}{{ end }}
-                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Audit pagination" "queryParams" $searchParam }}
+                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Audit pagination" "query" .query }}
                 {{ template "partials/pagination.html" $paginationData }}
             </div>
         </div>

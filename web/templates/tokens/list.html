@@ -177,9 +177,7 @@
                 </div>
                 
                 {{/* Render pagination using partial */}}
-                {{ $projectParam := "" }}
-                {{ if .projectId }}{{ $projectParam = printf "&project_id=%s" .projectId }}{{ end }}
-                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Tokens pagination" "queryParams" $projectParam }}
+                {{ $paginationData := dict "pagination" .pagination "paginationLabel" "Tokens pagination" "query" .query }}
                 {{ template "partials/pagination.html" $paginationData }}
             </div>
         </div>

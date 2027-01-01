@@ -4,7 +4,7 @@
     <ul class="pagination justify-content-center">
         {{ if gt .pagination.Page 1 }}
         <li class="page-item">
-            <a class="page-link" href="?page={{ sub .pagination.Page 1 }}{{ .queryParams }}">Previous</a>
+            <a class="page-link" href="{{ pageURL .query (sub .pagination.Page 1) }}">Previous</a>
         </li>
         {{ end }}
 
@@ -26,7 +26,7 @@
         {{/* Show first page if not in window */}}
         {{ if and (gt $totalPages 7) (gt $startPage 1) }}
         <li class="page-item">
-            <a class="page-link" href="?page=1{{ .queryParams }}">1</a>
+            <a class="page-link" href="{{ pageURL .query 1 }}">1</a>
         </li>
         {{ if gt $startPage 2 }}
         <li class="page-item disabled">
@@ -38,7 +38,7 @@
         {{/* Show pages in window */}}
         {{ range seq $startPage $endPage }}
         <li class="page-item {{ if eq . $currentPage }}active{{ end }}">
-            <a class="page-link" href="?page={{ . }}{{ $.queryParams }}">{{ . }}</a>
+            <a class="page-link" href="{{ pageURL $.query . }}">{{ . }}</a>
         </li>
         {{ end }}
 
@@ -50,13 +50,13 @@
         </li>
         {{ end }}
         <li class="page-item">
-            <a class="page-link" href="?page={{ $totalPages }}{{ .queryParams }}">{{ $totalPages }}</a>
+            <a class="page-link" href="{{ pageURL .query $totalPages }}">{{ $totalPages }}</a>
         </li>
         {{ end }}
 
         {{ if lt .pagination.Page .pagination.TotalPages }}
         <li class="page-item">
-            <a class="page-link" href="?page={{ add .pagination.Page 1 }}{{ .queryParams }}">Next</a>
+            <a class="page-link" href="{{ pageURL .query (add .pagination.Page 1) }}">Next</a>
         </li>
         {{ end }}
     </ul>
