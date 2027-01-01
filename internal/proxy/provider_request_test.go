@@ -133,3 +133,12 @@ func TestProviderRequest_ListedParameterName(t *testing.T) {
 		})
 	}
 }
+
+func TestListedParams_AmbiguousNameIsStable(t *testing.T) {
+	whitelist := map[string][]string{"model": {"*"}, "Model": {"*"}}
+	for range 100 { // the iteration order of a map is random
+		_, ambiguous, err := listedParams([]byte(`{"MODEL":"x"}`), whitelist)
+		require.NoError(t, err)
+		require.Equal(t, "Model", ambiguous)
+	}
+}

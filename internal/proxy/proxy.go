@@ -1246,7 +1246,8 @@ func listedParams(body []byte, whitelist map[string][]string) (values map[string
 		name := key.String()
 		if _, listed := whitelist[name]; !listed {
 			for param := range whitelist {
-				if strings.EqualFold(param, name) {
+				// The smallest name, because the iteration order of a map is random.
+				if strings.EqualFold(param, name) && (ambiguous == "" || param < ambiguous) {
 					ambiguous = param
 				}
 			}

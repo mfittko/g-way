@@ -106,16 +106,16 @@ The check applies to the whole provider:
 - Multipart endpoints (audio transcription and translation, file upload, image edits and variations) need a configuration without `param_whitelist`.
 - A request that does not name a listed parameter passes the check. The provider then uses its default. Do not list an endpoint whose default model you do not want to allow.
 
+**allowed_origins**: Use this to enforce CORS policies. Only requests from these origins will be accepted. If not set, all origins are allowed by default.
+
+**required_headers**: Use this to require headers like `Origin` for all requests. If a required header is missing, the request will be rejected with a 400 error.
+- **If `origin` is listed in `required_headers`, the proxy will also check `allowed_origins` and block requests with an Origin header not in the allowed list.**
+
 #### Parameter Names
 
 A provider can read another value than the proxy when a listed parameter is present twice or in another letter case. The proxy therefore rejects both with a 400 error and the code `param_not_allowed`. With `model` in the list, the error is `Send the parameter 'model' only once and with exactly this name`. Remove a second key, and write `Model` as `model`.
 
 The check applies only to `POST` requests and reads only the top level of the body. If your provider has two parameters that differ only in letter case, list both.
-
-**allowed_origins**: Use this to enforce CORS policies. Only requests from these origins will be accepted. If not set, all origins are allowed by default.
-
-**required_headers**: Use this to require headers like `Origin` for all requests. If a required header is missing, the request will be rejected with a 400 error.
-- **If `origin` is listed in `required_headers`, the proxy will also check `allowed_origins` and block requests with an Origin header not in the allowed list.**
 
 ## Security Considerations
 
