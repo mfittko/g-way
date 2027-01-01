@@ -597,6 +597,9 @@ func TestTracing_LogLinesWithARequestIDHaveTheTraceID(t *testing.T) {
 			send(p.Handler(), "wrong")
 			p.projectStore = failing
 			send(p.Handler(), observedToken)
+			failing.On("GetProjectActive", mock.Anything, "p1").Return(false, errors.New("invented"))
+			p.config.EnforceProjectActive = true
+			send(p.Handler(), observedToken)
 			// Handler does not use this middleware and does not set all times.
 			send(p.MetricsMiddleware()(p.LoggingMiddleware()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				ctx := r.Context()
@@ -622,6 +625,7 @@ func TestTracing_LogLinesWithARequestIDHaveTheTraceID(t *testing.T) {
 			for _, message := range []string{
 				"Proxying request", "Proxy error", "Validation error", "Upstream API key lookup failed", "Request started", "Request completed",
 				"Proxy overhead (pre-backend)", "Backend latency (first byte)", "Streaming duration", "Total proxy duration",
+				"Failed to check project active status",
 			} {
 				assert.True(t, messages[message], message)
 			}

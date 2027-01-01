@@ -1,6 +1,7 @@
 x-llm-proxy-base: &llm-proxy-base
   image: llm-proxy:latest
   restart: unless-stopped
+  stop_grace_period: 45s # 30 seconds for the running requests, 5 for the last counts and 5 for the last traces
   entrypoint: ["/app/entrypoint.sh"]
   read_only: true
   security_opt:

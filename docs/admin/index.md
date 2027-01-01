@@ -85,7 +85,6 @@ Browse security audit events for compliance and debugging.
 **Audited events include**:
 - Token creation and revocation
 - Project changes
-- Authentication attempts
 - API access events
 
 ![Audit](../assets/screenshots/audit.png)

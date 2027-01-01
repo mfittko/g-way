@@ -267,7 +267,6 @@ If a token is compromised:
 Check audit logs for:
 - Unexpected token creation
 - Unusual usage patterns
-- Failed authentication attempts
 - Bulk revocation events
 
 ## Troubleshooting
