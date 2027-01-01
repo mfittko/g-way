@@ -103,7 +103,7 @@ flowchart TD
         Audit --> Validation["Token Validation Middleware"] 
     end
     
-    Middleware --> Director["Director Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]
+    Middleware --> Rewrite["Rewrite Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]
     TargetAPI --> Response["API Response"] --> ModifyResponse["ModifyResponse Function"] --> Client["Client"]
     
     Cache -.-> |"Cache Hit"| Client
@@ -119,7 +119,7 @@ flowchart TD
     AuditLogger --> AuditDB[("Database")]
     
     ErrorHandler["Error Handler"] --> Client
-    Director -.-> |"Error"| ErrorHandler
+    Rewrite -.-> |"Error"| ErrorHandler
     Transport -.-> |"Error"| ErrorHandler
 ```
 
@@ -312,7 +312,7 @@ classDiagram
 
 The proxy implementation is based on Go's `httputil.ReverseProxy` with customizations for:
 
-1. **Director Function**: Validates tokens and replaces authorization headers
+1. **Rewrite Function**: Sets the address of the provider and removes private headers of the client
 2. **ModifyResponse Function**: Extracts metadata from responses
 3. **Error Handler**: Provides consistent error responses
 4. **Transport**: Optimized for performance and streaming

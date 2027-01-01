@@ -91,9 +91,6 @@ type ProxyConfig struct {
 	// LogFile specifies a file path for logs (stdout if empty)
 	LogFile string
 
-	// SetXForwardedFor determines whether to set the X-Forwarded-For header
-	SetXForwardedFor bool
-
 	// ParamWhitelist is a map of parameter names to allowed values
 	ParamWhitelist map[string][]string
 

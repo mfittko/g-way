@@ -142,7 +142,8 @@ If the key was new, also do steps 6 and 7 of [Encrypting Existing Data](../secur
 The proxy removes these headers of the client before it sends a request to the provider. There is no setting for this.
 
 - Trace context: `traceparent`, `tracestate` and `baggage`. The `baggage` header can hold user data.
-- Client address: `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `X-Original-Forwarded-For`, `CF-Connecting-IP` and `CF-IPCountry`
+- Client address and forwarding data: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded`, `Forwarded`, `X-Real-IP`, `X-Client-IP`, `X-Cluster-Client-IP`, `True-Client-IP`, `X-Original-Forwarded-For`, `X-Envoy-External-Address`, `Fastly-Client-IP`, `CF-Connecting-IP`, `CF-Connecting-IPv6` and `CF-IPCountry`
+- Billing: `OpenAI-Organization` and `OpenAI-Project`, see [Billing Headers](#billing-headers)
 - Proxy token: `Authorization`. The proxy sets the provider key in its place.
 - Cache key: `X-Body-Hash`. Only the proxy sets this header.
 - Compression: `Accept-Encoding`, only for [four paths](../architecture/architecture.md#key-design-principles)
@@ -150,7 +151,23 @@ The proxy removes these headers of the client before it sends a request to the p
 
 The proxy replaces the client values of `X-Request-ID`, `X-Proxy`, `X-Proxy-Version`, `X-Proxy-ID` and `X-UPSTREAM-REQUEST-START` with its own values.
 
-The provider still receives an `X-Forwarded-For` header. It contains only the address that connects to the proxy. This is the address of the client if no load balancer or other proxy is in between.
+The proxy does not add the address of the client. If your load balancer writes the address into a header that is not in this list, remove that header at the load balancer.
+
+If `base_url` is the address of your own gateway, this gateway can use other values:
+
+| Removed header | Use this instead |
+|---|---|
+| `X-Forwarded-For` and the other address headers | `X-Proxy-ID`, the ID of the project, for example for a limit per project |
+| `X-Forwarded-Proto` | A `base_url` with `https://`, or set the value in the gateway |
+| `X-Forwarded-Host` | The `Host` header. It contains the host of `base_url`. |
+
+The proxy removes query parameters that contain `;` or an invalid `%` sequence, and it then sorts the others. Write `;` as `%3B`, and a single `%` as `%25`.
+
+#### Billing Headers
+
+The provider key of the project alone selects the OpenAI organization and project that pay. A client cannot change this with `OpenAI-Organization` or `OpenAI-Project`.
+
+If your clients sent these headers on purpose, store a key of the intended OpenAI project as the provider key before you update the proxy. Otherwise OpenAI uses the default of the key, and the cost can move without an error. For several OpenAI projects, create one proxy project for each of them.
 
 ## Logging and Monitoring
 

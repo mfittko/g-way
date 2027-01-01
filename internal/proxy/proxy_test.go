@@ -2442,7 +2442,7 @@ func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
 			w := f.send(http.MethodGet, "/v1/test", tokenString, nil,
 				"Traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 				"Tracestate", "vendor=1", "Baggage", "user=alice", "Baggage", "plan=pro",
-				"Cache-Control", tt.cacheControl, "User-Agent", "client/1", "Openai-Organization", "org-1",
+				"Cache-Control", tt.cacheControl, "User-Agent", "client/1",
 				"X-Trace-Id", "t1", "X-Custom", "one", "X-Custom", "two")
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Len(t, received, 1, "the request reaches the provider")
@@ -2450,11 +2450,10 @@ func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
 				assert.NotContains(t, received[0], name)
 			}
 			for name, want := range map[string][]string{
-				"Cache-Control":       {tt.cacheControl},
-				"User-Agent":          {"client/1"},
-				"Openai-Organization": {"org-1"},
-				"X-Trace-Id":          {"t1"},
-				"X-Custom":            {"one", "two"},
+				"Cache-Control": {tt.cacheControl},
+				"User-Agent":    {"client/1"},
+				"X-Trace-Id":    {"t1"},
+				"X-Custom":      {"one", "two"},
 			} {
 				assert.Equal(t, want, received[0].Values(name), name)
 			}

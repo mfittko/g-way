@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -282,7 +283,8 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 
 	// Initialize the reverse proxy
 	reverseProxy := &httputil.ReverseProxy{
-		Director:       proxy.director, //nolint:staticcheck // SA1019: Rewrite handles forwarded headers differently, so the move is a behavior change
+		// Unlike Director, Rewrite does not add X-Forwarded-For with the address of the client.
+		Rewrite:        func(r *httputil.ProxyRequest) { proxy.director(r.Out) },
 		ModifyResponse: proxy.modifyResponse,
 		ErrorHandler:   proxy.errorHandler,
 		Transport:      proxy.createTransport(),
@@ -314,7 +316,7 @@ func NewTransparentProxyWithAudit(config ProxyConfig, validator TokenValidator, 
 	return p, nil
 }
 
-// director is the Director function for the reverse proxy
+// director prepares the request to the provider
 func (p *TransparentProxy) director(req *http.Request) {
 	// Store original path in context for logging
 	*req = *req.WithContext(context.WithValue(req.Context(), ctxKeyOriginalPath, req.URL.Path))
@@ -355,9 +357,18 @@ func (p *TransparentProxy) director(req *http.Request) {
 func (p *TransparentProxy) processRequestHeaders(req *http.Request) {
 	// Headers to remove for security/privacy reasons
 	headersToRemove := []string{
-		"X-Forwarded-For",          // We'll set this ourselves if needed
+		"OpenAI-Organization",      // The provider key selects who pays
+		"OpenAI-Project",           // The provider key selects who pays
+		"X-Forwarded-For",          // Remove client IP for privacy
+		"Forwarded",                // Remove client IP for privacy
+		"X-Forwarded",              // Remove client IP for privacy
+		"True-Client-IP",           // Remove client IP for privacy
+		"X-Cluster-Client-IP",      // Remove client IP for privacy
+		"X-Envoy-External-Address", // Envoy and Istio
+		"Fastly-Client-IP",         // Fastly
 		"X-Real-IP",                // Remove client IP for privacy
 		"CF-Connecting-IP",         // Cloudflare headers
+		"CF-Connecting-IPv6",       // Cloudflare headers
 		"CF-IPCountry",             // Cloudflare headers
 		"X-Client-IP",              // Other proxies
 		"X-Original-Forwarded-For", // Chain of proxies
@@ -370,17 +381,6 @@ func (p *TransparentProxy) processRequestHeaders(req *http.Request) {
 	for _, header := range headersToRemove {
 		req.Header.Del(header)
 		req.Trailer.Del(header) // a chunked request can send the same names after its body
-	}
-
-	// Set X-Forwarded-For if configured to do so
-	if p.config.SetXForwardedFor {
-		// Get the client IP
-		clientIP := req.RemoteAddr
-		// Remove port if present
-		if idx := strings.LastIndex(clientIP, ":"); idx != -1 {
-			clientIP = clientIP[:idx]
-		}
-		req.Header.Set("X-Forwarded-For", clientIP)
 	}
 
 	// If Content-Length is 0 and there's a body, let Go calculate the correct Content-Length
@@ -1224,6 +1224,59 @@ func (p *TransparentProxy) LoggingMiddleware() Middleware {
 	}
 }
 
+// listedParams returns the values of the top-level keys of a JSON object that whitelist names.
+// A provider can read another value than the check when a listed key is present twice or in another
+// letter case. ambiguous is then the listed name. The rest of the body is only checked for its syntax.
+func listedParams(body []byte, whitelist map[string][]string) (values map[string]any, ambiguous string, err error) {
+	// The two options keep the rules of encoding/json for the parts that the check does not read.
+	dec := jsontext.NewDecoder(bytes.NewBuffer(body), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	start, err := dec.ReadToken()
+	if err != nil {
+		return nil, "", err
+	}
+	if start.Kind() != '{' {
+		return nil, "", errors.New("not a JSON object")
+	}
+	values = map[string]any{}
+	for dec.PeekKind() != '}' {
+		key, err := dec.ReadToken()
+		if err != nil {
+			return nil, "", err
+		}
+		name := key.String()
+		if _, listed := whitelist[name]; !listed {
+			for param := range whitelist {
+				if strings.EqualFold(param, name) {
+					ambiguous = param
+				}
+			}
+			if err := dec.SkipValue(); err != nil {
+				return nil, "", err
+			}
+			continue
+		}
+		raw, err := dec.ReadValue()
+		if err != nil {
+			return nil, "", err
+		}
+		if _, twice := values[name]; twice {
+			ambiguous = name
+		}
+		var value any
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return nil, "", err
+		}
+		values[name] = value
+	}
+	if _, err := dec.ReadToken(); err != nil { // the closing brace
+		return nil, "", err
+	}
+	if _, err := dec.ReadToken(); err != io.EOF {
+		return nil, "", errors.New("data after the JSON object")
+	}
+	return values, ambiguous, nil
+}
+
 // ValidateRequestMiddleware validates the incoming request against allowed endpoints and methods
 func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 	return func(next http.Handler) http.Handler {
@@ -1289,20 +1342,27 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 					return
 				}
 				if err != nil || len(bodyBytes) > 0 {
-					var bodyMap map[string]interface{}
+					var values map[string]any
+					var ambiguous string
 					if err == nil {
-						err = json.Unmarshal(bodyBytes, &bodyMap)
+						values, ambiguous, err = listedParams(bodyBytes, p.config.ParamWhitelist)
 					}
-					// JSON null parses without an error and leaves the map nil.
-					if err != nil || bodyMap == nil {
+					if err != nil {
 						writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
 							Error: "Request body must be a JSON object",
 							Code:  "invalid_request_body",
 						})
 						return
 					}
+					if ambiguous != "" {
+						writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
+							Error: fmt.Sprintf("Send the parameter '%s' only once and with exactly this name", ambiguous),
+							Code:  "param_not_allowed",
+						})
+						return
+					}
 					for param, allowed := range p.config.ParamWhitelist {
-						if val, ok := bodyMap[param]; ok {
+						if val, ok := values[param]; ok {
 							valStr := fmt.Sprintf("%v", val)
 							found := false
 							// Support glob expressions in allowed values

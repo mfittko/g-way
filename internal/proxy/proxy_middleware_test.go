@@ -27,7 +27,6 @@ func setupTestProxyWithContext(t *testing.T) (*TransparentProxy, *MockTokenValid
 		TargetBaseURL:         "https://api.example.com",
 		AllowedEndpoints:      []string{"/v1/test", "/v1/chat/completions"},
 		AllowedMethods:        []string{"GET", "POST"},
-		SetXForwardedFor:      true,
 		RequestTimeout:        10 * time.Second,
 		ResponseHeaderTimeout: 5 * time.Second,
 		IdleConnTimeout:       30 * time.Second,
@@ -92,9 +91,7 @@ func TestProcessRequestHeaders(t *testing.T) {
 		// Verify prohibited headers were removed
 		assert.Empty(t, req.Header.Get("X-Real-IP"))
 		assert.Empty(t, req.Header.Get("CF-Connecting-IP"))
-
-		// Verify X-Forwarded-For was set to client IP
-		assert.Equal(t, "192.168.1.4", req.Header.Get("X-Forwarded-For"))
+		assert.Empty(t, req.Header.Get("X-Forwarded-For"))
 	})
 
 	t.Run("SetsAcceptHeaderForStreaming", func(t *testing.T) {

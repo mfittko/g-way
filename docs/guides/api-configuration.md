@@ -104,7 +104,13 @@ The check applies to the whole provider:
 - The proxy parses every POST request with a non-empty body as a JSON object. The `Content-Type` header has no effect on the check.
 - A body that is not a JSON object is rejected with a 400 error and the code `invalid_request_body`. The proxy also rejects a compressed body.
 - Multipart endpoints (audio transcription and translation, file upload, image edits and variations) need a configuration without `param_whitelist`.
-- A request that does not name a listed parameter passes the check.
+- A request that does not name a listed parameter passes the check. The provider then uses its default. Do not list an endpoint whose default model you do not want to allow.
+
+#### Parameter Names
+
+A provider can read another value than the proxy when a listed parameter is present twice or in another letter case. The proxy therefore rejects both with a 400 error and the code `param_not_allowed`. With `model` in the list, the error is `Send the parameter 'model' only once and with exactly this name`. Remove a second key, and write `Model` as `model`.
+
+The check applies only to `POST` requests and reads only the top level of the body. If your provider has two parameters that differ only in letter case, list both.
 
 **allowed_origins**: Use this to enforce CORS policies. Only requests from these origins will be accepted. If not set, all origins are allowed by default.
 
