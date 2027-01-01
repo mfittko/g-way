@@ -222,7 +222,7 @@ The proxy checks each request to `/v1/` in this order and answers with the first
 | 1 | Declared length of the body | 413 `request_too_large` |
 | 2 | `OPTIONS` request | No check: 204 without a token |
 | 3 | Token | 401 `invalid_token`, `token_not_found`, `token_inactive` or `token_expired`, or 429 `rate_limit_exceeded` |
-| 4 | Project | 403 `project_inactive` |
+| 4 | Project, if `LLM_PROXY_ENFORCE_PROJECT_ACTIVE` is on (default) | 403 `project_inactive` |
 | 5 | Method | 405 `method_not_allowed` |
 | 6 | Path | 404 `endpoint_not_found` |
 | 7 | Parameters of a `POST` request | 400 `invalid_request_body` or `param_not_allowed`, or 413 `request_too_large` for a body without a declared length |

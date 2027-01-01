@@ -384,7 +384,7 @@ func TestDefaultOpenAIFallback(t *testing.T) {
 		RequestTimeout:     30 * time.Second,
 		APIConfigPath:      "/non/existent/path.yaml",
 		DefaultAPIProvider: "openai",
-		OpenAIAPIURL:       "https://api.openai.com",
+		OpenAIAPIURL:       "http://127.0.0.1:1",
 		EventBusBackend:    "in-memory",
 	}
 	srv, err := New(cfg, activeTokenStore{}, &mockProjectStore{})
@@ -399,7 +399,7 @@ func TestDefaultOpenAIFallback(t *testing.T) {
 	defer testServer.Close()
 
 	// Test common OpenAI endpoint
-	respAllowed, err := http.Get(testServer.URL + "/v1/models")
+	respAllowed, err := getWithToken(testServer.URL + "/v1/models")
 	require.NoError(t, err, "Failed to make request to OpenAI endpoint")
 	defer func() {
 		if err := respAllowed.Body.Close(); err != nil {
@@ -407,8 +407,8 @@ func TestDefaultOpenAIFallback(t *testing.T) {
 		}
 	}()
 
-	// We expect authentication issues, not 404
-	assert.NotEqual(t, http.StatusNotFound, respAllowed.StatusCode, "Expected OpenAI endpoint to be found")
+	// Nothing listens on the address of the provider.
+	assert.Equal(t, http.StatusBadGateway, respAllowed.StatusCode, "Expected OpenAI endpoint to be found")
 
 	// Test disallowed endpoint
 	respDisallowed, err := getWithToken(testServer.URL + "/v1/not_an_openai_endpoint")

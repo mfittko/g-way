@@ -116,6 +116,7 @@ graph TB
         P[Path]
         Q[Query Params]
         ID[Project ID]
+        U[Base URL]
         V[Vary Headers]
         B[Body Hash]
         L[Lifetime requested by the client]
@@ -125,6 +126,7 @@ graph TB
     P --> CK
     Q --> CK
     ID --> CK
+    U --> CK
     V --> CK
     B --> CK
     L --> CK

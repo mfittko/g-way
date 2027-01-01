@@ -78,10 +78,12 @@ func TestHandler_AuthenticatesBeforeAllOtherChecks(t *testing.T) {
 			}
 			published, dropped := bus.Stats()
 			assert.Zero(t, published+dropped)
-			for series := range added(nil, scrape(t, f.proxy), "llm_proxy_api_requests_total") {
-				assert.Contains(t, series, `project="`+tt.wantProject+`"`)
-				assert.Contains(t, series, `route="other"`)
-				assert.Contains(t, series, `source="proxy"`)
+			series := added(nil, scrape(t, f.proxy), "llm_proxy_api_requests_total")
+			require.Len(t, series, 1)
+			for name := range series {
+				assert.Contains(t, name, `project="`+tt.wantProject+`"`)
+				assert.Contains(t, name, `route="other"`)
+				assert.Contains(t, name, `source="proxy"`)
 			}
 		})
 	}
@@ -138,8 +140,10 @@ func TestHandler_RefusedRequestIsNoUsage(t *testing.T) {
 			}
 			published, dropped := bus.Stats()
 			assert.Zero(t, published+dropped)
-			for series := range added(nil, scrape(t, f.proxy), "llm_proxy_api_requests_total") {
-				assert.Contains(t, series, `project="a"`)
+			series := added(nil, scrape(t, f.proxy), "llm_proxy_api_requests_total")
+			require.Len(t, series, 1)
+			for name := range series {
+				assert.Contains(t, name, `project="a"`)
 			}
 
 			f.proxy.projectStore = f.projects

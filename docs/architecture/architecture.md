@@ -96,12 +96,10 @@ flowchart TD
     subgraph Middleware["Middleware Chain"]
         Metrics["Metrics Middleware (outermost)"] --> Timeout["Timeout Middleware (idle limit)"]
         Timeout --> BodyLimit["Body Limit"]
-        BodyLimit --> RequestID["Request ID Middleware"]
-        RequestID --> Logging["Logging Middleware"]
-        Logging --> Cache["Cache Middleware"]
-        Cache --> Instrumentation["Instrumentation Middleware"]
-        Instrumentation --> Audit["Audit Middleware"]
-        Audit --> Validation["Token Validation Middleware"] 
+        BodyLimit --> Authentication["Authentication (request ID, token, project)"]
+        Authentication --> Instrumentation["Instrumentation Middleware"]
+        Instrumentation --> Validation["Request Validation (method, path, parameters, origin)"]
+        Validation --> Cache["Response Cache, then provider key and request count"]
     end
     
     Middleware --> Rewrite["Rewrite Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]
@@ -115,7 +113,7 @@ flowchart TD
     EventBus --> EventDispatcher["Event Dispatcher"]
     EventDispatcher --> Plugins["Backend Plugins"]
     
-    Audit -.-> AuditLogger["Audit Logger"]
+    Authentication -.-> AuditLogger["Audit Logger"]
     AuditLogger --> AuditFile[("Audit Log File")]
     AuditLogger --> AuditDB[("Database")]
     
@@ -175,6 +173,7 @@ flowchart LR
 4. **Cache Key Strategy**:
    - Includes HTTP method, path, and sorted query parameters
    - Includes the ID of the project, so a project receives only its own entries
+   - Includes the base URL of the provider, so a changed base URL gets no answers of the old provider
    - Includes the lifetime that a client asks for via `Cache-Control: public, max-age=N`
    - Includes the values of `Accept`, `Accept-Encoding` and `Accept-Language`. A response that varies on another header is not cached. `Origin` is allowed, because the proxy sets the CORS headers for each request
    - Excludes `Authorization` and `X-*` headers from cache key
@@ -493,14 +492,18 @@ sequenceDiagram
     TokenManager->>+Database: Get Token Data
     Database-->>-TokenManager: Token Data
     TokenManager->>TokenManager: Check Expiration & Rate Limits
-    TokenManager->>TokenManager: Update Usage Statistics
     TokenManager-->>-Proxy: Project ID or Error
     
     alt Token Valid
-        Proxy->>+Database: Get API Key for Project
-        Database-->>-Proxy: Project Data with API Key
+        Proxy->>+Database: Get Project Status
+        Database-->>-Proxy: Active or Inactive
         
         alt Project Active
+            Proxy->>+Database: Get API Key for Project
+            Database-->>-Proxy: API Key
+            Proxy->>+TokenManager: Count Request
+            TokenManager->>TokenManager: Update Usage Statistics
+            TokenManager-->>-Proxy: Project ID or Error
             Proxy->>Proxy: Replace Authorization Header + Add Request ID
             Proxy->>+TargetAPI: Forward Request with Headers
             TargetAPI-->>-Proxy: Response
@@ -527,7 +530,7 @@ sequenceDiagram
         else Project Inactive
             Proxy->>+AuditLogger: Log Project Inactive Denial (403) with Request ID
             AuditLogger-->>-Proxy: Audit Confirmation
-            Proxy-->>Client: 403 Forbidden Response (with X-Request-ID header)
+            Proxy-->>Client: 403 Forbidden Response
         end
     else Token Invalid
         Proxy-->>Client: Error Response (with X-Request-ID header)
@@ -540,13 +543,14 @@ sequenceDiagram
    - Client sends API request with proxy token
    - Proxy receives and authenticates the request
 
-2. **Token Validation**:
+2. **Token and Project Validation**:
    - Token manager validates the token
    - Checks expiration and rate limits
-   - Updates usage statistics
+   - Proxy checks that the project is active
 
 3. **Request Forwarding**:
    - Proxy retrieves the API key associated with the token's project
+   - Updates usage statistics
    - Transforms the request (replaces authorization header, requests the usage of streamed chat completions)
    - Forwards the request to target API
 
