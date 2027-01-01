@@ -1109,7 +1109,7 @@ func TestServer_HandleProjectsShow_NotFound(t *testing.T) {
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "projects-show.html"))
 
 	s.engine.GET("/projects/:id", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardErr: errFake}
+		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("API error (404): not found")}
 		c.Set("apiClient", client)
 		s.handleProjectsShow(c)
 	})
@@ -1139,7 +1139,7 @@ func TestServer_HandleProjectsEdit_NotFound(t *testing.T) {
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "projects-edit.html"))
 
 	s.engine.GET("/projects/:id/edit", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardErr: errFake}
+		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("API error (404): not found")}
 		c.Set("apiClient", client)
 		s.handleProjectsEdit(c)
 	})
@@ -1332,7 +1332,7 @@ func TestServer_HandleTokensShow_NotFoundBranch(t *testing.T) {
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "*.html"))
 
 	s.engine.GET("/tokens/:token", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("404 not found")}
+		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("API error (404): not found")}
 		c.Set("apiClient", client)
 		s.handleTokensShow(c)
 	})
@@ -1356,7 +1356,7 @@ func TestServer_HandleProjectsBulkRevoke_NotFound(t *testing.T) {
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "*.html"))
 
 	s.engine.POST("/projects/:id/revoke-tokens", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("404 not found")}
+		var client APIClientInterface = &mockAPIClient{DashboardErr: errors.New("API error (404): not found")}
 		c.Set("apiClient", client)
 		s.handleProjectsBulkRevoke(c)
 	})
@@ -2887,7 +2887,7 @@ func TestServer_TokenHandlers_ErrorBranches(t *testing.T) {
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "**/*.html"))
 
-	notFoundErr := errors.New("404 not found")
+	notFoundErr := errors.New("API error (404): not found")
 
 	// Not found and generic errors
 	s.engine.GET("/tokens/:token/edit", func(c *gin.Context) {

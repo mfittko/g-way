@@ -144,7 +144,7 @@ The proxy does not read a request body. Project, lifetime and request limit come
 | 403 | Enrollment project inactive | Yes | Yes |
 | 404 | Enrollment project unknown | Yes | Yes |
 | 429 | Enrollment limit used up | No | No |
-| 500 | Token not generated or not stored | Yes | Yes |
+| 500 | Enrollment project not readable, or token not generated or not stored | Yes | Yes |
 
 Without `ENROLLMENT_KEY`, every request to `/enroll` gets 404 and no audit event. Audit events have the action `token.create` and the actor `enrollment`. The answers 401 and 429 appear only in the request log.
 

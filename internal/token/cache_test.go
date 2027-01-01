@@ -383,6 +383,25 @@ func TestCachedValidator_ValidateTokenWithTracking_LimitedToken_InvalidatesOnRat
 	}
 }
 
+func TestStoreErrors_DeletedTokenLeavesCache(t *testing.T) {
+	ctx, limit := context.Background(), 5
+	store := newCountingStore()
+	cv := NewCachedValidator(NewValidator(store), CacheOptions{TTL: time.Minute, MaxSize: 10})
+	tok, _ := GenerateToken()
+	store.tokens[tok] = TokenData{Token: tok, ProjectID: "p1", IsActive: true, MaxRequests: &limit}
+	if _, err := cv.ValidateTokenWithTracking(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(store.tokens, tok)
+	if _, err := cv.ValidateTokenWithTracking(ctx, tok); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("error = %v, want ErrTokenNotFound", err)
+	}
+	if _, err := cv.ValidateToken(ctx, tok); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("the cache still accepts the deleted token: error = %v", err)
+	}
+}
+
 func TestDefaultCacheOptions_TTL(t *testing.T) {
 	if got := DefaultCacheOptions().TTL; got != 30*time.Second {
 		t.Errorf("default TTL = %v, want 30s", got)

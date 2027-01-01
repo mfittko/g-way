@@ -217,7 +217,7 @@ paths:
         '500':
           description: >-
             A revocation failed. The server tried every token, and the body contains the counts.
-            If the server could not read the project tokens, the body contains only `error`. Repeat the request.
+            If the server could not read the project or its tokens, the body contains only `error`. Repeat the request.
           content:
             application/json:
               schema:
@@ -462,7 +462,7 @@ paths:
                 type: string
               example: '{"error":"enrollment limit exceeded"}'
         '500':
-          description: The token could not be generated or stored
+          description: The project could not be read, or the token could not be generated or stored
           content:
             text/plain:
               schema:

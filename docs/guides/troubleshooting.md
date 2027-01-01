@@ -167,6 +167,27 @@ curl -X PATCH http://localhost:8080/manage/projects/<project-id> \
   -d '{"is_active": true}'
 ```
 
+### Database Failures
+
+If the database refuses the connection or returns an error, the token check and the Management API report a server error:
+
+| Request | Status | Body |
+|---------|--------|------|
+| `/v1/*` | 503 | `{"error": "Service temporarily unavailable", "code": "service_unavailable"}` |
+| `/manage/*`, `/enroll` | 500 | For example `{"error": "failed to get project"}` |
+
+If the database hangs, `/v1/*` answers 503 only after `timeouts.request` of the provider entry. A client that leaves earlier counts as status 408, so the alert `LLMProxyErrors` can stay silent. `/manage/*` and `/enroll` send no answer after `REQUEST_TIMEOUT`. The connection closes when the database returns.
+
+The Management API also answers 500 for a project whose provider key does not decrypt, see [the recovery](../security/encryption.md#recovery-when-provider-keys-do-not-decrypt).
+
+**Solution**: Keep the token and repeat the request later. The answer has no `Retry-After` header. The operator finds the cause here, and the next steps in [Database Issues](#database-issues):
+
+- Token check, `/manage/*` and `/enroll`: the field `error` of the server log.
+- Project check of `/v1/*`: the audit event with the action `proxy_request` and the reason `service_unavailable`, in `details.error`. The server log does not contain it. Read the event in the file `AUDIT_LOG_FILE`, because the database can miss it during the failure. With `AUDIT_ENABLED=false`, this cause is not recorded. See [Audit Logging](../deployment/security.md#audit-logging).
+- Provider key read of `/v1/*`: if this read fails, the answer is 503 with the code `upstream_auth_error`. The cause is in the field `error` of the server log. A provider key that does not decrypt gives the same answer.
+
+A client that handled 401 `invalid_token` or a 404 as a possible outage needs a change: these answers now mean only a bad token or a missing record.
+
 ### 429 Too Many Requests
 
 **Symptom**: Rate limit exceeded.
