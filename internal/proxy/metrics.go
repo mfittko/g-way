@@ -281,15 +281,15 @@ func (p *TransparentProxy) MetricsMiddleware() Middleware {
 					defer span.End()
 				}
 				r = r.WithContext(context.WithValue(ctx, ctxKeyCallInfo, info))
-				if span != nil && r.Body != nil {
-					body := &timeoutBody{ReadCloser: r.Body}
-					r.Body = body
-					info.clientErr = func() error {
-						if body.timedOut.Load() {
-							return nil
-						}
-						return clientCtx.Err()
+			}
+			if r.Body != nil {
+				body := &timeoutBody{ReadCloser: r.Body}
+				r.Body = body
+				info.clientErr = func() error {
+					if body.timedOut.Load() {
+						return nil
 					}
+					return clientCtx.Err()
 				}
 			}
 
@@ -301,7 +301,7 @@ func (p *TransparentProxy) MetricsMiddleware() Middleware {
 				status, failed := strconv.Itoa(rec.status), rec.status >= 400
 				if !completed { // ReverseProxy panics when an answer ends in the middle
 					status, failed = "broken", true
-					if clientCtx.Err() != nil {
+					if info.clientErr() != nil {
 						status, failed = "canceled", false
 					}
 				}

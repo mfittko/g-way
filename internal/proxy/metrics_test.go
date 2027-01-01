@@ -1,9 +1,11 @@
 package proxy
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -251,6 +253,51 @@ func TestHandler_MetricsCountEachRequestOnce(t *testing.T) {
 			assert.Len(t, added(nil, series, prefix), len(bounds))
 		}
 	})
+}
+
+// The server cancels the request context after a read timeout, as it does when the client leaves.
+func TestHandler_ReadTimeoutThatBreaksAnAnswerIsNotCanceled(t *testing.T) {
+	stop := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "data: 1\n\n")
+		w.(http.Flusher).Flush()
+		<-stop
+	}))
+	defer upstream.Close()
+	defer close(stop)
+
+	for _, projectMetrics := range []bool{false, true} {
+		t.Run(fmt.Sprint("project metrics ", projectMetrics), func(t *testing.T) {
+			p := newMeteredProxy(t, upstream.URL, func(cfg *ProxyConfig) { cfg.ProjectMetrics = projectMetrics })
+			front := httptest.NewUnstartedServer(p.Handler())
+			front.Config.ReadTimeout = 400 * time.Millisecond
+			front.Start()
+			defer front.Close()
+
+			conn, err := net.Dial("tcp", front.Listener.Addr().String())
+			require.NoError(t, err)
+			defer func() { _ = conn.Close() }()
+			require.NoError(t, conn.SetReadDeadline(time.Now().Add(testGuard)))
+			_, err = io.WriteString(conn, "POST /v1/files/file-1 HTTP/1.1\r\nHost: proxy\r\nAuthorization: Bearer "+observedToken+
+				"\r\nContent-Length: 1000000\r\n\r\nthe rest never arrives")
+			require.NoError(t, err)
+			res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer func() { _ = res.Body.Close() }()
+			assert.Equal(t, http.StatusOK, res.StatusCode)
+			_, err = io.ReadAll(res.Body)
+			require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+
+			require.Eventually(t, func() bool { return p.Metrics().RequestCount == 1 }, testGuard, time.Millisecond)
+			assert.Equal(t, int64(1), p.Metrics().ErrorCount)
+			if projectMetrics {
+				require.Eventually(t, func() bool { return scrape(t, p)["llm_proxy_requests_running"] == 0 }, testGuard, time.Millisecond)
+				assert.Equal(t, map[string]float64{
+					`llm_proxy_api_requests_total{model="none",project="p1",route="/v1/files/*",source="provider",status="broken"}`: 1,
+				}, added(nil, scrape(t, p), "llm_proxy_api_requests_total"))
+			}
+		})
+	}
 }
 
 func TestMetricsMiddleware_NoFirstByteWithoutAnAnswer(t *testing.T) {
