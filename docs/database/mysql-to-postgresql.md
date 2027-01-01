@@ -8,7 +8,7 @@ nav_order: 7
 
 v0.6.0 is the last version with MySQL. Newer versions refuse to start with `DB_DRIVER=mysql`, and the Helm chart refuses MySQL values. Neither changes the MySQL database.
 
-Until the move, set the image tag to `0.6.0`. The tag `latest` changes with each merge to `main`, so it soon refuses MySQL. Docker Compose builds the image from the checked-out source, so check out the Git tag `v0.6.0` there instead.
+Until the move, set the image tag to `0.6.0`. The tag `latest` refuses MySQL. Docker Compose builds the image from the checked-out source, so check out the Git tag `v0.6.0` there instead.
 
 These steps copy all projects, tokens and audit events. Provider keys and tokens stay valid if `ENCRYPTION_KEY` stays the same. Clients cannot use the proxy during the move.
 

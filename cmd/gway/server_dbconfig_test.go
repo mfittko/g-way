@@ -7,21 +7,6 @@ import (
 	"github.com/mfittko/gway/internal/database"
 )
 
-func TestBuildDatabaseConfig_DBDriverMySQL(t *testing.T) {
-	t.Setenv("DB_DRIVER", "mysql")
-	t.Setenv("DATABASE_URL", "llmproxy:pass@tcp(mysql:3306)/llmproxy?parseTime=true")
-	t.Setenv("DATABASE_PATH", "")
-
-	appConfig := &config.Config{DatabasePath: "data/llm-proxy.db"}
-	dbConfig := buildDatabaseConfig(appConfig)
-	if dbConfig.Driver != database.DriverMySQL {
-		t.Fatalf("expected DriverMySQL, got %q", dbConfig.Driver)
-	}
-	if dbConfig.DatabaseURL == "" {
-		t.Fatalf("expected DatabaseURL to be set")
-	}
-}
-
 func TestBuildDatabaseConfig_DBDriverPostgres(t *testing.T) {
 	t.Setenv("DB_DRIVER", "postgres")
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/llmproxy?sslmode=disable")

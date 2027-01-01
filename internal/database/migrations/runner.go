@@ -197,7 +197,7 @@ func (m *MigrationRunner) Version() (int64, error) {
 }
 
 // detectDriver detects the database driver from the connection.
-// Returns the goose dialect name: "sqlite3", "postgres", or "mysql".
+// Returns the goose dialect name: "sqlite3" or "postgres".
 func (m *MigrationRunner) detectDriver() (string, error) {
 	if m.db == nil {
 		return "", fmt.Errorf("database connection is nil")
@@ -223,11 +223,6 @@ func (m *MigrationRunner) detectDriver() (string, error) {
 		return "postgres", nil
 	}
 
-	// Detect MySQL (common driver: go-sql-driver/mysql)
-	if driverType == "*mysql.MySQLDriver" {
-		return "mysql", nil
-	}
-
 	// Try to detect via database-specific queries
 	// First, try PostgreSQL-specific query
 	var version string
@@ -235,14 +230,6 @@ func (m *MigrationRunner) detectDriver() (string, error) {
 	if pgErr == nil && strings.HasPrefix(version, "PostgreSQL") {
 		// version() is PostgreSQL-specific and returns something like "PostgreSQL 15.x ..."
 		return "postgres", nil
-	}
-
-	// Try MySQL-specific query
-	var mysqlVersion string
-	mysqlErr := m.db.QueryRow("SELECT VERSION()").Scan(&mysqlVersion)
-	if mysqlErr == nil && (strings.Contains(mysqlVersion, "MySQL") || strings.Contains(mysqlVersion, "MariaDB")) {
-		// MySQL and MariaDB return version strings containing "MySQL" or "MariaDB"
-		return "mysql", nil
 	}
 
 	// Try SQLite-specific pragma
@@ -256,7 +243,7 @@ func (m *MigrationRunner) detectDriver() (string, error) {
 	return "sqlite3", nil
 }
 
-// acquireMigrationLock acquires a lock to prevent concurrent migrations on SQLite and MySQL.
+// acquireMigrationLock acquires a lock to prevent concurrent migrations on SQLite.
 // Returns a release function that must be called to release the lock.
 func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
 	driverName, err := m.detectDriver()
@@ -267,8 +254,6 @@ func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
 	switch driverName {
 	case "sqlite3":
 		return m.acquireSQLiteLock()
-	case "mysql":
-		return m.acquireMySQLLock()
 	default:
 		return m.acquireSQLiteLock() // Default to SQLite lock for backward compatibility
 	}
@@ -369,6 +354,3 @@ func (m *MigrationRunner) acquireSQLiteLock() (func(), error) {
 
 	return nil, fmt.Errorf("failed to acquire migration lock after %d retries", maxRetries)
 }
-
-// NOTE: acquireMySQLLock is defined in mysql_lock.go (with mysql build tag)
-// and mysql_lock_stub.go (without mysql build tag).

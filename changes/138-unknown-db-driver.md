@@ -1,0 +1,1 @@
+- Breaking: with an unknown `DB_DRIVER`, for example `postgresql`, the server does not start. Until now it used an empty SQLite database (#138)

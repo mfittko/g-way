@@ -39,7 +39,7 @@ Command-line flags > Environment variables > Configuration files > Defaults
 
 ### Database Configuration
 
-LLM Proxy supports SQLite (default), PostgreSQL, and MySQL databases.
+LLM Proxy supports SQLite (default) and PostgreSQL databases.
 
 #### SQLite (Default)
 
@@ -66,31 +66,6 @@ DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=require
 ```
 
 **Build Requirement:** Binary must be built with `-tags postgres` flag.
-
-#### MySQL
-
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
-
-| Variable | Type | Default | Description |
-|----------|------|---------|-------------|
-| `DB_DRIVER` | string | `sqlite` | Set to `mysql` for MySQL |
-| `DATABASE_URL` | string | - | MySQL connection string |
-
-**MySQL Connection String Format:**
-```
-user:password@tcp(host:port)/database?parseTime=true&tls=true
-```
-
-**Example:**
-```bash
-DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true&tls=true
-```
-
-**Build Requirement:** Binary must be built with `-tags mysql` flag.
-
-**Version Compatibility:**
-- MySQL 8.0 or higher
-- MariaDB 10.11 or higher
 
 #### Connection Pool (All Drivers)
 

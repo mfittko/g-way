@@ -1,4 +1,4 @@
-//go:build integration && (postgres || mysql)
+//go:build integration && postgres
 
 package database
 
@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testAuditTrail checks what only a real PostgreSQL or MySQL can refuse.
+// testAuditTrail checks what only a real PostgreSQL can refuse.
 func testAuditTrail(t *testing.T, db *DB) {
 	ctx := context.Background()
 

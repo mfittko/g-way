@@ -155,8 +155,7 @@ func (d *DB) GetTokenByToken(ctx context.Context, tokenString string) (Token, er
 
 // UpdateToken changes the given fields of the token with the ID. A nil field stays unchanged.
 // A maxRequests of 0 removes the limit. Deactivation stores the time in deactivated_at if it is
-// empty, and activation clears it. An unknown ID gives no error, because MySQL also reports zero
-// changed rows if the values are already set.
+// empty, and activation clears it. An unknown ID gives no error.
 func (d *DB) UpdateToken(ctx context.Context, id string, isActive *bool, maxRequests *int) error {
 	var set []string
 	var args []any

@@ -265,8 +265,6 @@ Building from source requires Go 1.27.5 or later.
 
 #### Build Steps
 
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
-
 ```bash
 # Clone the repository
 git clone https://github.com/mfittko/gway.git
@@ -282,12 +280,6 @@ make build
 # With PostgreSQL support
 go build -tags postgres -o bin/gway ./cmd/gway
 
-# With MySQL support
-go build -tags mysql -o bin/gway ./cmd/gway
-
-# With both PostgreSQL and MySQL support
-go build -tags "postgres,mysql" -o bin/gway ./cmd/gway
-
 # The binary is created at ./bin/gway
 ```
 
@@ -302,9 +294,6 @@ export MANAGEMENT_TOKEN=$(openssl rand -base64 32)
 
 # Or start with PostgreSQL (requires -tags postgres build)
 DB_DRIVER=postgres DATABASE_URL=postgres://... ./bin/gway server
-
-# Or start with MySQL (requires -tags mysql build)
-DB_DRIVER=mysql DATABASE_URL=user:pass@tcp(host:port)/db?parseTime=true ./bin/gway server
 
 # Or start with custom options
 ./bin/gway server --addr :9000 --db ./custom/path/db.sqlite

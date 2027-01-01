@@ -1,4 +1,4 @@
-//go:build !postgres && !mysql
+//go:build !postgres
 
 package main
 
@@ -178,9 +178,10 @@ func TestMigrateEncryptCommands_DatabaseSelection(t *testing.T) {
 		{name: "missing DATABASE_PATH file", path: missingFile, env: map[string]string{"DATABASE_PATH": "%s"}, wantErr: "no such file"},
 		{name: "missing --db file", path: missingFile, args: []string{"--db", "%s"}, wantErr: "no such file"},
 		{name: "postgres", path: missingFile, env: map[string]string{"DB_DRIVER": "postgres", "DATABASE_URL": inventedDriverURL, "DATABASE_PATH": "%s"}, wantOut: "Database: postgres\n", wantErr: "PostgreSQL support not compiled in"},
-		{name: "mysql", path: missingFile, env: map[string]string{"DB_DRIVER": "mysql", "DATABASE_URL": inventedDriverURL, "DATABASE_PATH": "%s"}, wantOut: "Database: mysql\n", wantErr: "MySQL support not compiled in"},
+		{name: "mysql", path: missingFile, env: map[string]string{"DB_DRIVER": "mysql", "DATABASE_URL": inventedDriverURL, "DATABASE_PATH": "%s"}, wantOut: "Database: mysql\n", wantErr: "v0.6.0 is the last version with MySQL support"},
+		{name: "unknown driver", path: missingFile, env: map[string]string{"DB_DRIVER": "postgresql", "DATABASE_PATH": "%s"}, wantErr: "DB_DRIVER 'postgresql' is not supported"},
 		{name: "postgres only in .env", path: missingFile, envFile: "DB_DRIVER=postgres\nDATABASE_URL=" + inventedDriverURL + "\nDATABASE_PATH=%s\n", wantOut: "Database: postgres\n", wantErr: "PostgreSQL support not compiled in"},
-		{name: "mysql only in .env", path: missingFile, envFile: "DB_DRIVER=mysql\nDATABASE_URL=" + inventedDriverURL + "\nDATABASE_PATH=%s\n", wantOut: "Database: mysql\n", wantErr: "MySQL support not compiled in"},
+		{name: "mysql only in .env", path: missingFile, envFile: "DB_DRIVER=mysql\nDATABASE_URL=" + inventedDriverURL + "\nDATABASE_PATH=%s\n", wantOut: "Database: mysql\n", wantErr: "v0.6.0 is the last version with MySQL support"},
 		{name: "--db with postgres", path: missingFile, env: map[string]string{"DB_DRIVER": "postgres", "DATABASE_URL": inventedDriverURL}, args: []string{"--db", "%s"}, wantErr: "--db selects a SQLite file, but DB_DRIVER is postgres"},
 		{name: "--db with mysql", path: missingFile, env: map[string]string{"DB_DRIVER": "mysql", "DATABASE_URL": inventedDriverURL}, args: []string{"--db", "%s"}, wantErr: "--db selects a SQLite file, but DB_DRIVER is mysql"},
 		{name: "unreadable .env gives a warning without its content", path: sqliteFile, env: map[string]string{"DATABASE_PATH": "%s"}, envFile: "bad line\nDATABASE_URL=" + inventedDriverURL + "\n", wantOut: "Warning: "},

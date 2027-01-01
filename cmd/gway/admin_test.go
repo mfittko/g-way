@@ -1,4 +1,4 @@
-//go:build !postgres && !mysql
+//go:build !postgres
 
 package main
 

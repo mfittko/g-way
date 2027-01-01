@@ -293,6 +293,26 @@ else
 fi
 echo ""
 
+# Test validation: MySQL was removed after v0.6.0 (should fail, also if only one of the two old values is left)
+echo "Testing validation: MySQL values..."
+for VALUES in "env.DB_DRIVER=mysql" "env.DB_DRIVER=MySQL" "mysql.enabled=true"; do
+    if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" --set "$VALUES" 2>&1); then
+        echo "✗ Validation should have failed for ${VALUES}" >&2
+        exit 1
+    elif ! echo "$TEMPLATE_OUTPUT" | grep "v0.6.0 is the last version with MySQL" | grep -q "move the data to PostgreSQL"; then
+        echo "✗ Unexpected error message for ${VALUES}" >&2
+        echo "$TEMPLATE_OUTPUT" >&2
+        exit 1
+    fi
+done
+# Old values with the former defaults, for example with --reuse-values
+if ! helm template test-release "${CHART_DIR}" --set mysql.enabled=false > /dev/null; then
+    echo "✗ The chart must accept mysql.enabled=false" >&2
+    exit 1
+fi
+echo "✓ Validation correctly rejected MySQL values"
+echo ""
+
 # Test dispatcher disabled (default)
 echo "Running helm template with dispatcher disabled (default)..."
 if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \

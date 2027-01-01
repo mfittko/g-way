@@ -325,7 +325,6 @@ func (cv *CachedValidator) cacheToken(ctx context.Context, tokenID string) {
 
 // InvalidateToken removes every entry of the token with the given ID (UUID) from the cache.
 // It searches by ID, because a caller of the management API does not know the token string.
-// One ID can have several keys, because a case-insensitive database also finds a case variant of the token string.
 // On a nil validator it does nothing.
 func (cv *CachedValidator) InvalidateToken(id string) {
 	if cv == nil {

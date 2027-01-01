@@ -23,7 +23,6 @@ func TestDriverType_Constants(t *testing.T) {
 	// Verify constants are correctly defined
 	assert.Equal(t, DriverType("sqlite"), DriverSQLite)
 	assert.Equal(t, DriverType("postgres"), DriverPostgres)
-	assert.Equal(t, DriverType("mysql"), DriverMySQL)
 }
 
 func TestDefaultFullConfig(t *testing.T) {
@@ -106,21 +105,6 @@ func TestConfigFromEnv(t *testing.T) {
 			},
 		},
 		{
-			name: "mysql driver",
-			envVars: map[string]string{
-				"DB_DRIVER":    "mysql",
-				"DATABASE_URL": "user:password@tcp(localhost:3306)/dbname?parseTime=true",
-			},
-			expected: FullConfig{
-				Driver:          DriverMySQL,
-				Path:            "data/llm-proxy.db",
-				DatabaseURL:     "user:password@tcp(localhost:3306)/dbname?parseTime=true",
-				MaxOpenConns:    10,
-				MaxIdleConns:    5,
-				ConnMaxLifetime: time.Hour,
-			},
-		},
-		{
 			name: "uppercase driver",
 			envVars: map[string]string{
 				"DB_DRIVER": "POSTGRES",
@@ -163,12 +147,12 @@ func TestConfigFromEnv(t *testing.T) {
 			},
 		},
 		{
-			name: "invalid driver (defaults to sqlite)",
+			name: "unknown driver (NewFromConfig refuses it)",
 			envVars: map[string]string{
 				"DB_DRIVER": "oracle",
 			},
 			expected: FullConfig{
-				Driver:          DriverSQLite, // default preserved for invalid driver
+				Driver:          "oracle",
 				Path:            "data/llm-proxy.db",
 				DatabaseURL:     "",
 				MaxOpenConns:    10,
@@ -247,15 +231,6 @@ func TestMigrationsPathForDriver(t *testing.T) {
 		assert.Equal(t, "sql", filepath.Base(filepath.Dir(path)))
 		assert.Equal(t, "migrations", filepath.Base(filepath.Dir(filepath.Dir(path))))
 	})
-
-	t.Run("mysql_returns_mysql_migrations_dir", func(t *testing.T) {
-		path, err := MigrationsPathForDriver(DriverMySQL)
-		require.NoError(t, err)
-		require.NotEmpty(t, path)
-		assert.Equal(t, "mysql", filepath.Base(path))
-		assert.Equal(t, "sql", filepath.Base(filepath.Dir(path)))
-		assert.Equal(t, "migrations", filepath.Base(filepath.Dir(filepath.Dir(path))))
-	})
 }
 
 func TestNewFromConfig_SQLite(t *testing.T) {
@@ -310,7 +285,7 @@ func TestNewFromConfig_UnsupportedDriver(t *testing.T) {
 	db, err := NewFromConfig(config)
 	assert.Error(t, err)
 	assert.Nil(t, db)
-	assert.Contains(t, err.Error(), "unsupported database driver")
+	assert.Contains(t, err.Error(), "DB_DRIVER 'oracle' is not supported; set it to sqlite or postgres")
 }
 
 // TestNewFromConfig_PostgresMissingURL has been split into:
@@ -454,12 +429,6 @@ func TestDB_RebindQuery(t *testing.T) {
 			expected: "SELECT * FROM tokens WHERE token = ?",
 		},
 		{
-			name:     "MySQL no change",
-			driver:   DriverMySQL,
-			query:    "SELECT * FROM tokens WHERE token = ?",
-			expected: "SELECT * FROM tokens WHERE token = ?",
-		},
-		{
 			name:     "PostgreSQL single placeholder",
 			driver:   DriverPostgres,
 			query:    "SELECT * FROM tokens WHERE token = ?",
@@ -491,13 +460,9 @@ func TestDB_RebindQuery(t *testing.T) {
 func TestDB_Placeholder(t *testing.T) {
 	sqliteDB := &DB{driver: DriverSQLite}
 	postgresDB := &DB{driver: DriverPostgres}
-	mysqlDB := &DB{driver: DriverMySQL}
 
 	assert.Equal(t, "?", sqliteDB.Placeholder(1))
 	assert.Equal(t, "?", sqliteDB.Placeholder(2))
-
-	assert.Equal(t, "?", mysqlDB.Placeholder(1))
-	assert.Equal(t, "?", mysqlDB.Placeholder(2))
 
 	assert.Equal(t, "$1", postgresDB.Placeholder(1))
 	assert.Equal(t, "$2", postgresDB.Placeholder(2))
@@ -507,20 +472,16 @@ func TestDB_Placeholder(t *testing.T) {
 func TestDB_Placeholders(t *testing.T) {
 	sqliteDB := &DB{driver: DriverSQLite}
 	postgresDB := &DB{driver: DriverPostgres}
-	mysqlDB := &DB{driver: DriverMySQL}
 
 	assert.Equal(t, []string{"?", "?", "?"}, sqliteDB.Placeholders(3))
-	assert.Equal(t, []string{"?", "?", "?"}, mysqlDB.Placeholders(3))
 	assert.Equal(t, []string{"$1", "$2", "$3"}, postgresDB.Placeholders(3))
 }
 
 func TestDB_PlaceholderList(t *testing.T) {
 	sqliteDB := &DB{driver: DriverSQLite}
 	postgresDB := &DB{driver: DriverPostgres}
-	mysqlDB := &DB{driver: DriverMySQL}
 
 	assert.Equal(t, "?, ?, ?", sqliteDB.PlaceholderList(3))
-	assert.Equal(t, "?, ?, ?", mysqlDB.PlaceholderList(3))
 	assert.Equal(t, "$1, $2, $3", postgresDB.PlaceholderList(3))
 }
 
@@ -626,16 +587,6 @@ func TestBackupDatabase_PostgresNotSupported(t *testing.T) {
 	err := db.BackupDatabase(context.Background(), "/tmp/backup.db")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "backup not supported for PostgreSQL")
-}
-
-// TestBackupDatabase_MySQLNotSupported tests that MySQL backup returns an error
-func TestBackupDatabase_MySQLNotSupported(t *testing.T) {
-	// Create a mock mysql DB (just set the driver, no actual connection)
-	db := &DB{driver: DriverMySQL}
-
-	err := db.BackupDatabase(context.Background(), "/tmp/backup.db")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "backup not supported for MySQL")
 }
 
 // TestSQLiteRegressionAfterPostgresSupport tests that SQLite still works after PostgreSQL changes

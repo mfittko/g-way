@@ -98,7 +98,6 @@ The migration runner in `internal/database/migrations/runner.go` takes a lock:
 
 - SQLite: a row in the table `migration_lock`
 - PostgreSQL: the advisory lock described [above](#postgresql)
-- MySQL: the named lock `llm-proxy-migrations`
 
 ### 3. **Leader Election (For Kubernetes/Orchestrated Deployments)**
 

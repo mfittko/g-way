@@ -102,7 +102,7 @@ If migrations fail during setup, you'll see a warning message and can run them m
 
 The current implementation is safe for most scenarios due to:
 - Idempotent migrations (`IF NOT EXISTS` clauses)
-- A lock for each database (SQLite lock table, PostgreSQL advisory lock, MySQL named lock)
+- A lock for each database (SQLite lock table, PostgreSQL advisory lock)
 - Version tracking in `goose_db_version` table
 
 On PostgreSQL, an instance with a pending migration waits up to five minutes for the lock. The [Migration Concurrency Guide](migrations-concurrency.md) describes the lock and the best practices.

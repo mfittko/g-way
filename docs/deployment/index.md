@@ -76,28 +76,6 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set env.DB_DRIVER=postgres
 ```
 
-**Helm Quick Start (Production with MySQL)**:
-
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
-
-> **Note**: If using a custom-built image, ensure it's built with MySQL support: `docker build --build-arg MYSQL_SUPPORT=true ...`. See the [full guide](helm.md) for details.
-
-```bash
-kubectl create secret generic llm-proxy-secrets \
-  --from-literal=MANAGEMENT_TOKEN="$(openssl rand -base64 32)"
-
-# NOTE: Replace USER and PASSWORD with your actual DB credentials; never commit real secrets
-kubectl create secret generic llm-proxy-db \
-  --from-literal=DATABASE_URL="USER:PASSWORD@tcp(mysql.example.com:3306)/llmproxy?parseTime=true&tls=true"
-
-helm install llm-proxy deploy/helm/llm-proxy \
-  --set image.repository=your-registry/llm-proxy \
-  --set image.tag=0.6.0 \
-  --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
-  --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
-  --set env.DB_DRIVER=mysql
-```
-
 ## Other Deployment Options
 
 - **Docker Compose** - Good for local development and testing (see repository root)

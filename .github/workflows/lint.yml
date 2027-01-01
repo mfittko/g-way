@@ -43,8 +43,8 @@ jobs:
       - name: govulncheck
         run: |
           go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-          # The published image is built with these tags (docker.yml).
-          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags=postgres,mysql ./...
+          # The published image is built with this tag (docker.yml).
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags=postgres ./...
 
   helm:
     name: helm-chart-validation

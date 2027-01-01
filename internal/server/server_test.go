@@ -1331,29 +1331,6 @@ func TestHandleTokens_Create_WithMaxRequests(t *testing.T) {
 	require.Equal(t, float64(5), val)
 }
 
-// caseInsensitiveProjectStore finds a project by any case variant of its ID, as MySQL does.
-type caseInsensitiveProjectStore struct{ mockProjectStore }
-
-func (c *caseInsensitiveProjectStore) GetProjectByID(ctx context.Context, id string) (proxy.Project, error) {
-	return proxy.Project{ID: strings.ToLower(id), IsActive: true}, nil
-}
-
-func TestHandleTokens_Create_StoresProjectIDOfProject(t *testing.T) {
-	cfg := &config.Config{ListenAddr: ":0", RequestTimeout: time.Second, ManagementToken: "testtoken", EventBusBackend: "in-memory"}
-	ts := &recordingTokenStore{}
-	srv, err := New(cfg, ts, &caseInsensitiveProjectStore{})
-	require.NoError(t, err)
-
-	body := `{"project_id":"PROJECT-1","duration_minutes":60}`
-	r := httptest.NewRequest(http.MethodPost, "/manage/tokens", strings.NewReader(body))
-	r.Header.Set("Authorization", "Bearer "+cfg.ManagementToken)
-	w := httptest.NewRecorder()
-	srv.handleTokens(w, r)
-
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, "project-1", ts.created.ProjectID)
-}
-
 func TestHandleTokens_Create_InvalidMaxRequests(t *testing.T) {
 	cfg := &config.Config{ListenAddr: ":0", RequestTimeout: time.Second, ManagementToken: "testtoken", EventBusBackend: "in-memory"}
 	srv, err := New(cfg, &recordingTokenStore{}, &activeProjectStore{})

@@ -10,18 +10,18 @@ This guide helps you choose between SQLite and PostgreSQL for your LLM Proxy dep
 
 ## Overview
 
-The LLM Proxy supports three database backends:
+The LLM Proxy supports two database backends:
 
-| Feature | SQLite | PostgreSQL | MySQL |
-|---------|--------|------------|-------|
-| Setup Complexity | Zero configuration | Requires server setup | Requires server setup |
-| Scalability | Single instance | Multiple instances | Multiple instances |
-| Concurrent Writes | Limited | Excellent | Excellent |
-| Best For | Development, small deployments | Production, high-traffic | Existing installations up to v0.6.0 |
-| Build Tag Required | No | Yes (`-tags postgres`) | Yes (`-tags mysql`) |
-| Maintenance | None | Requires DBA knowledge | Requires DBA knowledge |
-| Cloud Managed Options | N/A | RDS, Aurora, Cloud SQL, Azure | RDS, Aurora, Cloud SQL, Azure |
-| In-Cluster Helm | N/A | Dev/Test only (single replica) | Dev/Test only (single replica) |
+| Feature | SQLite | PostgreSQL |
+|---------|--------|------------|
+| Setup Complexity | Zero configuration | Requires server setup |
+| Scalability | Single instance | Multiple instances |
+| Concurrent Writes | Limited | Excellent |
+| Best For | Development, small deployments | Production, high-traffic |
+| Build Tag Required | No | Yes (`-tags postgres`) |
+| Maintenance | None | Requires DBA knowledge |
+| Cloud Managed Options | N/A | RDS, Aurora, Cloud SQL, Azure |
+| In-Cluster Helm | N/A | Dev/Test only (single replica) |
 
 ## SQLite (Default)
 
@@ -126,78 +126,6 @@ Special characters in the user name and password need percent-encoding, for exam
 - Self-managed PostgreSQL with replication
 
 **Important:** The in-cluster PostgreSQL StatefulSet in the Helm chart is hardcoded to `replicas: 1` and is suitable for **development/testing only**. It does not provide high availability or automatic failover.
-
-## MySQL
-
-> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
-
-### Configuration
-
-```bash
-export DB_DRIVER=mysql
-export DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true&tls=true
-
-# Optional: Connection pool settings
-export DATABASE_POOL_SIZE=10
-export DATABASE_MAX_IDLE_CONNS=5
-export DATABASE_CONN_MAX_LIFETIME=1h
-```
-
-### Connection String Format
-
-```
-[user]:[password]@tcp([host]:[port])/[database]?parseTime=true&tls=[mode]
-```
-
-**TLS/SSL Options:**
-
-| Parameter | Description | Use Case |
-|-----------|-------------|----------|
-| `tls=false` | No TLS | Development only |
-| `tls=true` | TLS with system CA verification | Production (recommended) |
-| `tls=skip-verify` | TLS without certificate verification | Not recommended |
-| `tls=custom` | TLS with custom CA | Advanced configurations |
-
-**Examples:**
-
-```bash
-# Local development (no TLS)
-DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true
-
-# Production with TLS
-DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true&tls=true
-
-# AWS RDS MySQL
-DATABASE_URL=admin:password@tcp(mydb.xxx.rds.amazonaws.com:3306)/llmproxy?parseTime=true&tls=true
-
-# Google Cloud SQL MySQL
-DATABASE_URL=root:password@tcp(10.x.x.x:3306)/llmproxy?parseTime=true&tls=true
-
-# Azure Database for MySQL
-DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llmproxy?parseTime=true&tls=true
-```
-
-### Performance Characteristics
-
-- **Read performance**: Excellent with proper indexing
-- **Write performance**: Excellent with connection pooling
-- **Concurrent connections**: Thousands with proper configuration
-
-### Compatibility
-
-- **Minimum Version**: MySQL 8.0+
-- **MariaDB Support**: MariaDB 10.11+ is compatible
-- **Build Requirement**: Binary must be built with `-tags mysql` flag
-
-### Production Deployment
-
-**⚠️ For production high-availability (HA) deployments, use an external managed MySQL service:**
-- Amazon Aurora MySQL / Amazon RDS for MySQL
-- Google Cloud SQL for MySQL
-- Azure Database for MySQL
-- Self-managed MySQL Group Replication or InnoDB Cluster
-
-**Important:** The in-cluster MySQL StatefulSet in the Helm chart is hardcoded to `replicas: 1` and is suitable for **development/testing only**. It does not provide high availability or automatic failover.
 
 ## Migration Between Databases
 
@@ -307,7 +235,6 @@ See the [PostgreSQL Troubleshooting Guide](postgresql-troubleshooting.md) for co
 ## Related Documentation
 
 - [Docker Compose PostgreSQL Setup](docker-compose-postgres.md)
-- [Docker Compose MySQL Setup](docker-compose-mysql.md)
 - [Database Migrations Guide](migrations.md)
 - [Migration Concurrency](migrations-concurrency.md)
 - [PostgreSQL Troubleshooting Guide](postgresql-troubleshooting.md)
