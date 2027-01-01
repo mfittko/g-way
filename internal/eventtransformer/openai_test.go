@@ -5,10 +5,12 @@ import (
 	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/mfittko/gway/internal/eventbus"
+	"github.com/pkoukk/tiktoken-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,7 +52,7 @@ func TestTransformEvent_TokenUsage(t *testing.T) {
 		{"without cached tokens", nil, []byte(`{"usage":{"prompt_tokens":1,"completion_tokens":2}}`),
 			map[string]any{"prompt_tokens": 1.0, "completion_tokens": 2.0}},
 		{"estimate", nil, []byte(`{"choices":[{"message":{"content":"hi"}}]}`), nil},
-		{"estimate for a stream", nil, []byte("data: {\"choices\":[]}\n\ndata: {\"choices\":[]}\n\n"), nil},
+		{"estimate for a stream", nil, []byte("data: {\"choices\":[]}\n\ndata: {\"choices\":[]}\n\ndata: [DONE]\n\n"), nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -65,6 +67,48 @@ func TestTransformEvent_TokenUsage(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// countingLoader counts the loads of a tiktoken encoding and refuses them.
+type countingLoader struct{ loads int }
+
+func (l *countingLoader) LoadTiktokenBpe(string) (map[string]int, error) {
+	l.loads++
+	return nil, errors.New("no download in this test")
+}
+
+func TestTransformEvent_NoEstimateForACutStream(t *testing.T) {
+	// No other test uses the encoding of this model, so an estimate has to load it.
+	const model = "davinci"
+	// The text of the answer contains the end marker, but the stream has no such line.
+	const cut = `data: {"model":"` + model + `","choices":[{"delta":{"content":"a\ndata: [DONE]"}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{"content":"b"}}]}` + "\n\n"
+	tests := []struct {
+		name     string
+		body     string
+		estimate bool
+	}{
+		{"cut stream", cut, false},
+		{"complete stream", cut + "data: [DONE]\n\n", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			loader := &countingLoader{}
+			tiktoken.SetBpeLoader(loader)
+			t.Cleanup(func() { tiktoken.SetBpeLoader(tiktoken.NewDefaultBpeLoader()) })
+
+			out, err := (&OpenAITransformer{}).TransformEvent(eventMap(t, eventbus.Event{
+				Method:       "POST",
+				RequestBody:  []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hello"}]}`),
+				ResponseBody: []byte(tt.body),
+			}))
+			require.NoError(t, err)
+			assert.Contains(t, out["response_body"], `"object"`)
+			_, has := out["token_usage"]
+			assert.Equal(t, tt.estimate, has, "token_usage: %v", out["token_usage"])
+			assert.Equal(t, tt.estimate, loader.loads > 0, "loads: %d", loader.loads)
 		})
 	}
 }

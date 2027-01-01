@@ -1,0 +1,6 @@
+- Breaking: `/v1/` checks the token before path, method, body and origin, so a bad token gets 401 and a used-up one 429, see [the order](docs/guides/api-configuration.md#order-of-the-checks) (#43)
+- Breaking: a request of an inactive project gets 403 `project_inactive` also for a denied path, method, body or origin (#43)
+- Requests that the proxy refuses for an inactive project, a failed project check or a failed read of the provider key publish no event (#43)
+- A limited token of an inactive project gets 403 and an audit event for each request, because refused requests no longer use up its limit (#43)
+- The metrics and traces show the project of a request with a denied path, method, model or origin (#43)
+- The cache ignores its entries from before the update once (#43)

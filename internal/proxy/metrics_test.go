@@ -158,7 +158,7 @@ func TestHandler_MetricsCountEachRequestOnce(t *testing.T) {
 		{name: "cacheable", method: http.MethodGet, path: "/v1/files/file-1", want: labels("p1", "none", "/v1/files/*", "200", "cache")},
 		{name: "cacheable", method: http.MethodGet, path: "/v1/files/file-1", header: []string{"If-None-Match", `"v1"`}, want: labels("p1", "none", "/v1/files/*", "304", "cache")},
 		{name: "denied token", path: chat, body: known, token: "wrong", want: labels("none", "none", chat, "401", "proxy"), wantError: true},
-		{name: "denied path", path: "/v1/secret/id-1", body: known, want: labels("none", "none", "other", "404", "proxy"), wantError: true},
+		{name: "denied path", path: "/v1/secret/id-1", body: known, want: labels("p1", "none", "other", "404", "proxy"), wantError: true},
 		{name: "declared body above the limit", path: chat, body: large, want: labels("none", "none", chat, "413", "proxy"), wantError: true},
 		{name: "chunked body above the limit", path: chat, body: large, chunked: true, want: labels("p1", "none", chat, "413", "proxy"), wantError: true},
 		{name: "unknown model", path: chat, body: `{"model":"gpt-invented"}`, want: labels("p1", "other", chat, "404", "provider"), wantError: true},

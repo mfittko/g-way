@@ -132,6 +132,7 @@ func TestTransparentProxy_BasicProxying(t *testing.T) {
 	mockStore := new(MockProjectStore)
 
 	// Set up expected calls
+	mockValidator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockValidator.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockStore.On("GetAPIKeyForProject", mock.Anything, "project123").Return("api_key_123", nil).Maybe()
 	mockStore.On("GetProjectActive", mock.Anything, "project123").Return(true, nil).Maybe()
@@ -258,6 +259,7 @@ func TestTransparentProxy_UpstreamAPIKeyLookupFailureReturns503(t *testing.T) {
 
 	validator := new(MockTokenValidator)
 	store := new(MockProjectStore)
+	validator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil)
 	store.On("GetAPIKeyForProject", mock.Anything, "project123").Return("", errors.New("db down"))
 
@@ -405,6 +407,7 @@ func TestTransparentProxy_StreamingResponses(t *testing.T) {
 	mockStore := new(MockProjectStore)
 
 	// Set up expected calls
+	mockValidator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockValidator.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockStore.On("GetAPIKeyForProject", mock.Anything, "project123").Return("api_key_123", nil).Maybe()
 	mockStore.On("GetProjectActive", mock.Anything, "project123").Return(true, nil).Maybe()
@@ -535,7 +538,7 @@ func TestTransparentProxy_InvalidToken(t *testing.T) {
 	mockStore := new(MockProjectStore)
 
 	// Set up expected calls for invalid token
-	mockValidator.On("ValidateTokenWithTracking", mock.Anything, "invalid_token").
+	mockValidator.On("ValidateToken", mock.Anything, "invalid_token").
 		Return("", token.ErrTokenInactive)
 
 	// Create proxy configuration
@@ -587,9 +590,10 @@ func TestTransparentProxy_DisallowedEndpoint(t *testing.T) {
 	mockAPI := createMockAPIServer(t)
 	defer mockAPI.Close()
 
-	// Create mock dependencies (no need to set up token mocks)
+	// Create mock dependencies
 	mockValidator := new(MockTokenValidator)
 	mockStore := new(MockProjectStore)
+	mockValidator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil)
 
 	// Create proxy configuration with limited allowlist
 	config := ProxyConfig{
@@ -628,9 +632,10 @@ func TestTransparentProxy_DisallowedMethod(t *testing.T) {
 	mockAPI := createMockAPIServer(t)
 	defer mockAPI.Close()
 
-	// Create mock dependencies (no need to set up token mocks)
+	// Create mock dependencies
 	mockValidator := new(MockTokenValidator)
 	mockStore := new(MockProjectStore)
+	mockValidator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil)
 
 	// Create proxy configuration with limited methods
 	config := ProxyConfig{
@@ -673,6 +678,7 @@ func TestTransparentProxy_LargeRequestBody(t *testing.T) {
 	mockStore := new(MockProjectStore)
 
 	// Set up expected calls
+	mockValidator.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockValidator.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Maybe()
 	mockStore.On("GetAPIKeyForProject", mock.Anything, "project123").Return("api_key_123", nil).Maybe()
 	mockStore.On("GetProjectActive", mock.Anything, "project123").Return(true, nil).Maybe()
@@ -1051,6 +1057,7 @@ func TestValidateRequestMiddleware_MethodNotAllowed(t *testing.T) {
 	}))
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/v1/completions", nil)
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyUpstream, &upstream{}))
 	h.ServeHTTP(w, r)
 	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 	var resp map[string]interface{}
@@ -1060,7 +1067,7 @@ func TestValidateRequestMiddleware_MethodNotAllowed(t *testing.T) {
 
 func TestValidateRequestMiddleware_EndpointNotAllowed(t *testing.T) {
 	p := &TransparentProxy{
-		config: ProxyConfig{AllowedEndpoints: []string{"/v1/allowed"}, AllowedMethods: []string{"POST"}},
+		config: ProxyConfig{AllowedMethods: []string{"POST"}},
 		logger: zap.NewNop(),
 	}
 	h := p.ValidateRequestMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1068,6 +1075,7 @@ func TestValidateRequestMiddleware_EndpointNotAllowed(t *testing.T) {
 	}))
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/v1/disallowed", nil)
+	r = r.WithContext(context.WithValue(r.Context(), ctxKeyUpstream, &upstream{allowedEndpoints: []string{"/v1/allowed"}}))
 	h.ServeHTTP(w, r)
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	var resp map[string]interface{}
@@ -1376,7 +1384,9 @@ func TestHandler_FailuresOfOneProjectDoNotAffectAnother(t *testing.T) {
 			defer upstream.Close()
 
 			validator := new(MockTokenValidator)
+			validator.On("ValidateToken", mock.Anything, "token-a").Return("a", nil)
 			validator.On("ValidateTokenWithTracking", mock.Anything, "token-a").Return("a", nil)
+			validator.On("ValidateToken", mock.Anything, "token-b").Return("b", nil)
 			validator.On("ValidateTokenWithTracking", mock.Anything, "token-b").Return("b", nil)
 			store := new(MockProjectStore)
 			store.On("GetAPIKeyForProject", mock.Anything, "a").Return("key-a", tt.keyErr)
@@ -1744,7 +1754,7 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			path:    "/v1/completions",
 			headers: map[string]string{"Authorization": "Bearer badtoken"},
 			validator: func(v *MockTokenValidator) {
-				v.On("ValidateTokenWithTracking", mock.Anything, "badtoken").Return("", token.ErrInvalidTokenFormat).Once()
+				v.On("ValidateToken", mock.Anything, "badtoken").Return("", token.ErrInvalidTokenFormat).Once()
 			},
 			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
@@ -1761,6 +1771,7 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			path:    "/v1/completions",
 			headers: map[string]string{"Authorization": "Bearer test_token"},
 			validator: func(v *MockTokenValidator) {
+				v.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Once()
 				v.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Once()
 			},
 			store: func(s *MockProjectStore) {
@@ -1775,12 +1786,14 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			wantBody:   "upstream_auth_error",
 		},
 		{
-			name:      "Disallowed method",
-			method:    http.MethodDelete,
-			path:      "/v1/completions",
-			headers:   map[string]string{"Authorization": "Bearer test_token"},
-			validator: func(v *MockTokenValidator) {},
-			store:     func(s *MockProjectStore) {},
+			name:    "Disallowed method",
+			method:  http.MethodDelete,
+			path:    "/v1/completions",
+			headers: map[string]string{"Authorization": "Bearer test_token"},
+			validator: func(v *MockTokenValidator) {
+				v.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Once()
+			},
+			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
 				TargetBaseURL:    mockAPI.URL,
 				AllowedEndpoints: []string{"/v1/completions"},
@@ -1790,12 +1803,14 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			wantBody:   "Method not allowed",
 		},
 		{
-			name:      "Disallowed endpoint",
-			method:    http.MethodPost,
-			path:      "/notallowed",
-			headers:   map[string]string{"Authorization": "Bearer test_token"},
-			validator: func(v *MockTokenValidator) {},
-			store:     func(s *MockProjectStore) {},
+			name:    "Disallowed endpoint",
+			method:  http.MethodPost,
+			path:    "/notallowed",
+			headers: map[string]string{"Authorization": "Bearer test_token"},
+			validator: func(v *MockTokenValidator) {
+				v.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Once()
+			},
+			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
 				TargetBaseURL:    mockAPI.URL,
 				AllowedEndpoints: []string{"/v1/completions"},
@@ -1810,12 +1825,9 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			path:    "/v1/completions",
 			headers: map[string]string{"Authorization": "Bearer test_token", "Content-Type": "application/json"},
 			validator: func(v *MockTokenValidator) {
-				v.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Once()
+				v.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Once()
 			},
-			store: func(s *MockProjectStore) {
-				s.On("GetAPIKeyForProject", mock.Anything, "project123").Return("api_key_123", nil).Once()
-				s.On("GetProjectActive", mock.Anything, "project123").Return(true, nil).Once()
-			},
+			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
 				TargetBaseURL:    mockAPI.URL,
 				AllowedEndpoints: []string{"/v1/completions"},
@@ -1831,12 +1843,9 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			path:    "/v1/completions",
 			headers: map[string]string{"Authorization": "Bearer test_token"},
 			validator: func(v *MockTokenValidator) {
-				v.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("project123", nil).Once()
+				v.On("ValidateToken", mock.Anything, "test_token").Return("project123", nil).Once()
 			},
-			store: func(s *MockProjectStore) {
-				s.On("GetAPIKeyForProject", mock.Anything, "project123").Return("api_key_123", nil).Once()
-				s.On("GetProjectActive", mock.Anything, "project123").Return(true, nil).Once()
-			},
+			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
 				TargetBaseURL:    mockAPI.URL,
 				AllowedEndpoints: []string{"/v1/completions"},
@@ -1891,13 +1900,14 @@ func TestValidateRequestMiddleware_EdgeCases(t *testing.T) {
 			"model": {"gpt-4o"},
 		},
 	})
-	h := proxy.ValidateRequestMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := proxy.authenticate(proxy.ValidateRequestMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	}))
+	})))
 
 	t.Run("POST with no body", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/completions", nil)
+		r.Header.Set("Authorization", "Bearer valid-token")
 		r.Header.Set("Content-Type", "application/json")
 		h.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -1907,6 +1917,7 @@ func TestValidateRequestMiddleware_EdgeCases(t *testing.T) {
 		body := `{"model": "not-allowed"}`
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/completions", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer valid-token")
 		r.Header.Set("Content-Type", "application/json")
 		h.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -1919,6 +1930,7 @@ func TestValidateRequestMiddleware_EdgeCases(t *testing.T) {
 		body := `{"model": 123}`
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/completions", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer valid-token")
 		r.Header.Set("Content-Type", "application/json")
 		h.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -1931,6 +1943,7 @@ func TestValidateRequestMiddleware_EdgeCases(t *testing.T) {
 		body := `{"model": "gpt-4o"}`
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/completions", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer valid-token")
 		h.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
@@ -1940,11 +1953,12 @@ func TestValidateRequestMiddleware_EdgeCases(t *testing.T) {
 			AllowedMethods:   []string{"POST"},
 			AllowedEndpoints: []string{"/v1/completions"},
 		})
-		h2 := proxy2.ValidateRequestMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h2 := proxy2.authenticate(proxy2.ValidateRequestMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-		}))
+		})))
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/completions", nil)
+		r.Header.Set("Authorization", "Bearer valid-token")
 		r.Header.Set("Origin", "https://foo.com")
 		h2.ServeHTTP(w, r)
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -2014,7 +2028,8 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			validator := new(MockTokenValidator)
-			validator.On("ValidateTokenWithTracking", mock.Anything, rawToken).Return("p1", tt.validateErr)
+			validator.On("ValidateToken", mock.Anything, rawToken).Return("p1", tt.validateErr)
+			validator.On("ValidateTokenWithTracking", mock.Anything, rawToken).Return("p1", nil)
 			store := new(MockProjectStore)
 			store.On("GetProjectActive", mock.Anything, "p1").Return(tt.projectActive, nil)
 			store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)
@@ -2036,7 +2051,7 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 			p.Handler().ServeHTTP(w, req)
 			require.Equal(t, tt.wantStatus, w.Code)
 
-			if tt.validateErr != nil {
+			if tt.wantStatus != http.StatusOK {
 				// The handler publishes before it returns, so the counters need no waiting.
 				published, dropped := bus.Stats()
 				assert.Zero(t, published+dropped)
@@ -2091,10 +2106,11 @@ func requireNoEarlierEvent(t *testing.T, handler http.Handler, events <-chan eve
 func newObservedProxy(t *testing.T, upstreamURL string, enabled bool, configure ...func(*ProxyConfig)) (*TransparentProxy, <-chan eventbus.Event) {
 	t.Helper()
 	validator := new(MockTokenValidator)
+	validator.On("ValidateToken", mock.Anything, observedToken).Return("p1", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, observedToken).Return("p1", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, limitedToken).Return("", token.ErrTokenRateLimit)
-	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", token.ErrTokenNotFound)
-	validator.On("ValidateToken", mock.Anything, observedToken).Return("p1", nil) // cache hits
+	validator.On("ValidateToken", mock.Anything, limitedToken).Return("p1", nil)
+	validator.On("ValidateToken", mock.Anything, mock.Anything).Return("", token.ErrTokenNotFound)
 	store := new(MockProjectStore)
 	store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)
 
@@ -2610,7 +2626,7 @@ func TestProjectActiveEnforcement_DBErrorReturns503(t *testing.T) {
 
 	v := new(MockTokenValidator)
 	s := new(MockProjectStore)
-	v.On("ValidateTokenWithTracking", mock.Anything, "tok").Return("p1", nil).Once()
+	v.On("ValidateToken", mock.Anything, "tok").Return("p1", nil).Once()
 	s.On("GetProjectActive", mock.Anything, "p1").Return(false, errors.New("db down")).Once()
 
 	p, err := NewTransparentProxyWithLogger(ProxyConfig{
@@ -2643,6 +2659,7 @@ func TestProjectActiveEnforcement_DisabledSkipsLookup(t *testing.T) {
 
 	v := new(MockTokenValidator)
 	s := new(MockProjectStore)
+	v.On("ValidateToken", mock.Anything, "tok").Return("p1", nil).Once()
 	v.On("ValidateTokenWithTracking", mock.Anything, "tok").Return("p1", nil).Once()
 	s.On("GetAPIKeyForProject", mock.Anything, "p1").Return("sk", nil).Once()
 	// No expectation for GetProjectActive when disabled
@@ -2721,7 +2738,7 @@ func TestTransparentProxyWithAudit_InactiveProject(t *testing.T) {
 	auditLogger := &TestAuditLogger{}
 
 	// Set up expected calls - token validation succeeds, project is inactive
-	validator.On("ValidateTokenWithTracking", mock.Anything, "test_token").Return("inactive-project", nil)
+	validator.On("ValidateToken", mock.Anything, "test_token").Return("inactive-project", nil)
 	store.On("GetProjectActive", mock.Anything, "inactive-project").Return(false, nil)
 
 	// Create proxy with audit and project enforcement enabled

@@ -21,4 +21,8 @@ func DispatchTransformer(provider string) Transformer {
 }
 
 // OpenAITransformer implements Transformer for OpenAI events.
-type OpenAITransformer struct{}
+type OpenAITransformer struct {
+	// NoEstimate turns off the token estimate for an event without reported usage.
+	// An estimate can download the tiktoken encoding. A stream without `data: [DONE]` never gets one.
+	NoEstimate bool
+}

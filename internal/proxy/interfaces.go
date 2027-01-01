@@ -161,6 +161,8 @@ const (
 	ctxKeyRequestID contextKey = "request_id"
 	// ctxKeyProjectID is the context key for the project ID
 	ctxKeyProjectID contextKey = "project_id"
+	// ctxKeyUpstream is the context key for the upstream of the project
+	ctxKeyUpstream contextKey = "upstream"
 	// ctxKeyTokenID is the context key for the token ID (used for cache stats)
 	ctxKeyTokenID contextKey = "token_id"
 	// ctxKeyLogger is the context key for a request-scoped logger

@@ -58,6 +58,7 @@ func TestProjectActiveGuard_EndToEnd(t *testing.T) {
 			mockStore := new(MockProjectStore)
 
 			// Set up expectations
+			mockValidator.On("ValidateToken", mock.Anything, "test-token").Return("test-project", nil).Maybe()
 			mockValidator.On("ValidateTokenWithTracking", mock.Anything, "test-token").Return("test-project", nil).Maybe()
 			mockStore.On("GetAPIKeyForProject", mock.Anything, "test-project").Return("api-key", nil).Maybe()
 

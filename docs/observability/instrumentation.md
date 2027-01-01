@@ -88,7 +88,7 @@ These settings primarily affect hot-path performance characteristics rather than
 - The middleware wraps all proxy requests and responses.
 - Captures request ID, method, path, status, duration, response headers, and the request and response bodies up to their capture limits.
 - Captures the caller, the requested model and the number of image inputs (see [Identity, Model and Image Inputs](#identity-model-and-image-inputs)).
-- Emits an event to the async event bus (in-memory or Redis). A request that ends before token validation succeeds publishes no event, for example an `OPTIONS` request or one with an invalid token, a denied model or a declared length above `MAX_REQUEST_SIZE`.
+- Emits an event to the async event bus (in-memory or Redis). Only a request that the proxy sends to the provider publishes an event. An `OPTIONS` request, a cached answer and a request that the proxy refuses publish none, see [Order of the Checks](../guides/api-configuration.md#order-of-the-checks). An answer that ends in the middle, for example because the client leaves during a stream, also publishes an event: it holds the status of the answer header and the part of the body that the proxy sent, up to the capture limit, and it does not show that the answer is incomplete.
 - Event delivery is fully async, non-blocking, batched, and resilient to failures.
 
 ## Event Bus Backends
@@ -127,9 +127,9 @@ The file event log and the dispatcher metadata carry these fields under their sn
 | `Model` | `model` | Top-level `model` string of the request, cut to at most 256 bytes |
 | `ImageInputs` | `image_inputs` | Number of image inputs in the request |
 
-`ProjectID` and `TokenID` are set in every event, because a request that ends before token validation succeeds publishes no event.
+`ProjectID` and `TokenID` are set in every event, because the proxy knows both before it sends a request to the provider.
 
-The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path or a denied request, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
+The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
 
 An image input is a content part of type `image_url` or `input_image` (OpenAI) or `image` (Anthropic) in the `content` arrays under `messages` and `input`. Images inside `tool_result` content count too.
 
@@ -147,9 +147,11 @@ The transformer output for the completions, chat completions and threads paths h
 
 Other keys of the provider's usage object, such as `prompt_tokens_details`, stay in `token_usage`. The dispatcher payload field `TokensUsage` holds provider counts only: `Prompt`, `Completion` and `Cached`. It is absent for an estimate. For a streamed response, the payload output is the merged completion and holds the provider's object under `usage`.
 
+A stream without `data: [DONE]` and without reported usage has no `token_usage`, because the answer can be incomplete.
+
 ### Usage of Streamed Chat Completions
 
-OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, `ENABLE_PROJECT_METRICS=true` or [traces](#traces) on, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. The file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
+OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, `ENABLE_PROJECT_METRICS=true` or [traces](#traces) on, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. For a complete stream, the file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
 
 The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A stream that stays compressed, for example on a path that keeps its encoding such as `/v1/messages`, has no such tail. If it is longer than the capture limit, it loses its usage.
 
@@ -458,7 +460,7 @@ The Prometheus endpoint exposes the following metrics:
 
 | Label | Values |
 |-------|--------|
-| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
+| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for an unknown token. A token at its limit can have both values. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
 | `name` | The current name of the project. Two projects can have the same name. |
 | `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
