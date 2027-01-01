@@ -76,6 +76,7 @@ image:
   # Use an image built with MySQL support
   # docker build --build-arg MYSQL_SUPPORT=true -t llm-proxy:mysql .
   repository: ghcr.io/mfittko/gway
+  # v0.6.0 is the last version with MySQL, see docs/database/mysql-to-postgresql.md
   tag: 0.6.0
   pullPolicy: IfNotPresent
 

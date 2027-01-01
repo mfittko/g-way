@@ -12,7 +12,7 @@ Until the move, set the image tag to `0.6.0`. The tag `latest` changes with each
 
 These steps copy all projects, tokens and audit events. Provider keys and tokens stay valid if `ENCRYPTION_KEY` stays the same. The proxy does not answer during the move.
 
-You need v0.6.0, an empty PostgreSQL database (15 or newer), and the programs `mysql` and `psql` on a computer that reaches the databases. For Docker Compose, also read [Docker Compose](#docker-compose). The Kubernetes commands use the release name `llm-proxy`.
+You need v0.6.0, an empty PostgreSQL database, and the programs `mysql` and `psql` on a computer that reaches the databases. PostgreSQL and `psql` must have version 15 or newer. For Docker Compose, also read [Docker Compose](#docker-compose). The Kubernetes commands use the release name `llm-proxy`.
 
 ## 1. Stop the Proxy
 
@@ -69,8 +69,12 @@ With the Helm chart, first read [In-Cluster MySQL](#in-cluster-mysql) if `mysql.
 
 ## 4. Import the Data
 
+Leave the password out of the address, so that it is not in the shell history or the process list. `psql` asks for it. Enter it without percent-encoding.
+
+For the in-cluster PostgreSQL, run `kubectl port-forward service/llm-proxy-postgresql 5432` in a second shell. The address is then `postgres://llmproxy@127.0.0.1:5432/llmproxy`, and the password is in the key `password` of the Secret `llm-proxy-postgresql` or in your own Secret.
+
 ```bash
-POSTGRES_URL='<DATABASE_URL of step 3>'
+POSTGRES_URL='<DATABASE_URL of step 3 without the password>'
 
 psql "$POSTGRES_URL" --single-transaction --set ON_ERROR_STOP=1 \
   -c "SET client_encoding = 'UTF8'" \
@@ -79,7 +83,7 @@ psql "$POSTGRES_URL" --single-transaction --set ON_ERROR_STOP=1 \
   -c "\\copy audit_events ($AUDIT) FROM 'audit_events.tsv' WITH (NULL 'NULL')"
 ```
 
-The numbers after `COPY` are the numbers of step 2. The import stores all rows or none. After an error, correct the value in MySQL and repeat the export, or correct it in the exported file. Then repeat the import. Known causes are a carriage return or the text `NULL` in a project name, and a token whose project ID differs from the ID of the project in capital letters. In optional columns, for example the user agent of an audit event, the text `NULL` becomes an empty value.
+The numbers after `COPY` are the numbers of step 2. The import stores all rows or none. After an error, correct the value in MySQL and repeat the export, or correct it in the exported file. If step 3 removed the in-cluster MySQL, correct the exported file, or first return to the old values. Then repeat the import. Known causes are a carriage return in any text, for example in a project name or in the path of an audit event, the text `NULL` in a project name, and a token whose project ID differs from the ID of the project in capital letters. In optional columns, for example the user agent of an audit event, the text `NULL` becomes an empty value.
 
 ## 5. Start the Proxy
 
@@ -96,13 +100,15 @@ docker compose build llm-proxy
 docker compose run --rm llm-proxy migrate up
 ```
 
-In step 4, the address is `postgres://llmproxy:<password>@127.0.0.1:5432/llmproxy?sslmode=disable`. In step 5, run `docker compose up -d`. The proxy then uses port 8080 instead of 8082. To go back, first run `docker compose --profile mysql build llm-proxy-mysql`, because both services use the same image name. <!-- secret-scan:allow placeholder -->
+In step 4, the address is `postgres://llmproxy@127.0.0.1:5432/llmproxy?sslmode=disable`. In step 5, run `docker compose up -d`. The proxy then uses port 8080 instead of 8082. To go back, first run `docker compose --profile mysql build llm-proxy-mysql`, because both services use the same image name.
 
 Newer versions have no MySQL services. `docker compose --profile mysql up -d` then starts only the other services, and the proxy uses PostgreSQL. The volume `llm-proxy-mysql-data` stays until you delete it with `docker volume rm`.
 
 ## In-Cluster MySQL
 
 When `mysql.enabled` is no longer `true`, `helm upgrade` removes the StatefulSet, the Service and the Secret with the MySQL passwords. The PersistentVolumeClaim `data-llm-proxy-mysql-0` stays with the data until you delete it or the namespace. The data directory still needs the old passwords, so save them before the upgrade if the chart created the Secret.
+
+With `mysql.persistence.enabled=false`, there is no PersistentVolumeClaim, and the upgrade deletes the data. The exported files are then the only copy, and you cannot go back to MySQL.
 
 ## Without the Old Data
 

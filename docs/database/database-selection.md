@@ -17,7 +17,7 @@ The LLM Proxy supports three database backends:
 | Setup Complexity | Zero configuration | Requires server setup | Requires server setup |
 | Scalability | Single instance | Multiple instances | Multiple instances |
 | Concurrent Writes | Limited | Excellent | Excellent |
-| Best For | Development, small deployments | Production, high-traffic | Production, web apps |
+| Best For | Development, small deployments | Production, high-traffic | Existing installations up to v0.6.0 |
 | Build Tag Required | No | Yes (`-tags postgres`) | Yes (`-tags mysql`) |
 | Maintenance | None | Requires DBA knowledge | Requires DBA knowledge |
 | Cloud Managed Options | N/A | RDS, Aurora, Cloud SQL, Azure | RDS, Aurora, Cloud SQL, Azure |
@@ -131,16 +131,6 @@ Special characters in the user name and password need percent-encoding, for exam
 
 > **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
 
-MySQL is recommended for production deployments, especially for teams already familiar with MySQL or using MySQL-based infrastructure.
-
-### When to Use MySQL
-
-- **Production deployments** - Excellent reliability and wide ecosystem
-- **High traffic** - Handles thousands of concurrent connections
-- **Multiple instances** - Required for horizontal scaling
-- **MySQL familiarity** - Team has existing MySQL expertise
-- **MySQL infrastructure** - Already using MySQL for other services
-
 ### Configuration
 
 ```bash
@@ -192,7 +182,6 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 - **Read performance**: Excellent with proper indexing
 - **Write performance**: Excellent with connection pooling
 - **Concurrent connections**: Thousands with proper configuration
-- **Recommended**: 100+ requests/second, multiple instances
 
 ### Compatibility
 

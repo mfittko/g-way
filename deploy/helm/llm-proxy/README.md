@@ -218,7 +218,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 > **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../../../docs/database/mysql-to-postgresql.md).
 
-MySQL is also supported for production and multi-replica deployments. Two modes are supported:
+Up to v0.6.0, MySQL supports multi-replica deployments. Two modes are supported:
 
 ##### Option 1: External MySQL (RECOMMENDED for production)
 

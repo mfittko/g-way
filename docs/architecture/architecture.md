@@ -577,7 +577,7 @@ sequenceDiagram
 The application is designed for flexible deployment:
 
 - For MVP, local, and small-scale deployments, a single container with SQLite is recommended for simplicity.
-- For production or scaling needs, PostgreSQL or MySQL can be used as the backing database, either in a container or as a managed service. The application should be configured to connect to the chosen database as needed.
+- For production or scaling needs, PostgreSQL can be used as the backing database, either in a container or as a managed service. The application should be configured to connect to it.
 - Build tags must be used when compiling with PostgreSQL (`-tags postgres`) or MySQL (`-tags mysql`) support.
 
 ### Single Container Deployment
