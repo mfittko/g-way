@@ -185,6 +185,59 @@ func TestHandler_EventForEachProviderRequest(t *testing.T) {
 	}
 }
 
+// Only a real server makes ReverseProxy panic when an answer ends in the middle.
+func TestHandler_EventForAnAnswerThatEndsInTheMiddle(t *testing.T) {
+	for _, tt := range []struct {
+		name, upstreamCase string
+		clientLeaves       bool
+	}{
+		{"client leaves", "stalled stream", true},
+		{"provider ends the connection", "broken stream", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(metricsUpstream))
+			defer upstream.Close()
+			p, _ := newObservedProxy(t, upstream.URL, false)
+			bus := eventbus.NewInMemoryEventBus(10)
+			t.Cleanup(bus.Stop)
+			events := bus.Subscribe()
+			p.obsMiddleware = middleware.NewObservabilityMiddleware(middleware.ObservabilityConfig{Enabled: true, EventBus: bus}, nil)
+			front := httptest.NewServer(p.Handler())
+			defer front.Close()
+
+			ctx, cancel := context.WithTimeout(context.Background(), testGuard)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, front.URL+"/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o"}`))
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+observedToken)
+			req.Header.Set("X-Case", tt.upstreamCase)
+			res, err := front.Client().Do(req)
+			require.NoError(t, err)
+			defer func() { _ = res.Body.Close() }()
+			const sent = "data: 1\n\n"
+			got := make([]byte, len(sent))
+			_, err = io.ReadFull(res.Body, got)
+			require.NoError(t, err)
+			require.Equal(t, sent, string(got))
+			if tt.clientLeaves {
+				cancel()
+			} else {
+				_, err = io.ReadAll(res.Body)
+				require.Error(t, err, "the client must see that the answer is not complete")
+			}
+
+			front.Close() // waits for the handler
+			published, dropped := bus.Stats()
+			require.Equal(t, 1, published)
+			assert.Zero(t, dropped)
+			evt := <-events
+			assert.Equal(t, "p1", evt.ProjectID)
+			assert.Equal(t, http.StatusOK, evt.Status)
+			assert.Equal(t, sent, string(evt.ResponseBody))
+		})
+	}
+}
+
 type failingProjectStore struct {
 	*cacheProjectStore
 	statusFails, keyFails bool

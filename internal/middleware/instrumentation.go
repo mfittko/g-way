@@ -139,44 +139,46 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 			}
 
 			details := &callDetails{}
-			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
-
-			// The handler records the project only for a request that it sends to the provider. Without this check,
-			// refused requests could fill the event stream.
-			if details.projectID == "" {
-				return
-			}
-
-			// Resolve request ID from header, then context, then response headers
-			reqID := r.Header.Get("X-Request-ID")
-			if reqID == "" {
-				if v, ok := logging.GetRequestID(r.Context()); ok {
-					reqID = v
+			// Deferred, because ReverseProxy panics when an answer ends in the middle.
+			defer func() {
+				// The handler records the project only for a request that it sends to the provider. Without this check,
+				// refused requests could fill the event stream.
+				if details.projectID == "" {
+					return
 				}
-			}
-			if reqID == "" {
-				reqID = crw.Header().Get("X-Request-ID")
-			}
 
-			evt := eventbus.Event{
-				RequestID: reqID,
-				Method:    r.Method,
-				Path:      r.URL.Path,
-				Status:    crw.statusCode,
-				Duration:  time.Since(start),
-				// Clone once so the event payload is immutable and safe for async consumers.
-				ResponseHeaders: cloneHeader(crw.Header()),
-				ResponseBody:    crw.eventBody(),
-				RequestBody:     reqBody,
-				ProjectID:       details.projectID,
-				TokenID:         details.tokenID,
-				Model:           details.model,
-				ImageInputs:     details.imageInputs,
-			}
+				// Resolve request ID from header, then context, then response headers
+				reqID := r.Header.Get("X-Request-ID")
+				if reqID == "" {
+					if v, ok := logging.GetRequestID(r.Context()); ok {
+						reqID = v
+					}
+				}
+				if reqID == "" {
+					reqID = crw.Header().Get("X-Request-ID")
+				}
 
-			// Publish is non-blocking; avoid spawning a goroutine per request.
-			// Any heavy transformations (e.g., OpenAI metadata extraction) should happen in downstream consumers.
-			m.cfg.EventBus.Publish(context.Background(), evt)
+				evt := eventbus.Event{
+					RequestID: reqID,
+					Method:    r.Method,
+					Path:      r.URL.Path,
+					Status:    crw.statusCode,
+					Duration:  time.Since(start),
+					// Clone once so the event payload is immutable and safe for async consumers.
+					ResponseHeaders: cloneHeader(crw.Header()),
+					ResponseBody:    crw.eventBody(),
+					RequestBody:     reqBody,
+					ProjectID:       details.projectID,
+					TokenID:         details.tokenID,
+					Model:           details.model,
+					ImageInputs:     details.imageInputs,
+				}
+
+				// Publish is non-blocking; avoid spawning a goroutine per request.
+				// Any heavy transformations (e.g., OpenAI metadata extraction) should happen in downstream consumers.
+				m.cfg.EventBus.Publish(context.Background(), evt)
+			}()
+			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
 		})
 	}
 }
