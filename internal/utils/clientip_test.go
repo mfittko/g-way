@@ -37,6 +37,7 @@ func TestResolveClientIP(t *testing.T) {
 		{"IPv4 in IPv6 and a zone", "[::ffff:10.0.0.2]:1", []string{"fe80::1%" + "a-long-zone-of-the-client-with-more-than-45-characters"}, "", nil, "fe80::1", true},
 		{"listed proxy", "203.0.113.5:1", []string{"10.0.0.9"}, "", only, "10.0.0.9", true},
 		{"private peer that is not listed", "10.0.0.2:1", []string{"1.1.1.1"}, "", only, "10.0.0.2", false},
+		{"peer without a port", "198.51.100.7", []string{"1.1.1.1"}, "", nil, "198.51.100.7", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

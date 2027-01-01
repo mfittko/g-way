@@ -1562,7 +1562,7 @@ func TestServer_HandleAuditList_Error(t *testing.T) {
 	}
 }
 
-func TestServer_HandleAuditList_WithHeadersAndFilters(t *testing.T) {
+func TestServer_HandleAuditList_WithFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	_ = os.MkdirAll(filepath.Join(testTemplateDir(), "audit"), 0755)
 	_ = os.WriteFile(filepath.Join(testTemplateDir(), "audit", "list.html"), []byte("<html><body>audit list</body></html>"), 0644)
