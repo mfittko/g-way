@@ -896,15 +896,34 @@ func TestHandleTokens_ListTokensError(t *testing.T) {
 
 func TestHandleTokens_GetTokensByProjectIDError(t *testing.T) {
 	server, tokenStore, _ := setupServerAndMocks(t)
-	tokenStore.On("GetTokensByProjectID", mock.Anything, "pid").Return(nil, errors.New("db error"))
-	tokenStore.On("ListTokens", mock.Anything).Return([]token.TokenData{}, errors.New("db error"))
+	tokenStore.On("GetTokensByProjectID", mock.Anything, "pid").Return([]token.TokenData{}, errors.New("db error"))
 
-	req := httptest.NewRequest("GET", "/manage/tokens?project_id=pid", nil)
+	req := httptest.NewRequest("GET", "/manage/tokens?projectId=pid", nil)
 	req.Header.Set("Authorization", "Bearer test_management_token")
 	w := httptest.NewRecorder()
 
 	server.handleTokens(w, req)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestTokenList_RefusesOtherQueryParameters(t *testing.T) {
+	p := newAuditedProxy(t, nil)
+	for i, query := range []string{
+		"project_id=x", "projectid=x", "active_only=true", "projectId=x&activeOnly=true", "unknown=1", // other names
+		"projectId=", "projectId", // no value, for example from an unset shell variable
+		"projectId=x&projectId=y", "projectId=x&projectId=", // the second value has no effect
+		"projectId=%zz", "projectId=x;y", // url.Query drops these without an error
+	} {
+		w := p.serve(httptest.NewRequest(http.MethodGet, "/manage/tokens?"+query, nil))
+		assert.Equal(t, http.StatusBadRequest, w.Code, query)
+		assert.Equal(t, `{"error":"the token list accepts only the query parameter projectId, once and with a value"}`+"\n", w.Body.String(), query)
+		events := p.auditEvents("token.list")
+		require.Len(t, events, i+1, query)
+		assert.Equal(t, "failure", events[0]["outcome"], query)
+	}
+	for _, path := range []string{"/manage/tokens", "/manage/tokens?", "/manage/tokens?projectId=x"} {
+		assert.Equal(t, http.StatusOK, p.serve(httptest.NewRequest(http.MethodGet, path, nil)).Code, path)
+	}
 }
 
 func TestHandleTokenByID(t *testing.T) {

@@ -65,7 +65,7 @@ Management API (requires MANAGEMENT_TOKEN):
   PATCH  /manage/projects/{id} → Update project
   DELETE /manage/projects/{id} → Delete project
   
-  GET    /manage/tokens       → List tokens (filter: ?projectId=X&activeOnly=true)
+  GET    /manage/tokens       → List tokens (filter: ?projectId=X)
   POST   /manage/tokens       → Create token
   GET    /manage/tokens/{id}  → Get token details
   DELETE /manage/tokens/{id}  → Revoke token

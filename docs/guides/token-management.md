@@ -206,23 +206,16 @@ curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
 
 # List tokens for a specific project
 curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?project_id=<project-id>"
-
-# List only active tokens
-curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?active_only=true"
-
-# Combined filters
-curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?project_id=<project-id>&active_only=true"
+  "http://localhost:8080/manage/tokens?projectId=<project-id>"
 ```
 
 ### Query Parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `project_id` | string | Filter by project |
-| `active_only` | bool | Only return active tokens |
+| `projectId` | string | Filter by project |
+
+Any other query parameter, and a `projectId` that is empty or repeated, gets the status 400. The server has no filter for active tokens. Read `is_active` and `expires_at` in the answer: an expired token can still have `"is_active": true`.
 
 ## Getting Token Details
 
