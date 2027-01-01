@@ -615,7 +615,7 @@ go test -v ./internal/token/
 - **Generation**: 128 random bits from `crypto/rand`
 - **Storage**: Database (encryption at rest via AWS/Aurora)
 - **Transmission**: HTTPS via ALB (AWS handles TLS)
-- **Obfuscation**: Tokens obfuscated in logs (first 4 + last 4 chars)
+- **Obfuscation**: Log entries name the token ID. Only entries at the level `debug` contain a masked token (first 8 + last 4 chars)
 - **Revocation**: Soft delete (sets `is_active = false`)
 - **Expiration**: Time-based, checked on every validation
 - **Rate Limiting**: Distributed via Redis (prevents abuse)

@@ -17,7 +17,7 @@ A token holds 128 random bits. Nobody can find it from its hash.
 
 Earlier versions created tokens with the creation time and only 62 random bits. An attacker can find such a token from its hash with a large amount of GPU time. The token must still be valid. The attacker finds the hash in a copy of the database or in an answer of the Management API, for example `GET /manage/tokens`. With the log or the events of the proxy as well, a few minutes on one GPU are enough.
 
-The log alone can also be enough. If a count failed during a database failure, an entry with `failed to increment` contains a part of the hash. The entry `token created` contains a part of the token.
+The log of an earlier version alone can also be enough. If a count failed during a database failure, its entry with `failed to increment` contains a part of the hash. Its entry `token created` contains a part of the token.
 
 These tokens continue to work after the update to the version whose changelog names issue 48. If nobody else could read your database, its backups, the token lists and the logs, let them expire.
 

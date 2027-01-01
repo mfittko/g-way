@@ -59,6 +59,7 @@ func TestTokenSecret_HashAndTokenStayInside(t *testing.T) {
 	entries := logs.FilterMessage("token created").All()
 	require.Len(t, entries, 1)
 	fields := entries[0].ContextMap()
+	assert.NotEmpty(t, fields["request_id"])
 	delete(fields, "request_id")
 	assert.Equal(t, map[string]any{"token_id": created.ID, "project_id": "project-1"}, fields)
 
