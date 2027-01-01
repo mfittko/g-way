@@ -6,6 +6,8 @@ nav_order: 5
 
 # MySQL Docker Compose Setup
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
+
 This guide covers how to run llm-proxy with MySQL using Docker Compose.
 
 ## Build Tags

@@ -69,6 +69,8 @@ DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=require
 
 #### MySQL
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `DB_DRIVER` | string | `sqlite` | Set to `mysql` for MySQL |

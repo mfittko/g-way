@@ -76,7 +76,7 @@ image:
   # Use an image built with MySQL support
   # docker build --build-arg MYSQL_SUPPORT=true -t llm-proxy:mysql .
   repository: ghcr.io/mfittko/gway
-  tag: latest
+  tag: 0.6.0
   pullPolicy: IfNotPresent
 
 # Service configuration

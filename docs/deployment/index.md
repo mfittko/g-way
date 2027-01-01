@@ -78,6 +78,8 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **Helm Quick Start (Production with MySQL)**:
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 > **Note**: If using a custom-built image, ensure it's built with MySQL support: `docker build --build-arg MYSQL_SUPPORT=true ...`. See the [full guide](helm.md) for details.
 
 ```bash

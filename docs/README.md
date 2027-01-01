@@ -34,6 +34,7 @@ Start with the main [README](../README.md) for a quick overview, then follow the
 - **[Security Best Practices](deployment/security.md)** - Production security, secrets management, and hardening
 - **[Docker Compose PostgreSQL Setup](database/docker-compose-postgres.md)** - Run llm-proxy with PostgreSQL using Docker Compose
 - **[Docker Compose MySQL Setup](database/docker-compose-mysql.md)** - Run llm-proxy with MySQL using Docker Compose
+- **[Move From MySQL to PostgreSQL](database/mysql-to-postgresql.md)** - v0.6.0 is the last version with MySQL
 - **[Database Selection Guide](database/database-selection.md)** - Choose between SQLite, PostgreSQL, and MySQL
 - **[Database Migrations Guide](database/migrations.md)** - Version-controlled schema changes
 

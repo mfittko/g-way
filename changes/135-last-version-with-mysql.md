@@ -1,0 +1,3 @@
+- v0.6.0 is the last version with MySQL. Before the next update, move your data, see [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md) (#135)
+- With MySQL, set the image tag to `0.6.0` until you move your data, because `latest` changes with each merge to `main` (#135)
+- With `DB_DRIVER=mysql`, the server logs a warning at each start, because v0.6.0 is the last version with MySQL (#135)

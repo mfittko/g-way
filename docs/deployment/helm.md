@@ -98,6 +98,8 @@ Pre-built images from `ghcr.io/mfittko/gway` include PostgreSQL support by defau
 
 ### 2b. MySQL (External, Production)
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 Production deployment with external MySQL:
 
 ```bash

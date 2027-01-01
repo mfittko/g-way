@@ -129,6 +129,8 @@ Special characters in the user name and password need percent-encoding, for exam
 
 ## MySQL
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
+
 MySQL is recommended for production deployments, especially for teams already familiar with MySQL or using MySQL-based infrastructure.
 
 ### When to Use MySQL

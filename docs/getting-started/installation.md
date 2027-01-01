@@ -265,6 +265,8 @@ Building from source requires Go 1.27.5 or later.
 
 #### Build Steps
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 ```bash
 # Clone the repository
 git clone https://github.com/mfittko/gway.git
