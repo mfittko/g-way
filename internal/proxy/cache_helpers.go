@@ -21,7 +21,8 @@ var cacheKeyHeaders = []string{"Accept", "Accept-Encoding", "Accept-Language"}
 // CacheKeyPrefix returns the first part of the key of every cache entry for the method and URL,
 // for all projects and header values.
 func CacheKeyPrefix(method string, u *url.URL) string {
-	// A query that does not parse goes to the upstream unchanged, so the key uses it unchanged.
+	// A query that does not parse is used unchanged. ReverseProxy removes its invalid parameters later,
+	// so equal upstream requests can have different keys.
 	query := u.RawQuery
 	if values, err := url.ParseQuery(u.RawQuery); err == nil {
 		query = values.Encode()

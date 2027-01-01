@@ -20,6 +20,7 @@ The LLM Proxy is a transparent proxy server for API requests, providing token ma
    - Proxy replaces the authorization header and adds or removes a few headers, such as `X-Proxy`
    - With observability enabled, `ENABLE_PROJECT_METRICS=true` or [traces](../observability/instrumentation.md#traces) on, the proxy adds `stream_options.include_usage: true` to a streamed chat completion request that does not set it (see [Usage of Streamed Chat Completions](../observability/instrumentation.md#usage-of-streamed-chat-completions))
    - For `POST` to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, the proxy removes `Accept-Encoding` and returns a decompressed body when the provider sends gzip
+   - If a query contains `;` or an invalid `%` sequence, the proxy removes the affected parameters and sorts the others (see [API Security](../deployment/security.md#api-security))
    - All other request and response bodies pass through unchanged
    - No SDK or API-specific client dependencies
 
@@ -103,7 +104,7 @@ flowchart TD
         Audit --> Validation["Token Validation Middleware"] 
     end
     
-    Middleware --> Director["Director Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]
+    Middleware --> Rewrite["Rewrite Function"] --> Transport["HTTP Transport"] --> TargetAPI["Target API"]
     TargetAPI --> Response["API Response"] --> ModifyResponse["ModifyResponse Function"] --> Client["Client"]
     
     Cache -.-> |"Cache Hit"| Client
@@ -119,7 +120,7 @@ flowchart TD
     AuditLogger --> AuditDB[("Database")]
     
     ErrorHandler["Error Handler"] --> Client
-    Director -.-> |"Error"| ErrorHandler
+    Rewrite -.-> |"Error"| ErrorHandler
     Transport -.-> |"Error"| ErrorHandler
 ```
 
@@ -312,7 +313,7 @@ classDiagram
 
 The proxy implementation is based on Go's `httputil.ReverseProxy` with customizations for:
 
-1. **Director Function**: Validates tokens and replaces authorization headers
+1. **Rewrite Function**: Sets the address of the provider and removes private headers of the client
 2. **ModifyResponse Function**: Extracts metadata from responses
 3. **Error Handler**: Provides consistent error responses
 4. **Transport**: Optimized for performance and streaming

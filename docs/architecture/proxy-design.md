@@ -40,7 +40,7 @@ We chose Go's built-in `httputil.ReverseProxy` as the foundation for our proxy f
 1. **Production-Tested Code**: Part of Go's standard library and widely used in production
 2. **Full HTTP Support**: Handles all HTTP methods, headers, status codes
 3. **Streaming Support**: Properly handles chunked transfer encoding and streaming responses
-4. **Customization Points**: The Director, ModifyResponse, and ErrorHandler functions provide optimal customization points
+4. **Customization Points**: The Rewrite, ModifyResponse, and ErrorHandler functions provide optimal customization points
 
 ### Middleware-Based Processing
 
@@ -81,7 +81,7 @@ Middleware functions that process requests before they reach the proxy:
 ### Request Processing Flow
 
 1. **Middleware Chain**: Request passes through middleware for logging, validation, etc.
-2. **Director Function**: Updates request URL, performs token validation, replaces authorization header
+2. **Rewrite Function**: Sets the address of the provider and removes private headers of the client
 3. **HTTP Transport**: Forwards request to target API
 4. **ModifyResponse Function**: Processes response (adds headers, extracts metadata)
 5. **Response Return**: Returns response to client

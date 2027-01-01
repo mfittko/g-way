@@ -1001,6 +1001,9 @@ func TestHandler_ParamWhitelistIgnoresContentType(t *testing.T) {
 		{"denied model without content type", "POST", "", strings.NewReader(denied), "param_not_allowed"},
 		{"denied model with lower-case method", "post", "application/json", strings.NewReader(denied), "param_not_allowed"},
 		{"invalid JSON", "POST", "application/json", strings.NewReader(`{"model":`), "invalid_request_body"},
+		{"missing end of the object", "POST", "application/json", strings.NewReader(`{"model":"gpt-4o"`), "invalid_request_body"},
+		{"invalid value of another parameter", "POST", "application/json", strings.NewReader(`{"input":}`), "invalid_request_body"},
+		{"too large number in a listed parameter", "POST", "application/json", strings.NewReader(`{"model":1e999}`), "invalid_request_body"},
 		{"multipart body", "POST", "multipart/form-data; boundary=x", strings.NewReader("--x\r\n"), "invalid_request_body"},
 		{"JSON array", "POST", "application/json", strings.NewReader(`[` + denied + `]`), "invalid_request_body"},
 		{"JSON null", "POST", "application/json", strings.NewReader(`null`), "invalid_request_body"},
@@ -2442,7 +2445,7 @@ func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
 			w := f.send(http.MethodGet, "/v1/test", tokenString, nil,
 				"Traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 				"Tracestate", "vendor=1", "Baggage", "user=alice", "Baggage", "plan=pro",
-				"Cache-Control", tt.cacheControl, "User-Agent", "client/1", "Openai-Organization", "org-1",
+				"Cache-Control", tt.cacheControl, "User-Agent", "client/1",
 				"X-Trace-Id", "t1", "X-Custom", "one", "X-Custom", "two")
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Len(t, received, 1, "the request reaches the provider")
@@ -2450,11 +2453,10 @@ func TestHandler_RemovesTraceHeadersOfTheClient(t *testing.T) {
 				assert.NotContains(t, received[0], name)
 			}
 			for name, want := range map[string][]string{
-				"Cache-Control":       {tt.cacheControl},
-				"User-Agent":          {"client/1"},
-				"Openai-Organization": {"org-1"},
-				"X-Trace-Id":          {"t1"},
-				"X-Custom":            {"one", "two"},
+				"Cache-Control": {tt.cacheControl},
+				"User-Agent":    {"client/1"},
+				"X-Trace-Id":    {"t1"},
+				"X-Custom":      {"one", "two"},
 			} {
 				assert.Equal(t, want, received[0].Values(name), name)
 			}
