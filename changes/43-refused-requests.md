@@ -5,3 +5,4 @@
 - A Redis cache no longer returns answers of the old provider after a change of `base_url` (#43)
 - The proxy publishes the event of a request whose provider answers with its own `X-PROXY-CACHE: hit` header (#43)
 - The proxy publishes the event of a request whose answer ends in the middle, for example when the client leaves during a stream (#43)
+- The file event log no longer estimates the tokens of a stream without `data: [DONE]` and without reported usage (#43)
