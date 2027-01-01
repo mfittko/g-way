@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/stretchr/testify/require"
 )
@@ -55,11 +56,7 @@ func TestProjectCRUD(t *testing.T) {
 	}
 
 	// Test UpdateProject
-	updatedProject := retrievedProject
-	updatedProject.Name = "Updated Project"
-	updatedProject.APIKey = "updated-api-key"
-
-	err = db.UpdateProject(ctx, updatedProject)
+	err = db.UpdateProject(ctx, project.ID, proxy.ProjectUpdate{Name: new("Updated Project"), APIKey: new("updated-api-key")})
 	if err != nil {
 		t.Fatalf("Failed to update project: %v", err)
 	}
@@ -68,23 +65,11 @@ func TestProjectCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to get project after update: %v", err)
 	}
-	if retrievedAfterUpdate.Name != updatedProject.Name {
-		t.Fatalf("Expected updated name %s, got %s", updatedProject.Name, retrievedAfterUpdate.Name)
+	if retrievedAfterUpdate.Name != "Updated Project" {
+		t.Fatalf("Expected updated name %s, got %s", "Updated Project", retrievedAfterUpdate.Name)
 	}
-	if retrievedAfterUpdate.APIKey != updatedProject.APIKey {
-		t.Fatalf("Expected updated API key %s, got %s", updatedProject.APIKey, retrievedAfterUpdate.APIKey)
-	}
-
-	// Test UpdateProject with non-existent ID
-	nonExistentProject := proxy.Project{
-		ID:        "non-existent",
-		Name:      "Non-existent Project",
-		APIKey:    "test-api-key",
-		UpdatedAt: time.Now(),
-	}
-	err = db.UpdateProject(ctx, nonExistentProject)
-	if err != ErrProjectNotFound {
-		t.Fatalf("Expected ErrProjectNotFound, got %v", err)
+	if retrievedAfterUpdate.APIKey != "updated-api-key" {
+		t.Fatalf("Expected updated API key %s, got %s", "updated-api-key", retrievedAfterUpdate.APIKey)
 	}
 
 	// Create a second project for ListProjects test
@@ -170,11 +155,6 @@ func TestProjectCRUD_Errors(t *testing.T) {
 	if len(projects) != 0 {
 		t.Errorf("expected 0 projects, got %d", len(projects))
 	}
-	// Update non-existent project
-	p := proxy.Project{ID: "nope", Name: "nope", APIKey: "k", UpdatedAt: time.Now()}
-	if err := db.UpdateProject(ctx, p); err != ErrProjectNotFound {
-		t.Errorf("expected ErrProjectNotFound, got %v", err)
-	}
 	// Delete non-existent project
 	if err := db.DeleteProject(ctx, "nope"); err != ErrProjectNotFound {
 		t.Errorf("expected ErrProjectNotFound, got %v", err)
@@ -206,16 +186,6 @@ func TestListProjects_Multiple(t *testing.T) {
 	}
 }
 
-func TestUpdateProject_InvalidInput(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-	p := proxy.Project{ID: "", Name: "", APIKey: "", UpdatedAt: time.Now()}
-	if err := db.UpdateProject(ctx, p); err == nil {
-		t.Error("expected error for empty ID in UpdateProject")
-	}
-}
-
 func TestDeleteProject_InvalidInput(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
@@ -235,16 +205,6 @@ func TestListProjects_Empty(t *testing.T) {
 	}
 	if len(projects) != 0 {
 		t.Errorf("expected 0 projects, got %d", len(projects))
-	}
-}
-
-func TestUpdateProject_EmptyID(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-	p := proxy.Project{ID: "", Name: "Name", APIKey: "key", UpdatedAt: time.Now()}
-	if err := db.UpdateProject(ctx, p); err == nil {
-		t.Error("expected error for empty ID in UpdateProject")
 	}
 }
 
@@ -372,8 +332,7 @@ func TestGetProjectActive(t *testing.T) {
 	// Test with inactive project
 	t.Run("inactive project", func(t *testing.T) {
 		// Update project to be inactive
-		project.IsActive = false
-		err := db.UpdateProject(ctx, project)
+		err := db.UpdateProject(ctx, project.ID, proxy.ProjectUpdate{IsActive: new(false)})
 		require.NoError(t, err)
 
 		isActive, err := db.GetProjectActive(ctx, "test-project-id")
@@ -436,4 +395,47 @@ func TestProject_StoresEveryField(t *testing.T) {
 		AND is_active = ? AND deactivated_at = ? AND created_at = ? AND updated_at = ?`,
 		want.ID, want.Name, want.APIKey, want.IsActive, want.DeactivatedAt, want.CreatedAt, want.UpdatedAt).Scan(&rows))
 	require.Equal(t, 1, rows, "each value is in its own column")
+}
+
+func TestUpdateProject_ChangesOnlyGivenFields(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	checkProjectUpdate(t, db)
+}
+
+// checkProjectUpdate runs on SQLite and PostgreSQL.
+func checkProjectUpdate(t *testing.T, db *DB) {
+	t.Helper()
+	ctx := context.Background()
+	id := uuid.NewString()
+	now := time.Now().UTC().Truncate(time.Second)
+	want := proxy.Project{ID: id, Name: "name-" + id, APIKey: "key", IsActive: true, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, db.CreateProject(ctx, want))
+
+	update := func(u proxy.ProjectUpdate) proxy.Project {
+		t.Helper()
+		require.NoError(t, db.UpdateProject(ctx, id, u))
+		got, err := db.GetProjectByID(ctx, id)
+		require.NoError(t, err)
+		require.True(t, got.UpdatedAt.After(now))
+		require.Equal(t, want.Name, got.Name)
+		require.Equal(t, want.APIKey, got.APIKey)
+		require.Equal(t, want.IsActive, got.IsActive)
+		require.Equal(t, want.IsActive, got.DeactivatedAt == nil)
+		require.True(t, want.CreatedAt.Equal(got.CreatedAt))
+		return got
+	}
+
+	update(proxy.ProjectUpdate{})
+	want.Name = "new-" + id
+	update(proxy.ProjectUpdate{Name: &want.Name})
+	want.IsActive = false
+	deactivated := update(proxy.ProjectUpdate{IsActive: new(false)}).DeactivatedAt
+	require.Equal(t, deactivated, update(proxy.ProjectUpdate{IsActive: new(false)}).DeactivatedAt, "a second deactivation keeps the first time")
+	want.APIKey = "new-key"
+	require.Equal(t, deactivated, update(proxy.ProjectUpdate{APIKey: &want.APIKey}).DeactivatedAt)
+	want.IsActive = true
+	update(proxy.ProjectUpdate{IsActive: new(true)})
+
+	require.ErrorIs(t, db.UpdateProject(ctx, uuid.NewString(), proxy.ProjectUpdate{IsActive: new(false)}), ErrProjectNotFound)
 }

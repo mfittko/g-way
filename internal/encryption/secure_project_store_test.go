@@ -76,14 +76,21 @@ func (m *mockProjectStore) GetProjectByID(ctx context.Context, projectID string)
 	return p, nil
 }
 
-func (m *mockProjectStore) UpdateProject(ctx context.Context, project proxy.Project) error {
+func (m *mockProjectStore) UpdateProject(ctx context.Context, projectID string, update proxy.ProjectUpdate) error {
 	if m.updateError != nil {
 		return m.updateError
 	}
-	if _, ok := m.projects[project.ID]; !ok {
+	p, ok := m.projects[projectID]
+	if !ok {
 		return errors.New("project not found")
 	}
-	m.projects[project.ID] = project
+	if update.Name != nil {
+		p.Name = *update.Name
+	}
+	if update.APIKey != nil {
+		p.APIKey = *update.APIKey
+	}
+	m.projects[projectID] = p
 	return nil
 }
 
@@ -255,8 +262,7 @@ func TestSecureProjectStore_UpdateProject(t *testing.T) {
 	}
 
 	// Update with new plaintext key
-	project.APIKey = "new-key"
-	if err := store.UpdateProject(ctx, project); err != nil {
+	if err := store.UpdateProject(ctx, "proj-1", proxy.ProjectUpdate{APIKey: new("new-key")}); err != nil {
 		t.Fatalf("update failed: %v", err)
 	}
 
@@ -276,6 +282,21 @@ func TestSecureProjectStore_UpdateProject(t *testing.T) {
 	}
 	if retrieved.APIKey != "new-key" {
 		t.Errorf("GetProjectByID returned wrong API key after update: got %q, want %q", retrieved.APIKey, "new-key")
+	}
+}
+
+func TestSecureProjectStore_UpdateWithoutKey(t *testing.T) {
+	key, _ := GenerateKey()
+	enc, _ := NewEncryptor(key)
+	mock := newMockProjectStore()
+	mock.projects["proj-1"] = proxy.Project{ID: "proj-1", APIKey: "stored"}
+	store := NewSecureProjectStore(mock, enc)
+
+	if err := store.UpdateProject(context.Background(), "proj-1", proxy.ProjectUpdate{Name: new("new")}); err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if got := mock.projects["proj-1"]; got.APIKey != "stored" || got.Name != "new" {
+		t.Errorf("got %q and %q, want the stored key and the new name", got.APIKey, got.Name)
 	}
 }
 
@@ -393,7 +414,7 @@ func TestSecureProjectStore_ErrorHandling(t *testing.T) {
 		mock.projects["proj-1"] = proxy.Project{ID: "proj-1", APIKey: "old-key"}
 		store := NewSecureProjectStore(mock, enc)
 
-		err := store.UpdateProject(ctx, proxy.Project{ID: "proj-1", APIKey: "new-key"})
+		err := store.UpdateProject(ctx, "proj-1", proxy.ProjectUpdate{APIKey: new("new-key")})
 		if err == nil {
 			t.Error("expected error, got nil")
 		}
@@ -483,8 +504,7 @@ func TestSecureProjectStore_UpdateAlreadyEncrypted(t *testing.T) {
 	encryptedKey := mock.projects["proj-1"].APIKey
 
 	// Update with already encrypted key (should not double-encrypt)
-	project.APIKey = encryptedKey
-	if err := store.UpdateProject(ctx, project); err != nil {
+	if err := store.UpdateProject(ctx, "proj-1", proxy.ProjectUpdate{APIKey: &encryptedKey}); err != nil {
 		t.Fatalf("update failed: %v", err)
 	}
 

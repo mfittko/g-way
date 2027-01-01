@@ -291,9 +291,9 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 		}
 
 		projectStore.On("GetProjectByID", mock.Anything, "project-1").Return(existingProject, nil)
-		projectStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(p proxy.Project) bool {
+		projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.MatchedBy(func(u proxy.ProjectUpdate) bool {
 			// Verify that API key was NOT changed when empty string is sent
-			return p.APIKey == fullAPIKey
+			return u.APIKey == nil
 		})).Return(nil)
 
 		reqBody := map[string]interface{}{
@@ -311,8 +311,8 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 		assert.Equal(t, 200, w.Code)
 
 		// Verify UpdateProject was called
-		projectStore.AssertCalled(t, "UpdateProject", mock.Anything, mock.MatchedBy(func(p proxy.Project) bool {
-			return p.APIKey == fullAPIKey // Should still have original key
+		projectStore.AssertCalled(t, "UpdateProject", mock.Anything, mock.Anything, mock.MatchedBy(func(u proxy.ProjectUpdate) bool {
+			return u.APIKey == nil
 		}))
 	})
 
@@ -328,9 +328,9 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 
 		newAPIKey := "sk-proj-newkey9876543210"
 		projectStore.On("GetProjectByID", mock.Anything, "project-2").Return(existingProject, nil)
-		projectStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(p proxy.Project) bool {
+		projectStore.On("UpdateProject", mock.Anything, mock.Anything, mock.MatchedBy(func(u proxy.ProjectUpdate) bool {
 			// Verify that API key WAS changed when non-empty string is sent
-			return p.APIKey == newAPIKey
+			return u.APIKey != nil && *u.APIKey == newAPIKey
 		})).Return(nil)
 
 		reqBody := map[string]interface{}{
@@ -347,8 +347,8 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 		assert.Equal(t, 200, w.Code)
 
 		// Verify UpdateProject was called with new key
-		projectStore.AssertCalled(t, "UpdateProject", mock.Anything, mock.MatchedBy(func(p proxy.Project) bool {
-			return p.APIKey == newAPIKey
+		projectStore.AssertCalled(t, "UpdateProject", mock.Anything, mock.Anything, mock.MatchedBy(func(u proxy.ProjectUpdate) bool {
+			return u.APIKey != nil && *u.APIKey == newAPIKey
 		}))
 	})
 
@@ -386,7 +386,7 @@ func TestObfuscation_ProjectResponses(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "cannot save obfuscated API key")
 
 		// Verify UpdateProject was NOT called
-		freshProjectStore.AssertNotCalled(t, "UpdateProject", mock.Anything, mock.Anything)
+		freshProjectStore.AssertNotCalled(t, "UpdateProject", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("POST_Project_RejectsObfuscatedKey", func(t *testing.T) {

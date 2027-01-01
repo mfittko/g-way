@@ -80,14 +80,10 @@ func (s *CachedProjectStore) GetProjectByID(ctx context.Context, projectID strin
 	return s.underlying.GetProjectByID(ctx, projectID)
 }
 
-func (s *CachedProjectStore) UpdateProject(ctx context.Context, project Project) error {
-	if err := s.underlying.UpdateProject(ctx, project); err != nil {
-		return err
-	}
-	if project.ID != "" {
-		s.cache.Purge(project.ID)
-	}
-	return nil
+func (s *CachedProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	err := s.underlying.UpdateProject(ctx, projectID, update)
+	s.cache.Purge(projectID) // also after an error, because the database can have applied the change
+	return err
 }
 
 func (s *CachedProjectStore) DeleteProject(ctx context.Context, projectID string) error {

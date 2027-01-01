@@ -11,10 +11,10 @@ import (
 )
 
 type countingProjectStore struct {
+	onUpdate func() error
 	mu       sync.Mutex
 	apiKeyN  int
 	activeN  int
-	updateN  int
 	deleteN  int
 	createN  int
 	getByIDN int
@@ -59,10 +59,10 @@ func (s *countingProjectStore) GetProjectByID(ctx context.Context, projectID str
 	return Project{}, nil
 }
 
-func (s *countingProjectStore) UpdateProject(ctx context.Context, project Project) error {
-	s.mu.Lock()
-	s.updateN++
-	s.mu.Unlock()
+func (s *countingProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	if s.onUpdate != nil {
+		return s.onUpdate()
+	}
 	return nil
 }
 
@@ -105,19 +105,25 @@ func TestCachedProjectStore_GetAPIKeyForProject_TTLExpires(t *testing.T) {
 	require.Equal(t, 2, under.apiKeyN, "expected cache expiry to re-hit underlying store")
 }
 
-func TestCachedProjectStore_UpdateProject_Invalidate(t *testing.T) {
-	under := &countingProjectStore{apiKey: "sk-test"}
-	c := NewCachedProjectStore(under, CachedProjectStoreConfig{TTL: time.Minute, Max: 10})
-
+func TestCachedProjectStore_UpdateProject_PurgesAfterWrite(t *testing.T) {
 	ctx := context.Background()
-	_, _ = c.GetAPIKeyForProject(ctx, "p1")
-	require.NoError(t, c.UpdateProject(ctx, Project{ID: "p1"}))
-	_, _ = c.GetAPIKeyForProject(ctx, "p1")
+	for name, storeErr := range map[string]error{"saved": nil, "saved, but the store reports an error": errors.New("connection lost")} {
+		t.Run(name, func(t *testing.T) {
+			under := &countingProjectStore{apiKey: "old"}
+			c := NewCachedProjectStore(under, CachedProjectStoreConfig{TTL: time.Minute, Max: 10})
+			under.onUpdate = func() error {
+				_, _ = c.GetAPIKeyForProject(ctx, "p1") // a request just before the change is saved
+				under.apiKey = "new"
+				return storeErr
+			}
 
-	under.mu.Lock()
-	defer under.mu.Unlock()
-	require.Equal(t, 2, under.apiKeyN, "expected cache to be invalidated on UpdateProject")
-	require.Equal(t, 1, under.updateN)
+			_, _ = c.GetAPIKeyForProject(ctx, "p1")
+			require.Equal(t, storeErr, c.UpdateProject(ctx, "p1", ProjectUpdate{}))
+			key, err := c.GetAPIKeyForProject(ctx, "p1")
+			require.NoError(t, err)
+			require.Equal(t, "new", key)
+		})
+	}
 }
 
 func TestCachedProjectStore_DeleteProject_Invalidate(t *testing.T) {
@@ -191,7 +197,9 @@ func (s *errorProjectStore) CreateProject(ctx context.Context, project Project) 
 func (s *errorProjectStore) GetProjectByID(ctx context.Context, projectID string) (Project, error) {
 	return Project{}, nil
 }
-func (s *errorProjectStore) UpdateProject(ctx context.Context, project Project) error  { return nil }
+func (s *errorProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	return nil
+}
 func (s *errorProjectStore) DeleteProject(ctx context.Context, projectID string) error { return nil }
 
 func TestCachedProjectStore_GetAPIKeyForProject_DoesNotCacheErrors(t *testing.T) {
@@ -228,7 +236,7 @@ func TestCachedProjectStore_ConcurrentAccess(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, "sk-test", v)
 				if i%10 == 0 {
-					_ = c.UpdateProject(ctx, Project{ID: pid})
+					_ = c.UpdateProject(ctx, pid, ProjectUpdate{})
 				}
 				if i%25 == 0 {
 					_ = c.DeleteProject(ctx, pid)

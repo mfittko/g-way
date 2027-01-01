@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mfittko/gway/internal/proxy"
@@ -79,26 +80,33 @@ func (d *DB) GetProjectByID(ctx context.Context, id string) (proxy.Project, erro
 	return project, nil
 }
 
-// UpdateProject updates a project.
-func (d *DB) UpdateProject(ctx context.Context, project proxy.Project) error {
-	project.UpdatedAt = time.Now().UTC()
+// UpdateProject writes only the given fields of the project and updated_at in one statement.
+// Deactivation stores the time in deactivated_at if it is empty, and activation clears it.
+func (d *DB) UpdateProject(ctx context.Context, id string, update proxy.ProjectUpdate) error {
+	now := time.Now().UTC()
+	set := []string{"updated_at = ?"}
+	args := []any{now}
+	if update.Name != nil {
+		set = append(set, "name = ?")
+		args = append(args, *update.Name)
+	}
+	if update.APIKey != nil {
+		set = append(set, "api_key = ?")
+		args = append(args, *update.APIKey)
+	}
+	if update.IsActive != nil {
+		set = append(set, "is_active = ?")
+		args = append(args, *update.IsActive)
+		if *update.IsActive {
+			set = append(set, "deactivated_at = NULL")
+		} else {
+			set = append(set, "deactivated_at = COALESCE(deactivated_at, ?)")
+			args = append(args, now)
+		}
+	}
 
-	query := `
-	UPDATE projects
-	SET name = ?, api_key = ?, is_active = ?, deactivated_at = ?, updated_at = ?
-	WHERE id = ?
-	`
-
-	result, err := d.ExecContextRebound(
-		ctx,
-		query,
-		project.Name,
-		project.APIKey,
-		project.IsActive,
-		project.DeactivatedAt,
-		project.UpdatedAt,
-		project.ID,
-	)
+	query := "UPDATE projects SET " + strings.Join(set, ", ") + " WHERE id = ?"
+	result, err := d.ExecContextRebound(ctx, query, append(args, id)...)
 	if err != nil {
 		return fmt.Errorf("failed to update project: %w", err)
 	}

@@ -33,18 +33,20 @@ func parseTemplatesForTests(t *testing.T) *template.Template {
 	return template.Must(tmpl.ParseGlob(filepath.Join(templateDir, "*", "*.html")))
 }
 
-func TestTokenEditTemplate_SendsShownStatus(t *testing.T) {
+func TestEditTemplates_SendShownStatus(t *testing.T) {
 	tmpl := parseTemplatesForTests(t)
-	for _, active := range []bool{true, false} {
-		var buf bytes.Buffer
-		require.NoError(t, tmpl.ExecuteTemplate(&buf, "tokens/edit.html", map[string]any{
-			"title":   "Edit Token",
-			"active":  "tokens",
-			"token":   &Token{ID: "tok-1", ProjectID: "1", IsActive: active},
-			"project": &Project{ID: "1", Name: "Test Project"},
-			"tokenID": "tok-1",
-		}))
-		assert.Contains(t, buf.String(), `<input type="hidden" name="was_active" value="`+strconv.FormatBool(active)+`">`)
+	for _, page := range []string{"tokens/edit.html", "projects/edit.html"} {
+		for _, active := range []bool{true, false} {
+			var buf bytes.Buffer
+			require.NoError(t, tmpl.ExecuteTemplate(&buf, page, map[string]any{
+				"title":   "Edit",
+				"active":  "tokens",
+				"token":   &Token{ID: "tok-1", ProjectID: "1", IsActive: active},
+				"project": &Project{ID: "1", Name: "Test Project", IsActive: active},
+				"tokenID": "tok-1",
+			}))
+			assert.Contains(t, buf.String(), `<input type="hidden" name="was_active" value="`+strconv.FormatBool(active)+`">`, page)
+		}
 	}
 }
 

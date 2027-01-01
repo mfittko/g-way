@@ -159,10 +159,8 @@ func TestPostgresIntegration_ProjectCRUD(t *testing.T) {
 	assert.Equal(t, project.APIKey, retrieved.APIKey)
 	assert.True(t, retrieved.IsActive)
 
-	// Update project (UpdateProject takes a full proxy.Project)
-	updatedProject := retrieved
-	updatedProject.Name = "Updated PostgreSQL Project"
-	err = db.UpdateProject(ctx, updatedProject)
+	// Update project
+	err = db.UpdateProject(ctx, project.ID, proxy.ProjectUpdate{Name: new("Updated PostgreSQL Project")})
 	require.NoError(t, err, "Failed to update project")
 
 	updated, err := db.GetProjectByID(ctx, project.ID)
@@ -181,6 +179,12 @@ func TestPostgresIntegration_ProjectCRUD(t *testing.T) {
 	// After deletion, project should not be found
 	_, err = db.GetProjectByID(ctx, project.ID)
 	assert.Error(t, err, "Expected error when getting deleted project")
+}
+
+func TestPostgresIntegration_ProjectUpdate(t *testing.T) {
+	db, cleanup := setupPostgresTestDB(t)
+	defer cleanup()
+	checkProjectUpdate(t, db)
 }
 
 // TestPostgresIntegration_TokenCRUD tests Token CRUD operations on PostgreSQL.

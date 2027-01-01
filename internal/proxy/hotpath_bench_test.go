@@ -37,7 +37,9 @@ func (benchProjectStore) CreateProject(ctx context.Context, project Project) err
 func (benchProjectStore) GetProjectByID(ctx context.Context, projectID string) (Project, error) {
 	return Project{}, nil
 }
-func (benchProjectStore) UpdateProject(ctx context.Context, project Project) error  { return nil }
+func (benchProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	return nil
+}
 func (benchProjectStore) DeleteProject(ctx context.Context, projectID string) error { return nil }
 
 type noopEventBus struct{}

@@ -114,6 +114,7 @@ apis:
 	require.NoError(t, err)
 	require.NoError(t, srv.initializeAPIRoutes())
 	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+	p.srv = srv
 	p.handler = srv.server.Handler
 
 	var created struct{ ID string }

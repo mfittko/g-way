@@ -311,6 +311,7 @@ func (m *mockAPIClient) UpdateProject(ctx context.Context, id, name, apiKey stri
 	if m.DashboardErr != nil {
 		return nil, m.DashboardErr
 	}
+	m.LastUpdateIsActive = isActive
 	project := &Project{ID: id, Name: name, APIKey: apiKey}
 	if isActive != nil {
 		project.IsActive = *isActive
@@ -1405,6 +1406,36 @@ func TestServer_TokenEditForm_SendsOnlyChangedStatus(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, client.LastUpdateIsActive)
 			assert.Equal(t, new(7), client.LastUpdateMaxRequests)
+		})
+	}
+}
+
+func TestServer_ProjectEditForm_SendsOnlyChangedStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tt := range []struct {
+		name, form string
+		want       *bool
+	}{
+		{"unchanged checked box", "was_active=true&is_active=false&is_active=true", nil},
+		{"unchanged clear box", "was_active=false&is_active=false", nil},
+		{"cleared box", "was_active=true&is_active=false", new(false)},
+		{"checked box", "was_active=false&is_active=false&is_active=true", new(true)},
+		{"form without was_active", "is_active=false", new(false)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &mockAPIClient{}
+			s := &Server{engine: gin.New()}
+			s.engine.POST("/projects/:id", func(c *gin.Context) {
+				c.Set("apiClient", APIClientInterface(client))
+				s.handleProjectsPostOverride(c)
+			})
+			r := httptest.NewRequest(http.MethodPost, "/projects/1", strings.NewReader("_method=PUT&name=new&"+tt.form))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			s.engine.ServeHTTP(w, r)
+
+			assert.Equal(t, http.StatusSeeOther, w.Code)
+			assert.Equal(t, tt.want, client.LastUpdateIsActive)
 		})
 	}
 }

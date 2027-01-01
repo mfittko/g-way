@@ -377,6 +377,14 @@ function sortTable(table, column, direction = 'asc') {
     rows.forEach(row => tbody.appendChild(row));
 }
 
+// The browser can bring back an edit page with the switch of the user and the old was_active.
+// Cache-Control: no-store does not stop the back-forward cache, so load the page again.
+window.addEventListener('pageshow', function(e) {
+    if (e.persisted && document.querySelector('[name="was_active"]')) {
+        location.reload();
+    }
+});
+
 // Search functionality
 function filterTable(input, tableId) {
     const filter = input.value.toUpperCase();

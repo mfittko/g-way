@@ -423,7 +423,7 @@ func TestCRUD_ClosedDB(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for GetProjectByID on closed DB")
 	}
-	if err := db.UpdateProject(ctx, p); err == nil {
+	if err := db.UpdateProject(ctx, p.ID, proxy.ProjectUpdate{}); err == nil {
 		t.Error("expected error for UpdateProject on closed DB")
 	}
 	if err := db.DeleteProject(ctx, "x"); err == nil {

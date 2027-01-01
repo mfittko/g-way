@@ -29,7 +29,8 @@ type ProjectStore interface {
 	ListProjects(ctx context.Context) ([]Project, error)
 	CreateProject(ctx context.Context, project Project) error
 	GetProjectByID(ctx context.Context, projectID string) (Project, error)
-	UpdateProject(ctx context.Context, project Project) error
+	// UpdateProject writes only the fields that are set in the update.
+	UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error
 	DeleteProject(ctx context.Context, projectID string) error
 }
 
@@ -187,4 +188,11 @@ type Project struct {
 	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+// ProjectUpdate contains the fields of a project to change. A nil field stays unchanged.
+type ProjectUpdate struct {
+	Name     *string
+	APIKey   *string
+	IsActive *bool
 }
