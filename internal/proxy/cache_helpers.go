@@ -32,15 +32,16 @@ func CacheKeyPrefix(method string, u *url.URL) string {
 	return hex.EncodeToString(sum[:]) + "|"
 }
 
-// generateCacheKey builds the key "<hash of method, path and query>|<project ID>|<hash of the header values>",
+// generateCacheKey builds the key "<hash of method, path and query>|<project ID>|<hash of the base URL and the header values>",
 // followed by X-Body-Hash and the TTL that the client asks for (public, max-age/s-maxage), if present.
 // The TTL part keeps an entry with a client-chosen lifetime away from requests that did not ask for it.
 // The caller must make sure that X-Body-Hash was computed by the proxy.
-func generateCacheKey(r *http.Request, projectID string, headersToInclude []string) string {
+func generateCacheKey(r *http.Request, projectID, baseURL string, headersToInclude []string) string {
 	baseKey := CacheKeyPrefix(r.Method, r.URL) + projectID + "|"
 
 	// Include selected request header values (normalized) deterministically
 	vb := strings.Builder{}
+	vb.WriteString(baseURL + "\n") // a changed base URL must not get the answers of the old provider
 	if len(headersToInclude) > 0 {
 		for _, hk := range headersToInclude {
 			if v := strings.Join(r.Header.Values(hk), ","); v != "" {
@@ -78,8 +79,8 @@ func generateCacheKey(r *http.Request, projectID string, headersToInclude []stri
 }
 
 // CacheKeyFromRequest returns the key that a request of the project looks up.
-func CacheKeyFromRequest(r *http.Request, projectID string) string {
-	return generateCacheKey(r, projectID, cacheKeyHeaders)
+func CacheKeyFromRequest(r *http.Request, projectID, baseURL string) string {
+	return generateCacheKey(r, projectID, baseURL, cacheKeyHeaders)
 }
 
 // listedHeaderNames returns the canonical header names that all lines of the field list, for example Vary.

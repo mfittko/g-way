@@ -29,7 +29,7 @@ func TestModifyResponse_NoCache_TTLZero_SetsDebug(t *testing.T) {
 
 // withLookup returns the request with the lookup key that the handler adds for project p.
 func withLookup(req *http.Request) *http.Request {
-	return req.WithContext(context.WithValue(req.Context(), ctxKeyCacheKey, CacheKeyFromRequest(req, "p")))
+	return req.WithContext(context.WithValue(req.Context(), ctxKeyCacheKey, CacheKeyFromRequest(req, "p", "")))
 }
 
 func TestModifyResponse_StoreForcedTTL_SetsHeaders(t *testing.T) {
@@ -123,7 +123,7 @@ func TestModifyResponse_StreamingStoresWhenEnabled(t *testing.T) {
 	if p.metrics.CacheStores != 1 {
 		t.Fatalf("expected streaming response to be stored once, got %d", p.metrics.CacheStores)
 	}
-	key := CacheKeyFromRequest(req, "p")
+	key := CacheKeyFromRequest(req, "p", "")
 	stored, ok := p.cache.Get(key)
 	if !ok {
 		t.Fatalf("expected cached streaming response")

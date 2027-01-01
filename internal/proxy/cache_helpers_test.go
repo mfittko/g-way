@@ -65,25 +65,25 @@ func TestCacheTTLFromHeaders(t *testing.T) {
 func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 	// Base GET request
 	r1 := &http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: "b=2&a=1"}}
-	k1 := CacheKeyFromRequest(r1, "p")
+	k1 := CacheKeyFromRequest(r1, "p", "")
 
 	// The order of the query names does not matter, the project and the split of the query do
 	reordered := &http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: "a=1&b=2"}}
-	if CacheKeyFromRequest(reordered, "p") != k1 {
+	if CacheKeyFromRequest(reordered, "p", "") != k1 {
 		t.Fatalf("expected the query order to be ignored")
 	}
-	if CacheKeyFromRequest(r1, "q") == k1 {
+	if CacheKeyFromRequest(r1, "q", "") == k1 {
 		t.Fatalf("expected the project to change key")
 	}
 	encoded := &http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: "a=1%26b%3D2"}}
-	if CacheKeyFromRequest(encoded, "p") == k1 {
+	if CacheKeyFromRequest(encoded, "p", "") == k1 {
 		t.Fatalf("expected one encoded value to differ from two parameters")
 	}
 
 	// The key uses a query that does not parse unchanged, so the query has its own key
 	seen := map[string]string{}
 	for _, q := range []string{"", "limit=1", "limit=1;x", "a=%zz"} {
-		k := CacheKeyFromRequest(&http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: q}}, "p")
+		k := CacheKeyFromRequest(&http.Request{Method: http.MethodGet, Header: http.Header{}, URL: &url.URL{Path: "/v1/x", RawQuery: q}}, "p", "")
 		if other, ok := seen[k]; ok {
 			t.Fatalf("expected the queries %q and %q to have different keys", other, q)
 		}
@@ -92,7 +92,7 @@ func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 
 	// Different Accept should change key
 	r2 := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"text/plain"}}, URL: &url.URL{Path: "/v1/x", RawQuery: "a=1&b=2"}}
-	k2 := CacheKeyFromRequest(r2, "p")
+	k2 := CacheKeyFromRequest(r2, "p", "")
 	if k1 == k2 {
 		t.Fatalf("expected vary Accept to change key")
 	}
@@ -100,21 +100,21 @@ func TestCacheKeyFromRequest_VaryAndBodyHash(t *testing.T) {
 	// A header value that looks like another header must not give the key of that other header
 	joined := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"a|accept-language:de"}}, URL: &url.URL{Path: "/v1/x"}}
 	separate := &http.Request{Method: http.MethodGet, Header: http.Header{"Accept": {"a"}, "Accept-Language": {"de"}}, URL: &url.URL{Path: "/v1/x"}}
-	if CacheKeyFromRequest(joined, "p") == CacheKeyFromRequest(separate, "p") {
+	if CacheKeyFromRequest(joined, "p", "") == CacheKeyFromRequest(separate, "p", "") {
 		t.Fatalf("expected different header sets to have different keys")
 	}
 
 	// POST with body hash should change key vs without
 	r3 := &http.Request{Method: http.MethodPost, Header: http.Header{"X-Body-Hash": {"abc123"}}, URL: &url.URL{Path: "/v1/x"}}
 	r4 := &http.Request{Method: http.MethodPost, Header: http.Header{}, URL: &url.URL{Path: "/v1/x"}}
-	if CacheKeyFromRequest(r3, "p") == CacheKeyFromRequest(r4, "p") {
+	if CacheKeyFromRequest(r3, "p", "") == CacheKeyFromRequest(r4, "p", "") {
 		t.Fatalf("expected X-Body-Hash to affect key")
 	}
 
 	// Client-forced TTL on POST adds a ttl component so different TTLs do not collide
 	r5 := &http.Request{Method: http.MethodPost, Header: http.Header{"Cache-Control": {"public, max-age=60"}}, URL: &url.URL{Path: "/v1/x"}}
 	r6 := &http.Request{Method: http.MethodPost, Header: http.Header{"Cache-Control": {"public, max-age=10"}}, URL: &url.URL{Path: "/v1/x"}}
-	if CacheKeyFromRequest(r5, "p") == CacheKeyFromRequest(r6, "p") {
+	if CacheKeyFromRequest(r5, "p", "") == CacheKeyFromRequest(r6, "p", "") {
 		t.Fatalf("expected cache-forced TTL to influence key for POST")
 	}
 }

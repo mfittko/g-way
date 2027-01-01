@@ -56,6 +56,7 @@ func TestDirector(t *testing.T) {
 
 	// Add project ID to context
 	ctx := context.WithValue(req.Context(), ctxKeyProjectID, "test-project-id")
+	ctx = context.WithValue(ctx, ctxKeyUpstream, proxy.upstream)
 	req = req.WithContext(ctx)
 
 	// Call the director function

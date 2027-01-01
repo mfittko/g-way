@@ -88,7 +88,7 @@ These settings primarily affect hot-path performance characteristics rather than
 - The middleware wraps all proxy requests and responses.
 - Captures request ID, method, path, status, duration, response headers, and the request and response bodies up to their capture limits.
 - Captures the caller, the requested model and the number of image inputs (see [Identity, Model and Image Inputs](#identity-model-and-image-inputs)).
-- Emits an event to the async event bus (in-memory or Redis). A request that ends before token validation succeeds publishes no event, for example an `OPTIONS` request or one with an invalid token, a denied model or a declared length above `MAX_REQUEST_SIZE`.
+- Emits an event to the async event bus (in-memory or Redis). Only a request that the proxy sends to the provider publishes an event. An `OPTIONS` request, a cached answer and a request that the proxy refuses publish none, see [Order of the Checks](../guides/api-configuration.md#order-of-the-checks).
 - Event delivery is fully async, non-blocking, batched, and resilient to failures.
 
 ## Event Bus Backends
@@ -127,9 +127,9 @@ The file event log and the dispatcher metadata carry these fields under their sn
 | `Model` | `model` | Top-level `model` string of the request, cut to at most 256 bytes |
 | `ImageInputs` | `image_inputs` | Number of image inputs in the request |
 
-`ProjectID` and `TokenID` are set in every event, because a request that ends before token validation succeeds publishes no event.
+`ProjectID` and `TokenID` are set in every event, because the proxy knows both before it sends a request to the provider.
 
-The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path or a denied request, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
+The proxy sets `Model` and `ImageInputs` for JSON POST requests to `/v1/chat/completions`, `/v1/responses` and `/v1/messages`. It reads the full request body, so both fields are also correct for a body that is longer than the capture limit. They do not depend on the response status. For another path, `Model` is empty and `ImageInputs` is 0. When `param_whitelist` lists the allowed models, only those models appear.
 
 An image input is a content part of type `image_url` or `input_image` (OpenAI) or `image` (Anthropic) in the `content` arrays under `messages` and `input`. Images inside `tool_result` content count too.
 
@@ -458,7 +458,7 @@ The Prometheus endpoint exposes the following metrics:
 
 | Label | Values |
 |-------|--------|
-| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for a denied path or a token at its limit. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
+| `project` | The project ID. `none` when the proxy refuses the request before or during the token check, for example for an unknown token. A token at its limit can have both values. Also `none` for a CORS preflight (`OPTIONS`), which the proxy answers itself without a token check. |
 | `name` | The current name of the project. Two projects can have the same name. |
 | `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |

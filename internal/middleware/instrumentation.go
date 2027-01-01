@@ -141,8 +141,8 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 			details := &callDetails{}
 			next.ServeHTTP(crw, r.WithContext(context.WithValue(r.Context(), callDetailsKey{}, details)))
 
-			// The handler records the project only after token validation succeeds. Without this check,
-			// a caller without a valid token could write to the event stream.
+			// The handler records the project only for a request that it sends to the provider. Without this check,
+			// refused requests could fill the event stream.
 			if details.projectID == "" {
 				return
 			}
@@ -156,11 +156,6 @@ func (m *ObservabilityMiddleware) Middleware() Middleware {
 			}
 			if reqID == "" {
 				reqID = crw.Header().Get("X-Request-ID")
-			}
-
-			// Skip publishing cache hits (do not incur provider cost)
-			if v := strings.ToLower(crw.Header().Get("X-PROXY-CACHE")); v == "hit" || v == "conditional-hit" {
-				return
 			}
 
 			evt := eventbus.Event{

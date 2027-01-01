@@ -76,7 +76,8 @@ Middleware functions that process requests before they reach the proxy:
 1. **MetricsMiddleware**: Outermost middleware. Counts each request once, including streams, cache hits, denied requests and aborted answers
 2. **TimeoutMiddleware**: Directly inside MetricsMiddleware. Ends a call when the client gets no response data for the time of `timeouts.request`
 3. **LoggingMiddleware**: Logs request details with timing information
-4. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
+4. **authenticate**: Checks the token and the project before anything reads the body, and selects the provider of the request
+5. **ValidateRequestMiddleware**: Ensures requests target allowed endpoints with allowed methods
 
 ### Request Processing Flow
 

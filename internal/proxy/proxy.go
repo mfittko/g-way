@@ -45,7 +45,7 @@ type TransparentProxy struct {
 	tracer               trace.Tracer    // nil when the spans are off
 	providerName         string          // for the spans
 	proxy                *httputil.ReverseProxy
-	targetURL            *url.URL
+	upstream             *upstream // of the instance config
 	httpServer           *http.Server
 	shuttingDown         bool
 	mu                   sync.RWMutex
@@ -204,7 +204,7 @@ func NewTransparentProxyWithLogger(config ProxyConfig, validator TokenValidator,
 		logger:               logger,
 		metrics:              &ProxyMetrics{},
 		allowedMethodsHeader: allowedMethodsHeader,
-		targetURL:            targetURL,
+		upstream:             &upstream{baseURL: targetURL, allowedEndpoints: config.AllowedEndpoints, paramWhitelist: config.ParamWhitelist},
 	}
 	if config.ProjectMetrics {
 		prices, err := loadModelPrices(config.ModelPrices)
@@ -327,9 +327,10 @@ func (p *TransparentProxy) director(req *http.Request) {
 	*req = *req.WithContext(context.WithValue(req.Context(), ctxKeyOriginalPath, req.URL.Path))
 
 	// Update request URL
-	req.URL.Scheme = p.targetURL.Scheme
-	req.URL.Host = p.targetURL.Host
-	req.Host = p.targetURL.Host
+	target := upstreamFrom(req.Context()).baseURL
+	req.URL.Scheme = target.Scheme
+	req.URL.Host = target.Host
+	req.Host = target.Host
 
 	// Add proxy identification headers
 	req.Header.Set("X-Proxy", "llm-proxy")
@@ -877,9 +878,34 @@ func countImageParts(content any) int {
 	return count
 }
 
-// Handler returns the HTTP handler for the proxy
-func (p *TransparentProxy) Handler() http.Handler {
-	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// upstream is the provider that serves one request. The checks of the path and the parameters, the cache key,
+// the route label and the director read it from the request, so that they always use the same provider.
+type upstream struct {
+	baseURL          *url.URL
+	allowedEndpoints []string
+	paramWhitelist   map[string][]string
+}
+
+// upstreamFrom panics when ctx has no upstream, so that no provider key goes to a default address.
+func upstreamFrom(ctx context.Context) *upstream {
+	return ctx.Value(ctxKeyUpstream).(*upstream)
+}
+
+// authenticate refuses a request without a valid token or of an inactive project before anything reads its body.
+// It puts the project and its upstream into the context and does not count the request as usage of the token.
+// It also answers a CORS preflight, which has no token.
+func (p *TransparentProxy) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := uuid.NewString()
+		ctx := withRequestID(r.Context(), requestID)
+		// Also add to shared logging context so middlewares can read it
+		ctx = logging.WithRequestID(ctx, requestID)
+		ctx = context.WithValue(ctx, ctxKeyProxyReceivedAt, time.Now().UTC())
+		r = r.WithContext(ctx)
+
+		// Set request header so observability/file logger can capture it (modifyResponse and handleValidationError set the response header)
+		r.Header.Set("X-Request-ID", requestID)
+
 		// Short-circuit OPTIONS requests: no auth required, respond with 204 and CORS headers
 		if strings.EqualFold(r.Method, http.MethodOptions) {
 			// Set CORS headers for preflight requests
@@ -898,20 +924,39 @@ func (p *TransparentProxy) Handler() http.Handler {
 			return
 		}
 
-		// Generate request ID and add to context
-		requestID := uuid.NewString()
-		ctx := withRequestID(r.Context(), requestID)
-		// Also add to shared logging context so middlewares can read it
-		ctx = logging.WithRequestID(ctx, requestID)
+		tokenStr := extractTokenFromHeader(r.Header.Get("Authorization"))
+		if tokenStr == "" {
+			p.handleValidationError(w, r, errNoAuthorization)
+			return
+		}
+		projectID, err := p.tokenValidator.ValidateToken(ctx, tokenStr)
+		if err != nil {
+			p.handleValidationError(w, r, err)
+			return
+		}
+		ctx = context.WithValue(ctx, ctxKeyProjectID, projectID)
+		ctx = context.WithValue(ctx, ctxKeyTokenID, tokenStr)
+		ctx = context.WithValue(ctx, ctxKeyUpstream, p.upstream)
+		ctx = context.WithValue(ctx, ctxKeyLogger, p.logger)
 		r = r.WithContext(ctx)
+		if info := callInfoFrom(ctx); info != nil {
+			info.project = projectID
+			info.route = upstreamFrom(ctx).route(r.URL)
+		}
 
-		// Set request header so observability/file logger can capture it (modifyResponse and handleValidationError set the response header)
-		r.Header.Set("X-Request-ID", requestID)
+		if allowed, status, er := shouldAllowProject(ctx, p.config.EnforceProjectActive, p.projectStore, projectID, p.auditLogger, r); !allowed {
+			writeErrorResponseForRequest(w, r, status, er)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
-		// Record when proxy receives the request
-		receivedAt := time.Now().UTC()
-		ctx = context.WithValue(ctx, ctxKeyProxyReceivedAt, receivedAt)
-		r = r.WithContext(ctx)
+// Handler returns the HTTP handler for the proxy
+func (p *TransparentProxy) Handler() http.Handler {
+	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		projectID, _ := r.Context().Value(ctxKeyProjectID).(string)
+		tokenStr, _ := r.Context().Value(ctxKeyTokenID).(string)
 
 		// Only the proxy may set the body hash of the cache key.
 		r.Header.Del("X-Body-Hash")
@@ -922,94 +967,45 @@ func (p *TransparentProxy) Handler() http.Handler {
 			r.Header.Del("Accept-Encoding")
 		}
 
-		// --- Token extraction and validation (moved from director) ---
-		authHeader := r.Header.Get("Authorization")
-		tokenStr := extractTokenFromHeader(authHeader)
-		if tokenStr == "" {
-			p.handleValidationError(w, r, errNoAuthorization)
-			return
-		}
 		var (
-			projectID string
-			err       error
-			key       string // empty when the request must not use the cache
-			cr        cachedResponse
-			ok        bool // an entry for this request exists
-			serveHit  bool // the entry can be served without an upstream request
+			key      string // empty when the request must not use the cache
+			cr       cachedResponse
+			ok       bool // an entry for this request exists
+			serveHit bool // the entry can be served without an upstream request
 		)
 		if p.cache != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead ||
-			(r.Method == http.MethodPost && hasClientCacheOptIn(r))) {
-			// The key needs the project ID, and a hit must not count as usage.
-			projectID, err = p.tokenValidator.ValidateToken(r.Context(), tokenStr)
-			if err != nil {
-				p.handleValidationError(w, r, err)
-				return
-			}
-			if !connectionNamesKeyHeader(r.Header) &&
-				(r.Method != http.MethodPost || prepareBodyHashForCaching(r, p.getMaxBodyHashBytes(), p.logger)) {
-				key = CacheKeyFromRequest(r, projectID)
-				cr, ok = p.cache.Get(key)
-				serveHit = ok && canServeCachedForRequest(r, cr.headers) && !wantsRevalidation(r)
-			}
+			(r.Method == http.MethodPost && hasClientCacheOptIn(r))) &&
+			!connectionNamesKeyHeader(r.Header) &&
+			(r.Method != http.MethodPost || prepareBodyHashForCaching(r, p.getMaxBodyHashBytes(), p.logger)) {
+			key = CacheKeyFromRequest(r, projectID, upstreamFrom(r.Context()).baseURL.String())
+			cr, ok = p.cache.Get(key)
+			serveHit = ok && canServeCachedForRequest(r, cr.headers) && !wantsRevalidation(r)
 		}
+		// Only a request that goes to the provider counts as usage and publishes an event.
 		if !serveHit {
-			projectID, err = p.tokenValidator.ValidateTokenWithTracking(r.Context(), tokenStr)
+			apiKey, err := p.projectStore.GetAPIKeyForProject(r.Context(), projectID)
 			if err != nil {
-				p.handleValidationError(w, r, err)
-				return
-			}
-		}
-		ctx = context.WithValue(r.Context(), ctxKeyProjectID, projectID)
-		ctx = context.WithValue(ctx, ctxKeyTokenID, tokenStr)
-		ctx = context.WithValue(ctx, ctxKeyCacheKey, key)
-		ctx = context.WithValue(ctx, ctxKeyLogger, p.logger)
-		r = r.WithContext(ctx)
-		middleware.SetCallerIdentity(ctx, projectID, tokenStr)
-		info := callInfoFrom(ctx)
-		if info != nil {
-			info.project = projectID
-		}
-		// Defer upstream API key lookup until we actually need to proxy upstream.
-		// This keeps cache-hit latency low under concurrency.
-		var (
-			upstreamAPIKey     string
-			upstreamAPIKeyErr  error
-			upstreamAPIKeyOnce sync.Once
-		)
-		ensureUpstreamAuthorization := func(reqToAuthorize *http.Request) bool {
-			upstreamAPIKeyOnce.Do(func() {
-				upstreamAPIKey, upstreamAPIKeyErr = p.projectStore.GetAPIKeyForProject(reqToAuthorize.Context(), projectID)
-				if upstreamAPIKeyErr != nil {
-					upstreamAPIKeyErr = fmt.Errorf("failed to get API key: %w", upstreamAPIKeyErr)
-					return
-				}
-			})
-			if upstreamAPIKeyErr != nil {
-				p.logger.Error("Upstream API key lookup failed", requestFields(reqToAuthorize.Context(),
+				p.logger.Error("Upstream API key lookup failed", requestFields(r.Context(),
 					zap.String("project_id", projectID),
-					zap.Error(upstreamAPIKeyErr),
+					zap.Error(fmt.Errorf("failed to get API key: %w", err)),
 				)...)
-				writeErrorResponseForRequest(w, reqToAuthorize, http.StatusServiceUnavailable, ErrorResponse{
+				writeErrorResponseForRequest(w, r, http.StatusServiceUnavailable, ErrorResponse{
 					Error:       "Upstream authentication error",
 					Code:        "upstream_auth_error",
 					Description: "failed to load upstream API key",
 				})
-				return false
+				return
 			}
-			reqToAuthorize.Header.Set("Authorization", fmt.Sprintf("Bearer %s", upstreamAPIKey))
-			return true
-		}
-
-		// Enforce project active status using shared helper (if enabled)
-		if allowed, status, er := shouldAllowProject(r.Context(), p.config.EnforceProjectActive, p.projectStore, projectID, p.auditLogger, r); !allowed {
-			writeErrorResponseForRequest(w, r, status, er)
-			return
-		}
-
-		// A true cache hit publishes no event and sends no upstream request
-		if !serveHit {
+			if _, err := p.tokenValidator.ValidateTokenWithTracking(r.Context(), tokenStr); err != nil {
+				p.handleValidationError(w, r, err)
+				return
+			}
+			r.Header.Set("Authorization", "Bearer "+apiKey)
+			middleware.SetCallerIdentity(r.Context(), projectID, tokenStr)
 			inspectRequestBody(r)
 		}
+		r = r.WithContext(context.WithValue(r.Context(), ctxKeyCacheKey, key))
+		info := callInfoFrom(r.Context())
 
 		// Wrap the ResponseWriter to allow us to set headers at first/last byte
 		rw := &timingResponseWriter{ResponseWriter: w}
@@ -1073,9 +1069,6 @@ func (p *TransparentProxy) Handler() http.Handler {
 			// w.Header().Set("Cache-Status", "llm-proxy; miss")
 			// Do not set X-PROXY-CACHE(-KEY) on miss; only set definitive headers on hit/bypass/conditional-hit or store path
 		}
-		if !ensureUpstreamAuthorization(r) {
-			return
-		}
 		p.serveProvider(rw, r, info)
 	})
 
@@ -1085,6 +1078,9 @@ func (p *TransparentProxy) Handler() http.Handler {
 	if p.obsMiddleware != nil {
 		handler = p.obsMiddleware.Middleware()(handler)
 	}
+
+	// The observability middleware reads the start of the body, so the token check is outside of it.
+	handler = p.authenticate(handler)
 
 	// The body limit is outside the observability middleware, which already reads the body.
 	handler = p.limitRequestBody(handler)
@@ -1305,18 +1301,7 @@ func listedParams(body []byte, whitelist map[string][]string) (values map[string
 func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Ensure request_id is set in context as the very first step
-			requestID, ok := r.Context().Value(ctxKeyRequestID).(string)
-			if !ok || requestID == "" {
-				requestID = uuid.New().String()
-				r = r.WithContext(withRequestID(r.Context(), requestID))
-			}
-
-			// Let the dedicated preflight handler answer before request validation.
-			if strings.EqualFold(r.Method, http.MethodOptions) {
-				next.ServeHTTP(w, r)
-				return
-			}
+			up := upstreamFrom(r.Context())
 
 			// --- Validation Scope: Only token, path, and method are validated here ---
 			// Do not add API-specific validation or transformation logic here.
@@ -1326,9 +1311,8 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 				p.logger.Warn("Method not allowed",
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path))
-				if requestID != "" {
-					w.Header().Set("X-Request-ID", requestID)
-				}
+				requestID, _ := r.Context().Value(ctxKeyRequestID).(string)
+				w.Header().Set("X-Request-ID", requestID)
 				writeErrorResponseForRequest(w, r, http.StatusMethodNotAllowed, ErrorResponse{
 					Error: "Method not allowed",
 					Code:  "method_not_allowed",
@@ -1337,7 +1321,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			}
 
 			// Check if endpoint is allowed
-			if _, ok := p.isEndpointAllowed(r.URL); !ok {
+			if _, ok := up.isEndpointAllowed(r.URL); !ok {
 				p.logger.Warn("Endpoint not allowed",
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path))
@@ -1353,7 +1337,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 			// --- Begin param whitelist validation ---
 			// The client controls Content-Type, so the check does not depend on it.
 			// EqualFold matches isMethodAllowed, which also admits "post".
-			if strings.EqualFold(r.Method, http.MethodPost) && len(p.config.ParamWhitelist) > 0 {
+			if strings.EqualFold(r.Method, http.MethodPost) && len(up.paramWhitelist) > 0 {
 				// Read and buffer the body for validation and later proxying
 				var bodyBytes []byte
 				var err error
@@ -1369,7 +1353,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 					var values map[string]any
 					var ambiguous string
 					if err == nil {
-						values, ambiguous, err = listedParams(bodyBytes, p.config.ParamWhitelist)
+						values, ambiguous, err = listedParams(bodyBytes, up.paramWhitelist)
 					}
 					if err != nil {
 						writeErrorResponseForRequest(w, r, http.StatusBadRequest, ErrorResponse{
@@ -1385,7 +1369,7 @@ func (p *TransparentProxy) ValidateRequestMiddleware() Middleware {
 						})
 						return
 					}
-					for param, allowed := range p.config.ParamWhitelist {
+					for param, allowed := range up.paramWhitelist {
 						if val, ok := values[param]; ok {
 							valStr := fmt.Sprintf("%v", val)
 							found := false
@@ -1549,14 +1533,14 @@ func (p *TransparentProxy) isMethodAllowed(method string) bool {
 
 // isEndpointAllowed returns the entry of the allowed list that matches the path of u. An empty list denies every path.
 // An entry matches exactly, or, when it ends in "/*", admits one or more further segments.
-func (p *TransparentProxy) isEndpointAllowed(u *url.URL) (string, bool) {
+func (up *upstream) isEndpointAllowed(u *url.URL) (string, bool) {
 	// The upstream receives the escaped path and may resolve dot segments or encoded
 	// slashes, so a path that is not in its plain form is denied.
 	if path.Clean(u.Path) != u.Path || strings.Contains(strings.ToLower(u.EscapedPath()), "%2f") {
 		return "", false
 	}
 
-	for _, endpoint := range p.config.AllowedEndpoints {
+	for _, endpoint := range up.allowedEndpoints {
 		if u.Path == endpoint {
 			return endpoint, true
 		}
@@ -1567,6 +1551,14 @@ func (p *TransparentProxy) isEndpointAllowed(u *url.URL) (string, bool) {
 	}
 
 	return "", false
+}
+
+// route returns the label of u in the metrics and the traces.
+func (up *upstream) route(u *url.URL) string {
+	if endpoint, ok := up.isEndpointAllowed(u); ok {
+		return endpoint
+	}
+	return labelOther
 }
 
 // responseRecorder is a wrapper for http.ResponseWriter that records the status code

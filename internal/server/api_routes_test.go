@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/mfittko/gway/internal/config"
 	"github.com/mfittko/gway/internal/database"
 	"github.com/mfittko/gway/internal/proxy"
+	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -33,7 +35,7 @@ apis:
     allowed_endpoints: [/v1/test]
     allowed_methods: []
   complete:
-    base_url: https://complete.example.com
+    base_url: http://127.0.0.1:1
     allowed_endpoints: [/v1/test]
     allowed_methods: [GET]
   empty:
@@ -44,7 +46,7 @@ apis:
 		APIConfigPath:      configPath,
 		DefaultAPIProvider: "complete",
 		EventBusBackend:    "in-memory",
-	}, &mockTokenStore{}, &mockProjectStore{})
+	}, activeTokenStore{}, &mockProjectStore{})
 	require.NoError(t, err)
 	core, logs := observer.New(zapcore.WarnLevel)
 	srv.logger = zap.New(core)
@@ -62,11 +64,30 @@ apis:
 
 	status := func(path string) int {
 		rr := httptest.NewRecorder()
-		srv.server.Handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
+		srv.server.Handler.ServeHTTP(rr, req)
 		return rr.Code
 	}
-	assert.Equal(t, http.StatusUnauthorized, status("/v1/test"), "the selected provider serves its own path")
+	assert.Equal(t, http.StatusBadGateway, status("/v1/test"), "the selected provider serves its own path")
 	assert.Equal(t, http.StatusNotFound, status("/v1/models"), "the built-in config is not used")
+}
+
+type activeTokenStore struct{ *mockTokenStore }
+
+func (activeTokenStore) GetTokenByToken(context.Context, string) (token.TokenData, error) {
+	return token.TokenData{ProjectID: "p", IsActive: true}, nil
+}
+
+func (activeTokenStore) IncrementTokenUsage(context.Context, string) error { return nil }
+
+func getWithToken(target string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
+	return http.DefaultClient.Do(req)
 }
 
 // configuredProxy is a server from config.New with one project, one token and a counting upstream.
@@ -188,6 +209,31 @@ func TestProxyRoute_InactiveProject(t *testing.T) {
 	})
 }
 
+func TestProxyRoute_RefusedRequestIsNoUsageInTheDatabase(t *testing.T) {
+	p := newConfiguredProxy(t, map[string]string{"HTTP_CACHE_ENABLED": "true"})
+	var created struct{ ID, Token string }
+	require.NoError(t, json.Unmarshal(p.manage(http.MethodPost, "/manage/tokens", `{"project_id":"`+p.project+`","duration_minutes":60,"max_requests":1}`), &created))
+	usage := func() int {
+		var stored struct {
+			RequestCount int `json:"request_count"`
+		}
+		require.NoError(t, json.Unmarshal(p.manage(http.MethodGet, "/manage/tokens/"+created.ID, ""), &stored))
+		return stored.RequestCount
+	}
+
+	assert.Equal(t, http.StatusNotFound, p.send(http.MethodPost, "/v1/denied", created.Token, `{}`).Code)
+	assert.Equal(t, http.StatusMethodNotAllowed, p.send(http.MethodGet, "/v1/test", created.Token, "").Code)
+	p.setActive(false)
+	assert.Equal(t, http.StatusForbidden, p.send(http.MethodPost, "/v1/test", created.Token, `{}`).Code)
+	p.setActive(true)
+	assert.Zero(t, usage())
+
+	assert.Equal(t, http.StatusOK, p.send(http.MethodPost, "/v1/test", created.Token, `{}`).Code)
+	assert.Equal(t, http.StatusTooManyRequests, p.send(http.MethodPost, "/v1/test", created.Token, `{}`).Code)
+	assert.Equal(t, 1, usage())
+	assert.Equal(t, int32(1), p.upstream.Load())
+}
+
 func TestProxyRoute_MaxRequestSize(t *testing.T) {
 	const defaultLimit = 10485760
 	for _, tt := range []struct {
@@ -251,7 +297,7 @@ func TestAPIRoutesInitialization(t *testing.T) {
 default_api: test_api
 apis:
   test_api:
-    base_url: https://api.example.com
+    base_url: http://127.0.0.1:1
     allowed_endpoints:
       - /v1/test
     allowed_methods:
@@ -279,7 +325,7 @@ apis:
 		DefaultAPIProvider: "test_api",
 		EventBusBackend:    "in-memory",
 	}
-	srv, err := New(cfg, &mockTokenStore{}, &mockProjectStore{})
+	srv, err := New(cfg, activeTokenStore{}, &mockProjectStore{})
 	require.NoError(t, err)
 
 	// Initialize API routes
@@ -291,7 +337,7 @@ apis:
 	defer testServer.Close()
 
 	// Test allowed endpoint
-	respAllowed, err := http.Get(testServer.URL + "/v1/test")
+	respAllowed, err := getWithToken(testServer.URL + "/v1/test")
 	require.NoError(t, err, "Failed to make request to allowed endpoint")
 	defer func() {
 		if err := respAllowed.Body.Close(); err != nil {
@@ -299,12 +345,11 @@ apis:
 		}
 	}()
 
-	// Since we're not setting up a complete proxy with mocked token validator,
-	// we expect authentication failures, not 404
-	assert.NotEqual(t, http.StatusNotFound, respAllowed.StatusCode, "Expected endpoint to be found")
+	// Nothing listens on the address of the provider.
+	assert.Equal(t, http.StatusBadGateway, respAllowed.StatusCode, "Expected endpoint to be found")
 
 	// Test disallowed endpoint
-	respDisallowed, err := http.Get(testServer.URL + "/v1/not_allowed")
+	respDisallowed, err := getWithToken(testServer.URL + "/v1/not_allowed")
 	require.NoError(t, err, "Failed to make request to disallowed endpoint")
 	defer func() {
 		if err := respDisallowed.Body.Close(); err != nil {
@@ -317,6 +362,7 @@ apis:
 	// Test disallowed method
 	req, err := http.NewRequest("DELETE", testServer.URL+"/v1/test", nil)
 	require.NoError(t, err, "Failed to create DELETE request")
+	req.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
 
 	client := &http.Client{}
 	respMethod, err := client.Do(req)
@@ -341,7 +387,7 @@ func TestDefaultOpenAIFallback(t *testing.T) {
 		OpenAIAPIURL:       "https://api.openai.com",
 		EventBusBackend:    "in-memory",
 	}
-	srv, err := New(cfg, &mockTokenStore{}, &mockProjectStore{})
+	srv, err := New(cfg, activeTokenStore{}, &mockProjectStore{})
 	require.NoError(t, err)
 
 	// Initialize API routes - should fall back to default OpenAI config
@@ -365,7 +411,7 @@ func TestDefaultOpenAIFallback(t *testing.T) {
 	assert.NotEqual(t, http.StatusNotFound, respAllowed.StatusCode, "Expected OpenAI endpoint to be found")
 
 	// Test disallowed endpoint
-	respDisallowed, err := http.Get(testServer.URL + "/v1/not_an_openai_endpoint")
+	respDisallowed, err := getWithToken(testServer.URL + "/v1/not_an_openai_endpoint")
 	require.NoError(t, err, "Failed to make request to disallowed endpoint")
 	defer func() {
 		if err := respDisallowed.Body.Close(); err != nil {

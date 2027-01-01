@@ -167,9 +167,9 @@ func TestTracing_SpansOfARequest(t *testing.T) {
 		{name: "denied token", path: chat, body: known, token: "wrong",
 			wantName: "POST " + chat, want: request("POST", chat, "proxy", 401, false)},
 		{name: "denied path", path: "/v1/secret/id-1", body: known,
-			wantName: "POST other", want: request("POST", "other", "proxy", 404, false)},
+			wantName: "POST other", want: request("POST", "other", "proxy", 404, true)},
 		{name: "denied method", method: "INVENTED", path: chat,
-			wantName: "_OTHER " + chat, want: request("_OTHER", chat, "proxy", 405, false)},
+			wantName: "_OTHER " + chat, want: request("_OTHER", chat, "proxy", 405, true)},
 		{name: "provider refuses", upstreamCase: "refused", path: chat, body: known,
 			wantName: "POST " + chat, want: request("POST", chat, "provider", 429, true),
 			wantProvider: "chat gpt-4o", provider: provider("chat", "gpt-4o", 429), provStatus: failed},
@@ -493,8 +493,9 @@ func TestTracing_SpansContainNoPrivateValue(t *testing.T) {
 	store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("key-"+marker, nil)
 	p.projectStore = store
 	validator := new(MockTokenValidator)
+	validator.On("ValidateToken", mock.Anything, "token-"+marker).Return("p1", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, "token-"+marker).Return("p1", nil)
-	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", errors.New(marker))
+	validator.On("ValidateToken", mock.Anything, mock.Anything).Return("", errors.New(marker))
 	p.tokenValidator = validator
 	front := httptest.NewServer(p.Handler())
 	defer front.Close()

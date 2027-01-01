@@ -166,6 +166,7 @@ The caching system follows HTTP standards:
 - **Streaming responses**: Captured during streaming and stored after completion
 - **TTL precedence**: `s-maxage` (shared cache) takes precedence over `max-age`
 - **Project separation**: The cache key contains the project ID, so a project receives only its own entries
+- **Provider separation**: The cache key contains the base URL of the provider, so a changed base URL gets no answers of the old provider
 - **Client lifetime**: A request with `Cache-Control: public, max-age=N` receives only entries that were stored for the same lifetime
 - **Memory limit**: The in-memory cache holds at most 64 MiB and evicts the least recently used entries first. It stores no response larger than this total, whatever `HTTP_CACHE_MAX_OBJECT_BYTES` allows
 - **Headers**: Responses include `X-PROXY-CACHE`, `X-PROXY-CACHE-KEY`, and `Cache-Status` for observability
@@ -211,6 +212,32 @@ An empty `allowed_endpoints` or `allowed_methods` list does not make the file in
 - The server redirects a path with plain dot segments or a double slash to its cleaned path with a 307 status. The allowlist applies to the redirected request.
 
 A denied path gets a 404 error with the code `endpoint_not_found`.
+
+## Order of the Checks
+
+The proxy checks each request to `/v1/` in this order and answers with the first refusal:
+
+| Step | Check | Answer of a refusal |
+|------|-------|---------------------|
+| 1 | Declared length of the body | 413 `request_too_large` |
+| 2 | `OPTIONS` request | No check: 204 without a token |
+| 3 | Token | 401 `invalid_token`, `token_not_found`, `token_inactive` or `token_expired`, or 429 `rate_limit_exceeded` |
+| 4 | Project | 403 `project_inactive` |
+| 5 | Method | 405 `method_not_allowed` |
+| 6 | Path | 404 `endpoint_not_found` |
+| 7 | Parameters of a `POST` request | 400 `invalid_request_body` or `param_not_allowed`, or 413 `request_too_large` for a body without a declared length |
+| 8 | Origin | 400 `origin_required` or 403 `origin_not_allowed` |
+| 9 | Cached answer | No check: the proxy sends the cached answer |
+| 10 | Provider key | 503 `upstream_auth_error` |
+| 11 | Request limit of the token | 429 `rate_limit_exceeded` |
+
+- The proxy reads the body only after step 4.
+- Only a request that passes step 11 counts as usage of the token and publishes an event. A refused request and a cached answer do not count.
+- One refusal comes later: without `param_whitelist`, the proxy sees that a body without a declared length is above `MAX_REQUEST_SIZE` only while it sends the body. This request gets 413, counts as usage and publishes an event.
+- Step 3 can use token data that is up to 30 seconds old. A token that has just reached its limit can therefore still get a cached answer or the refusal of a later step.
+- If the database fails during step 3, 4 or 11, the answer is 503 `service_unavailable`.
+- A project that is deactivated during the upload of a request can still serve this request.
+- Each refusal of an inactive project writes an audit event and counts no usage, so the request limit of the token does not end these events. To end them, deactivate the project with `revoke_tokens: true`, or revoke the token.
 
 ## Method Validation
 
