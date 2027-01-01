@@ -193,7 +193,7 @@ The async event bus handles observability events for all API calls.
 | `REDIS_DB` | int | `0` | Redis database number |
 | `REDIS_PASSWORD` | string | - | Password for Redis |
 | `REDIS_USERNAME` | string | - | Name of a Redis ACL user. It has an effect only with a password. |
-| `REDIS_TLS` | bool | `false` | `true` connects with TLS 1.2 or newer and checks the certificate and the host name. With an invalid value, the proxy and the dispatcher do not start. |
+| `REDIS_TLS` | bool | `false` | `true` connects with TLS 1.2 or newer and checks the certificate and the host name. With an invalid value, the proxy and the dispatcher do not start if they use the event bus `redis-streams`. The proxy also does not start if `HTTP_CACHE_BACKEND` is `redis` and `REDIS_CACHE_URL` is empty. |
 
 ### Redis Streams Configuration (Recommended for Production)
 

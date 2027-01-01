@@ -388,6 +388,8 @@ func TestRedisCacheLogin(t *testing.T) {
 			require.JSONEq(t, `{"deleted":false}`, string(p.manage(http.MethodPost, "/manage/cache/purge", `{"method":"GET","url":"/v1/test"}`)))
 		})
 	}
+	// The in-memory fallback gives the same answer, so check that both servers got a connection.
+	require.NotZero(t, protected.TotalConnectionCount())
 	require.NotZero(t, open.TotalConnectionCount())
 
 	t.Run("an invalid REDIS_TLS stops the start", func(t *testing.T) {

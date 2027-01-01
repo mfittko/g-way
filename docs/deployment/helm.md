@@ -139,7 +139,8 @@ kubectl create secret generic llm-proxy-secrets \
 kubectl create secret generic llm-proxy-db \
   --from-literal=DATABASE_URL="postgres://USER:PASSWORD@postgres.example.com:5432/llmproxy?sslmode=verify-full"
 
-# Create a secret with a new Redis password. For an existing password, see "Protect Redis" below
+# Create a secret with a new Redis password, and set the same password in Redis
+# For the steps or an existing password, see "Protect Redis" below
 openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
 
 # Deploy with Redis
@@ -341,7 +342,7 @@ In a running installation, first update the image and the chart to a version tha
 ### Own User
 
 1. Create the user with its password in Redis. It needs access to the stream `llm-proxy-events` and to the cache keys `llmproxy:cache:*`. The default user stays active.
-2. Set `env.REDIS_USERNAME` and the secret together, and wait until all pods are new.
+2. Create a second secret with another name for the password of this user. Then set `env.REDIS_USERNAME` and `redis.external.password.existingSecret.name` in one `helm upgrade`, and wait until all pods are new.
 3. Protect or turn off the default user.
 
 ### TLS

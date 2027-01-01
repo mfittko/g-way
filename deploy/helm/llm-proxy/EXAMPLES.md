@@ -273,8 +273,8 @@ kubectl create secret generic llm-proxy-secrets \
   --from-file=MANAGEMENT_TOKEN=/tmp/mgmt-token.txt
 rm /tmp/mgmt-token.txt
 
-# Create a secret with a new Redis password (if your Redis requires authentication)
-# For an existing password, see "Protect Redis" in docs/deployment/helm.md
+# Create a secret with a new Redis password, and set the same password in Redis
+# For the steps or an existing password, see "Protect Redis" in docs/deployment/helm.md
 openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
 ```
 
@@ -546,7 +546,8 @@ kubectl create secret generic llm-proxy-secrets \
 kubectl create secret generic llm-proxy-db \
   --from-literal=DATABASE_URL="postgres://user:pass@postgres.example.com:5432/llmproxy?sslmode=require"
 
-# Create Redis password
+# Create a secret with a new Redis password, and set the same password in Redis
+# For the steps or an existing password, see "Protect Redis" in docs/deployment/helm.md
 openssl rand -hex 32 | tr -d '\n' | kubectl create secret generic redis-password --from-file=REDIS_PASSWORD=/dev/stdin
 
 # Create dispatcher API key for Lunary

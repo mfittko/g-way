@@ -304,7 +304,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set env.LLM_PROXY_EVENT_BUS="redis-streams"
 ```
 
-**Note:** If your Redis instance requires authentication, create a secret with the password. For an existing password, a running installation, an own user or TLS, see [Protect Redis](../../../docs/deployment/helm.md#protect-redis).
+**Note:** To protect Redis with a new password, create a secret and set the same password in Redis. For the steps, an existing password, a running installation, an own user or TLS, see [Protect Redis](../../../docs/deployment/helm.md#protect-redis).
 
 ```bash
 # A new password
