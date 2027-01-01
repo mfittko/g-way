@@ -10,7 +10,7 @@ v0.6.0 is the last version with MySQL. Newer versions refuse to start with `DB_D
 
 Until the move, set the image tag to `0.6.0`. The tag `latest` changes with each merge to `main`, so it soon refuses MySQL.
 
-These steps copy all projects, tokens and audit events. Provider keys and tokens stay valid if `ENCRYPTION_KEY` stays the same. The proxy does not answer during the move.
+These steps copy all projects, tokens and audit events. Provider keys and tokens stay valid if `ENCRYPTION_KEY` stays the same. Clients cannot use the proxy during the move.
 
 You need v0.6.0, an empty PostgreSQL database, and the programs `mysql` and `psql` on a computer that reaches the databases. PostgreSQL and `psql` must have version 15 or newer. For Docker Compose, also read [Docker Compose](#docker-compose). The Kubernetes commands use the release name `llm-proxy`.
 
@@ -19,7 +19,7 @@ You need v0.6.0, an empty PostgreSQL database, and the programs `mysql` and `psq
 Update to v0.6.0 and start it once with MySQL, so that all tables have the newest columns. Then stop all instances of the proxy:
 
 - Docker Compose: `docker compose --profile mysql stop llm-proxy llm-proxy-mysql`
-- Kubernetes: `kubectl scale deployment/llm-proxy --replicas=0`
+- Kubernetes: `kubectl scale deployment/llm-proxy --replicas=0`. Continue only when `kubectl get pods` shows no pod of the deployment `llm-proxy`, because a pod stores its last counts before it ends.
 
 ## 2. Export the Data
 
@@ -63,9 +63,9 @@ Continue only if the numbers are equal.
 
 ## 3. Create the Tables in PostgreSQL
 
-Set `DB_DRIVER=postgres`, and set `DATABASE_URL` to the [PostgreSQL address](database-selection.md#postgresql). Keep `ENCRYPTION_KEY` and v0.6.0. Then run `gway migrate up`.
+In the shell, export `DB_DRIVER=postgres`, and export `DATABASE_URL` with the [PostgreSQL address](database-selection.md#postgresql). `gway migrate up` does not read `.env`. If you use `.env`, also change both values there for step 5. Keep `ENCRYPTION_KEY` and v0.6.0. Then run `gway migrate up`.
 
-With the Helm chart, first read [In-Cluster MySQL](#in-cluster-mysql) if `mysql.enabled` is `true`. Run `helm upgrade` with the chart v0.6.0, `env.DB_DRIVER=postgres` and the [PostgreSQL values](../../deploy/helm/llm-proxy/README.md#postgresql), and without `mysql` values. If the autoscaler is on, then run `kubectl scale deployment/llm-proxy --replicas=1`, because the upgrade does not start the proxy. The proxy creates the tables. Wait until it is ready, and stop it again as in step 1.
+With the Helm chart, first read [In-Cluster MySQL](#in-cluster-mysql) if `mysql.enabled` is `true`. Run `helm upgrade` with the chart v0.6.0, `env.DB_DRIVER=postgres` and the [PostgreSQL values](../../deploy/helm/llm-proxy/README.md#postgresql), and without `mysql` values. If the autoscaler is on, then run `kubectl scale deployment/llm-proxy --replicas=1`, because the upgrade does not start the proxy. The proxy creates the tables. Until the import is done, it refuses the existing tokens. As soon as it is ready, stop it again as in step 1.
 
 ## 4. Import the Data
 
@@ -107,8 +107,6 @@ Newer versions have no MySQL services. `docker compose --profile mysql up -d` th
 ## In-Cluster MySQL
 
 When `mysql.enabled` is no longer `true`, `helm upgrade` removes the StatefulSet, the Service and the Secret with the MySQL passwords. The PersistentVolumeClaim `data-llm-proxy-mysql-0` stays with the data until you delete it or the namespace. The data directory still needs the old passwords, so save them before the upgrade if the chart created the Secret.
-
-With `mysql.persistence.enabled=false`, there is no PersistentVolumeClaim, and the upgrade deletes the data. The exported files are then the only copy, and you cannot go back to MySQL.
 
 ## Without the Old Data
 

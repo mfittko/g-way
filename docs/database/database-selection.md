@@ -201,7 +201,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 
 ## Migration Between Databases
 
-### SQLite to PostgreSQL or MySQL
+### SQLite to PostgreSQL
 
 1. **Export data from SQLite:**
 
@@ -213,23 +213,14 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 2. **Start target database:**
 
    ```bash
-   # PostgreSQL
    docker compose --profile postgres up -d postgres
-   
-   # MySQL
-   docker compose --profile mysql up -d mysql
    ```
 
 3. **Update configuration:**
 
    ```bash
-   # For PostgreSQL
    export DB_DRIVER=postgres
    export DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
-   
-   # For MySQL
-   export DB_DRIVER=mysql
-   export DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true
    ```
 
 4. **Start the proxy** (migrations run automatically):
@@ -241,7 +232,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 5. **Import data** (requires SQL syntax adaptation):
 
    ```bash
-   # Note: SQLite, PostgreSQL, and MySQL SQL dialects differ
+   # Note: SQLite and PostgreSQL SQL dialects differ
    # Manual adjustment of exported SQL may be required
    ```
 
@@ -250,7 +241,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 - **Schema migrations**: Run automatically on startup for all databases
 - **Data migration**: Manual process, requires SQL dialect conversion
 - **Downtime**: Plan for maintenance window during migration
-- **Build tags**: Ensure binary is built with appropriate tags (`-tags postgres` or `-tags mysql`)
+- **Build tags**: Ensure binary is built with `-tags postgres`
 
 ## Connection Pooling
 

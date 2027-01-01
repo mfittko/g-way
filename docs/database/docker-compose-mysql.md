@@ -245,30 +245,6 @@ cat backup.sql | docker compose --profile mysql exec -T mysql \
   mysql -ullmproxy -psecret llmproxy
 ```
 
-## Migration from SQLite
-
-To migrate from SQLite to MySQL:
-
-1. Export data from SQLite:
-   ```bash
-   # Export tokens and projects (adapt as needed)
-   sqlite3 data/llm-proxy.db ".dump tokens" > tokens.sql
-   sqlite3 data/llm-proxy.db ".dump projects" > projects.sql
-   ```
-
-2. Start MySQL:
-   ```bash
-   docker compose --profile mysql up -d mysql
-   ```
-
-3. Migrations run automatically when the application starts.
-
-4. Import data (you may need to adapt SQL syntax):
-   ```bash
-   # Note: SQLite and MySQL have different SQL dialects
-   # Manual data migration may be required
-   ```
-
 ## Troubleshooting
 
 ### MySQL Won't Start
