@@ -69,10 +69,10 @@ stateDiagram-v2
     ShuttingDown --> [*]: Cleanup Complete
     
     note right of ShuttingDown
-        1. Stop cache stats aggregator
-        2. Close audit logger
-        3. Stop accepting connections
-        4. Wait for in-flight requests
+        1. Stop accepting connections and wait for in-flight requests
+        2. Store the usage and cache counts
+        3. Flush the traces
+        4. Close the audit logger
     end note
 ```
 

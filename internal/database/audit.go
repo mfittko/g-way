@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/mfittko/gway/internal/audit"
@@ -23,8 +24,8 @@ type AuditEventFilters struct {
 	Action        string
 	ClientIP      string
 	ProjectID     string
-	StartTime     *string // RFC3339 format
-	EndTime       *string // RFC3339 format
+	StartTime     *time.Time // UTC
+	EndTime       *time.Time // UTC
 	Outcome       string
 	Actor         string
 	RequestID     string
@@ -173,11 +174,11 @@ func (d *DB) ListAuditEvents(ctx context.Context, filters AuditEventFilters) ([]
 		args = append(args, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern)
 	}
 	if filters.StartTime != nil {
-		query += " AND timestamp >= datetime(?)"
+		query += " AND timestamp >= ?"
 		args = append(args, *filters.StartTime)
 	}
 	if filters.EndTime != nil {
-		query += " AND timestamp <= datetime(?)"
+		query += " AND timestamp <= ?"
 		args = append(args, *filters.EndTime)
 	}
 
@@ -281,11 +282,11 @@ func (d *DB) CountAuditEvents(ctx context.Context, filters AuditEventFilters) (i
 		args = append(args, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern)
 	}
 	if filters.StartTime != nil {
-		query += " AND timestamp >= datetime(?)"
+		query += " AND timestamp >= ?"
 		args = append(args, *filters.StartTime)
 	}
 	if filters.EndTime != nil {
-		query += " AND timestamp <= datetime(?)"
+		query += " AND timestamp <= ?"
 		args = append(args, *filters.EndTime)
 	}
 

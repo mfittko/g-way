@@ -530,3 +530,9 @@ func TestPostgresIntegration_GetStats(t *testing.T) {
 func ptrInt(i int) *int {
 	return &i
 }
+
+func TestPostgresIntegration_AuditTrail(t *testing.T) {
+	db, cleanup := setupPostgresTestDB(t)
+	defer cleanup()
+	testAuditTrail(t, db)
+}

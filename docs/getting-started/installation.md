@@ -63,6 +63,8 @@ docker run -d \
   ghcr.io/mfittko/gway:latest
 ```
 
+A stop needs up to 45 seconds: 30 seconds for the running requests, 5 seconds for the last counts and 5 seconds for the last traces. Docker ends the container after 10 seconds, and a longer request then has no audit event. Add `--stop-timeout 45` to `docker run` to change this. `docker-compose.yml` already contains this limit.
+
 #### With Redis Caching
 
 For production deployments, enable Redis-backed caching for better performance:

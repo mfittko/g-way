@@ -55,7 +55,7 @@ func TestManageProjectsLogs_ContainNoSecrets(t *testing.T) {
 			require.Len(t, started, 1)
 			fields := started[0].ContextMap()
 			assert.Equal(t, "test-agent/1.0", fields["user_agent"])
-			assert.Equal(t, "request-1", fields["request_id"])
+			assert.Equal(t, "request-1", fields["client_request_id"])
 			assert.Equal(t, "192.0.2.7", fields["client_ip"])
 
 			encoder := zapcore.NewJSONEncoder(zap.NewDevelopmentEncoderConfig())

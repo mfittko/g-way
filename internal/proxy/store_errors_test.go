@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -107,4 +108,30 @@ func TestStoreErrors_TokenCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStoreErrors_ProjectCheckIsLogged(t *testing.T) {
+	core, logs := observer.New(zapcore.ErrorLevel)
+	store := new(MockProjectStore)
+	store.On("GetProjectActive", mock.Anything, "project-1").Return(false, errors.New("outage"))
+	p, err := NewTransparentProxyWithLogger(ProxyConfig{
+		TargetBaseURL:        "http://provider.invalid",
+		AllowedEndpoints:     []string{"/v1/models"},
+		AllowedMethods:       []string{http.MethodGet},
+		EnforceProjectActive: true,
+	}, token.NewValidator(storeErrorTokenStore{data: token.TokenData{ProjectID: "project-1", IsActive: true}}), store, zap.New(core))
+	require.NoError(t, err)
+
+	r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	r.Header.Set("Authorization", "Bearer sk-"+validTokenMarker)
+	w := httptest.NewRecorder()
+	p.Handler().ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.NotContains(t, w.Body.String(), "outage")
+	require.Equal(t, 1, logs.Len())
+	fields := logs.All()[0].ContextMap()
+	assert.Equal(t, "project-1", fields["project_id"])
+	assert.Equal(t, "outage", fields["error"])
+	assert.NotEmpty(t, fields["request_id"])
 }

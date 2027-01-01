@@ -35,8 +35,8 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      # The server gives running requests 30 seconds and then the last traces 5 seconds.
-      terminationGracePeriodSeconds: 40
+      # The server gives running requests 30 seconds and then the last counts 5 seconds and the last traces 5 seconds.
+      terminationGracePeriodSeconds: 45
       containers:
       - name: {{ .Chart.Name }}
         securityContext:

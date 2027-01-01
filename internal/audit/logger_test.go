@@ -1,7 +1,10 @@
 package audit
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -452,4 +455,44 @@ func TestLogger_JSONLFormat(t *testing.T) {
 	assert.Equal(t, float64(150), loggedEvent.Details["duration_ms"]) // JSON unmarshals numbers as float64
 	assert.Equal(t, "POST", loggedEvent.Details["method"])
 	assert.Equal(t, true, loggedEvent.Details["success"])
+}
+
+type failingStore struct{ events []*Event }
+
+func (s *failingStore) StoreAuditEvent(_ context.Context, event *Event) error {
+	s.events = append(s.events, event)
+	return errors.New("outage")
+}
+
+func TestLogger_BackendsAreIndependent(t *testing.T) {
+	store := &failingStore{}
+	path := filepath.Join(t.TempDir(), "audit.log")
+	logger, err := NewLogger(LoggerConfig{FilePath: path, DatabaseStore: store, EnableDatabase: true})
+	require.NoError(t, err)
+
+	require.NoError(t, logger.Log(NewEvent("database fails", "test", ResultSuccess)))
+	require.NoError(t, logger.Close())
+	require.Error(t, logger.Log(NewEvent("file fails", "test", ResultSuccess)))
+
+	file, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(file), "database fails")
+	require.Len(t, store.events, 2)
+	assert.Equal(t, "file fails", store.events[1].Action)
+}
+
+func TestLogger_BoundsTexts(t *testing.T) {
+	store := &failingStore{}
+	logger := &Logger{writer: io.Discard, dbStore: store, dbEnabled: true}
+	long := strings.Repeat("ü", 2000)
+	require.NoError(t, logger.Log(NewEvent("a", "b", ResultSuccess).WithProjectID(long).WithRequestID("a\xffb\x00").
+		WithClientIP(long).WithUserAgent(long).WithDetail("count", 7)))
+
+	event := store.events[0]
+	assert.Equal(t, strings.Repeat("ü", 95), event.ProjectID) // 191 bytes, without half a character
+	assert.Equal(t, "a\uFFFDb\uFFFD", event.RequestID)
+	assert.Equal(t, strings.Repeat("ü", 22), event.ClientIP)
+	assert.Equal(t, map[string]any{
+		"user_agent": strings.Repeat("ü", 512), "count": 7,
+	}, event.Details)
 }

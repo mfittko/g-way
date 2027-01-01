@@ -530,8 +530,6 @@ sequenceDiagram
             Proxy-->>Client: 403 Forbidden Response (with X-Request-ID header)
         end
     else Token Invalid
-        Proxy->>+AuditLogger: Log Failed Authentication with Request ID
-        AuditLogger-->>-Proxy: Audit Confirmation
         Proxy-->>Client: Error Response (with X-Request-ID header)
     end
 ```

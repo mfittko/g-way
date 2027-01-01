@@ -1,0 +1,2 @@
+- Breaking: each answer outside `/v1` has its own `X-Request-ID`. To find events by the ID of the client, use `search`, see [Request ID](docs/deployment/security.md#request-id-and-text-limits) (#41)
+- Breaking: `start_time` and `end_time` of `/manage/audit` must be RFC 3339 times, see [Time Filters](docs/deployment/security.md#time-filters) (#41)

@@ -30,6 +30,7 @@ import (
 	"github.com/mfittko/gway/internal/database/migrations"
 	"github.com/mfittko/gway/internal/proxy"
 	tokenpkg "github.com/mfittko/gway/internal/token"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -523,4 +524,52 @@ func TestMySQLIntegration_GetStats(t *testing.T) {
 // Helper function to create a pointer to an int
 func ptrInt(i int) *int {
 	return &i
+}
+
+func TestMySQLIntegration_AuditTrail(t *testing.T) {
+	db, cleanup := setupMySQLTestDB(t)
+	defer cleanup()
+	testAuditTrail(t, db)
+}
+
+// TestMySQLIntegration_OutcomeMigration updates a database that still has the old constraint and rolls back.
+func TestMySQLIntegration_OutcomeMigration(t *testing.T) {
+	db, cleanup := setupMySQLTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	path, err := getMigrationsPathForDialect("mysql")
+	require.NoError(t, err)
+	runner := migrations.NewMigrationRunner(db.db, path)
+	denied := audit.NewEvent("denied", "test", audit.ResultDenied)
+
+	// Two rollbacks bring the old constraint back. Migration 00005 alone kept it.
+	require.NoError(t, runner.Down())
+	require.NoError(t, runner.Down())
+	require.ErrorContains(t, db.StoreAuditEvent(ctx, denied), "audit_events_chk_1")
+	require.NoError(t, runner.Up())
+	require.NoError(t, db.StoreAuditEvent(ctx, denied))
+
+	// A rollback works with stored events, and so does the next update.
+	require.NoError(t, runner.Down())
+	require.NoError(t, db.StoreAuditEvent(ctx, denied))
+	require.NoError(t, runner.Up())
+	testAuditOutcomes(t, db)
+
+	// An earlier rollback of migration 00005 left a second old constraint next to the first one.
+	_, err = db.db.ExecContext(ctx, "DELETE FROM audit_events")
+	require.NoError(t, err)
+	require.NoError(t, runner.Down())
+	require.NoError(t, runner.Down())
+	require.NoError(t, goose.UpTo(db.db, path, 5))
+	require.NoError(t, runner.Down())
+	var oldChecks int
+	require.NoError(t, db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+		WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_events' AND CONSTRAINT_TYPE = 'CHECK'`).Scan(&oldChecks))
+	require.Equal(t, 2, oldChecks)
+	require.NoError(t, runner.Up())
+	testAuditOutcomes(t, db)
+
+	// The constraint with all outcomes stays.
+	unknown := audit.NewEvent("unknown", "test", audit.ResultType("unknown"))
+	require.ErrorContains(t, db.StoreAuditEvent(ctx, unknown), "audit_events_outcome_check")
 }

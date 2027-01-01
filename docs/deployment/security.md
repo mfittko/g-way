@@ -285,6 +285,14 @@ AUDIT_LOG_FILE=""
 AUDIT_STORE_IN_DB=true
 ```
 
+#### Time Filters
+
+`GET /manage/audit` accepts `start_time` and `end_time` as RFC 3339 times, for example `2026-01-31T12:00:00Z`. Both limits belong to the result. Encode the `+` of an offset as `%2B`. Any other value gets the status 400.
+
+#### Request ID and Text Limits
+
+The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. The filter `request_id` of `/manage/audit` finds the ID of the server: read it from the answer, or use the filter `search` with the ID of the client. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
+
 #### Privacy and Data Protection
 
 **Token Obfuscation Guarantees:**
@@ -304,7 +312,7 @@ AUDIT_STORE_IN_DB=true
 
 **Data Minimization:**
 - Audit events contain only necessary information for security investigations
-- Client IP addresses are logged but can be masked via configuration
+- Client IP addresses are logged
 - User-Agent strings are logged for security analysis
 - Request IDs enable correlation without exposing sensitive data
 
@@ -384,7 +392,6 @@ The following operations generate audit events:
 
 - **Token Operations**: create, revoke, delete, validate, access
 - **Project Operations**: create, read, update, delete
-- **Authentication**: successful and failed authentication attempts
 - **Management API**: all administrative operations
 
 #### Usage Examples
@@ -450,9 +457,6 @@ func (s *Server) auditTokenAccess(r *http.Request, tokenID, projectID string, re
 ```bash
 # Search audit log file for token events
 grep "token\." /data/audit.log | jq '.timestamp, .action, .result'
-
-# Find all failed authentication attempts
-grep '"result":"failure"' /data/audit.log | grep "token.access"
 
 # Extract events for specific project
 grep '"project_id":"proj-123"' /data/audit.log
