@@ -262,12 +262,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: activeOnly
-          in: query
-          description: Filter to only return active tokens
-          required: false
-          schema:
-            type: boolean
+            minLength: 1
       responses:
         '200':
           description: List of tokens
@@ -277,6 +272,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':

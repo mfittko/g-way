@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -57,9 +58,12 @@ type Config struct {
 
 	// Audit logging
 	AuditEnabled   bool   // Enable audit logging for security events
-	AuditLogFile   string // Path to audit log file (empty to disable)
+	AuditLogFile   string // Path to audit log file (empty for no file)
 	AuditCreateDir bool   // Create parent directories for audit log file
 	AuditStoreInDB bool   // Store audit events in database for analytics
+
+	// TrustedProxies are the addresses that may state the address of the client. Nil trusts loopback and private addresses.
+	TrustedProxies []netip.Prefix
 
 	// Observability middleware
 	ObservabilityEnabled    bool // Enable async observability middleware
@@ -271,6 +275,9 @@ func New() (*Config, error) {
 		return nil, fmt.Errorf("MODEL_PRICES %w. Correct the entry or remove the variable", err)
 	}
 	config.ModelPrices = prices
+	if config.TrustedProxies, err = TrustedProxiesFromEnv(); err != nil {
+		return nil, err
+	}
 
 	return config, nil
 }
@@ -308,6 +315,22 @@ func parseModelPrices(value string) (map[string]map[string]float64, error) {
 		}
 	}
 	return prices, nil
+}
+
+// TrustedProxiesFromEnv reads the comma-separated addresses and CIDR ranges of TRUSTED_PROXIES. An unset or empty variable gives nil.
+func TrustedProxiesFromEnv() ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	for _, entry := range getEnvStringSlice("TRUSTED_PROXIES", nil) {
+		prefix, err := netip.ParsePrefix(entry)
+		if addr, addrErr := netip.ParseAddr(entry); addrErr == nil {
+			prefix, err = addr.Prefix(addr.BitLen())
+		}
+		if err != nil || prefix.Addr().Is4In6() { // an IPv4 address in IPv6 form would match no client
+			return nil, fmt.Errorf("TRUSTED_PROXIES has the invalid entry %q. Use addresses and CIDR ranges, for example 10.0.0.5,192.168.0.0/16", entry)
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return prefixes, nil
 }
 
 // exampleManagementToken is the value of MANAGEMENT_TOKEN in .env.example.

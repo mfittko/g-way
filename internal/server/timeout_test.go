@@ -252,7 +252,7 @@ func TestTimeouts_OtherRoutesKeepServerLimit(t *testing.T) {
 			p := newTimeoutProxy(t, serverLimit, idleLimit, func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.WriteString(w, "answer")
 			})
-			p.handler.(*http.ServeMux).HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+			p.srv.mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
 				time.Sleep(serverLimit + 200*time.Millisecond) // less than idleLimit
 				_, _ = io.WriteString(w, "too late")
 			})

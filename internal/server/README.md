@@ -151,6 +151,7 @@ All unmatched routes are handled by the transparent proxy, forwarding requests t
 | "address already in use" | Port conflict | Change `ListenAddr` or stop conflicting process |
 | "failed to initialize logger" | Invalid log config | Check `LogLevel` and `LogFile` path |
 | "failed to initialize audit logger" | Invalid audit path | Ensure `AuditLogFile` directory exists |
+| "failed to initialize audit logger" | Audit enabled without a file or the database as target | Set `AuditLogFile`, `AuditStoreInDB=true` or `AuditEnabled=false` |
 | "unknown event bus backend" | Invalid config | Use `redis-streams` or `in-memory` |
 
 ### Management API Returns 401

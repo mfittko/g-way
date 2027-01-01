@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,23 @@ func (p *configuredProxy) auditEvents(action string) []map[string]any {
 	var answer struct{ Events []map[string]any }
 	require.NoError(p.t, json.Unmarshal(w.Body.Bytes(), &answer))
 	return answer.Events
+}
+
+func TestAuditTrail_DatabaseOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	p := newAuditedProxy(t, map[string]string{"AUDIT_LOG_FILE": "", "AUDIT_STORE_IN_DB": "true"})
+	assert.Len(t, p.auditEvents("project.create"), 1)
+	files, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, files, "the server writes no audit file")
+}
+
+func TestAuditTrail_NoTarget(t *testing.T) {
+	p := newConfiguredProxy(t, nil)
+	cfg := *p.srv.config
+	cfg.AuditEnabled, cfg.AuditLogFile, cfg.AuditStoreInDB = true, "", false
+	_, err := NewWithDatabase(&cfg, p.srv.tokenStore, p.srv.projectStore, p.srv.db)
+	require.ErrorContains(t, err, "audit is enabled, but has no target: set AUDIT_LOG_FILE or AUDIT_STORE_IN_DB=true, or turn the audit off with AUDIT_ENABLED=false")
 }
 
 func TestAuditTrail_TimeFilters(t *testing.T) {
@@ -104,6 +122,48 @@ func TestAuditTrail_RequestID(t *testing.T) {
 	assert.Contains(t, event["metadata"], `"client_request_id":"id-of-the-client"`)
 }
 
+func TestAuditTrail_Client(t *testing.T) {
+	p := newAuditedProxy(t, nil)
+	for _, tt := range []struct {
+		name, peer, wantIP, wantAgent string
+		wantOrigin                    bool
+	}{
+		{"internet", "203.0.113.5:1", "203.0.113.5", "direct", false},
+		{"admin UI in the cluster", "10.0.0.2:1", "198.51.100.7", "browser", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/manage/projects", nil)
+			r.RemoteAddr = tt.peer
+			r.Header.Set("X-Forwarded-For", "1.1.1.1, 198.51.100.7")
+			r.Header.Set("User-Agent", "direct")
+			r.Header.Set("X-Forwarded-User-Agent", "browser")
+			r.Header.Set("X-Admin-Origin", "1")
+			p.serve(r)
+
+			event := p.auditEvents("project.list")[0]
+			assert.Equal(t, tt.wantIP, event["client_ip"])
+			assert.Equal(t, tt.wantAgent, event["user_agent"])
+			assert.Equal(t, tt.wantOrigin, strings.Contains(event["metadata"].(string), `"origin":"admin-ui"`))
+		})
+	}
+}
+
+func TestAuditTrail_RefusedManagementToken(t *testing.T) {
+	p := newAuditedProxy(t, nil)
+	core, logs := observer.New(zap.WarnLevel)
+	p.srv.logger = zap.New(core)
+	r := httptest.NewRequest(http.MethodGet, "/manage/projects", nil)
+	r.RemoteAddr = "10.0.0.2:1"
+	r.Header.Set("X-Forwarded-For", "198.51.100.7")
+	r.Header.Set("Authorization", "Bearer wrong-management-token")
+	w := p.serve(r)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	require.Equal(t, 1, logs.Len())
+	assert.Equal(t, "management token refused", logs.All()[0].Message)
+	assert.Equal(t, map[string]any{"client_ip": "198.51.100.7", "request_id": w.Header().Get("X-Request-ID")}, logs.All()[0].ContextMap())
+}
+
 // TestAuditTrail_Shutdown stops the server while a request runs.
 func TestAuditTrail_Shutdown(t *testing.T) {
 	for _, tt := range []struct {
@@ -116,7 +176,7 @@ func TestAuditTrail_Shutdown(t *testing.T) {
 			p.srv.logger = zap.New(core)
 			file := p.srv.auditLogger.GetPath()
 			started, release := make(chan struct{}), make(chan struct{})
-			p.srv.server.Handler.(*http.ServeMux).HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+			p.srv.mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
 				if tt.tooSlow {
 					p.srv.usageStatsAgg.RecordTokenUsage(p.token) // this count waits while the HTTP shutdown uses up its time
 				}

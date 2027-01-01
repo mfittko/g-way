@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/mfittko/gway/internal/audit"
 	"github.com/mfittko/gway/internal/logging"
+	"github.com/mfittko/gway/internal/utils"
 	"go.uber.org/zap"
 )
 
@@ -24,7 +24,7 @@ func shouldAllowProject(ctx context.Context, enforceActive bool, checker Project
 	if err != nil {
 		// Get request metadata for audit events (only on error)
 		requestID, _ := logging.GetRequestID(ctx)
-		clientIP := getClientIP(r)
+		clientIP := utils.ClientIP(r)
 		userAgent := r.UserAgent()
 
 		if logger := getLoggerFromContext(ctx); logger != nil {
@@ -54,7 +54,7 @@ func shouldAllowProject(ctx context.Context, enforceActive bool, checker Project
 	if !isActive {
 		// Get request metadata for audit events (only on deny)
 		requestID, _ := logging.GetRequestID(ctx)
-		clientIP := getClientIP(r)
+		clientIP := utils.ClientIP(r)
 		userAgent := r.UserAgent()
 
 		// Emit audit event for project inactive denial
@@ -159,28 +159,4 @@ func getLoggerFromContext(ctx context.Context) *zap.Logger {
 		}
 	}
 	return nil
-}
-
-// getClientIP extracts the client IP address from the request
-// It checks X-Forwarded-For, X-Real-IP headers and falls back to RemoteAddr
-func getClientIP(r *http.Request) string {
-	// Check X-Forwarded-For header first (comma-separated list)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// Take the first IP from the list
-		if idx := strings.Index(xff, ","); idx >= 0 {
-			return strings.TrimSpace(xff[:idx])
-		}
-		return strings.TrimSpace(xff)
-	}
-
-	// Check X-Real-IP header
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
-	}
-
-	// Fallback to RemoteAddr (remove port if present)
-	if idx := strings.LastIndex(r.RemoteAddr, ":"); idx >= 0 {
-		return r.RemoteAddr[:idx]
-	}
-	return r.RemoteAddr
 }

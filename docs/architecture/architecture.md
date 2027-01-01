@@ -373,7 +373,7 @@ The proxy implementation is based on Go's `httputil.ReverseProxy` with customiza
 - **Technology**: 
   - **SQLite** (default): Zero-dependency option for local development, MVP, and small-scale/self-hosted deployments
   - **PostgreSQL**: Recommended for production deployments requiring high concurrency, advanced features, or distributed/cloud-native scaling
-  - **MySQL**: Recommended for production deployments, especially for teams with existing MySQL infrastructure or expertise
+  - **MySQL**: v0.6.0 is the last version with MySQL, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md)
   - The codebase and schema/migrations are designed to support all three databases, enabling a smooth migration path as needed
   - Build tags (`-tags postgres` or `-tags mysql`) control which database drivers are compiled into the binary
 
@@ -444,7 +444,7 @@ Endpoints for project and token management with comprehensive lifecycle operatio
 - `POST /manage/projects/{projectId}/tokens/revoke`: Bulk revoke all tokens for project
 
 **Token Management:**
-- `GET /manage/tokens`: List all tokens (supports filtering by project, active status)
+- `GET /manage/tokens`: List all tokens (supports filtering by project with `projectId`)
 - `POST /manage/tokens`: Generate new token (blocked if project inactive)
 - `GET /manage/tokens/{tokenId}`: Get token details
 - `PATCH /manage/tokens/{tokenId}`: Update token (activate/deactivate)
@@ -581,7 +581,7 @@ sequenceDiagram
 The application is designed for flexible deployment:
 
 - For MVP, local, and small-scale deployments, a single container with SQLite is recommended for simplicity.
-- For production or scaling needs, PostgreSQL or MySQL can be used as the backing database, either in a container or as a managed service. The application should be configured to connect to the chosen database as needed.
+- For production or scaling needs, PostgreSQL can be used as the backing database, either in a container or as a managed service. The application should be configured to connect to it.
 - Build tags must be used when compiling with PostgreSQL (`-tags postgres`) or MySQL (`-tags mysql`) support.
 
 ### Single Container Deployment

@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,5 +60,26 @@ func TestServerAndAdmin_CheckManagementToken(t *testing.T) {
 			assert.Contains(t, string(out), "openssl rand -base64 32")
 			assert.NotContains(t, string(out), "Admin UI server starting")
 		})
+	}
+}
+
+func TestServerAndAdmin_CheckTrustedProxies(t *testing.T) {
+	webDir, err := filepath.Abs(filepath.Join("..", "..", "web"))
+	require.NoError(t, err)
+	for _, command := range [][]string{{"server", "--addr", "invalid-address"}, {"admin", "--listen", "invalid-address"}} {
+		for _, entry := range []string{"10.0.0.0/8", "ingress.example.com"} {
+			t.Run(command[0]+" "+entry, func(t *testing.T) {
+				child := newCLIChild(t, []string{"MANAGEMENT_TOKEN=QSA1QSB2QSC3QSD4"}, command...)
+				require.NoError(t, os.Symlink(webDir, filepath.Join(child.Dir, "web")))
+				// The commands read the .env file before they read the setting.
+				require.NoError(t, os.WriteFile(filepath.Join(child.Dir, ".env"), []byte("TRUSTED_PROXIES="+entry+"\n"), 0600))
+
+				out, _ := child.CombinedOutput() // the invalid listen address also ends the command
+
+				assert.Equal(t, 1, child.ProcessState.ExitCode())
+				assert.Equal(t, entry == "ingress.example.com",
+					strings.Contains(string(out), `TRUSTED_PROXIES has the invalid entry "ingress.example.com"`), string(out))
+			})
+		}
 	}
 }

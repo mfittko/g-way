@@ -51,7 +51,7 @@ func testAuditTrail(t *testing.T, db *DB) {
 		}
 		for _, text := range []string{"a\x00b", "a\xffb", string(random), strings.Repeat("<", 70000), strings.Repeat("ü", 40000)} {
 			event := audit.NewEvent("hostile", "test", audit.ResultSuccess).
-				WithProjectID(text).WithRequestID(text).WithClientIP(text).
+				WithProjectID(text).WithRequestID(text).
 				WithEndpoint(text).WithUserAgent(text).WithReason(text).
 				WithDetail("error", text).WithDetail("referer", text).WithDetail("client_request_id", text).
 				WithDetail("url", text).WithDetail("prefix", text)

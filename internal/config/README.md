@@ -148,6 +148,7 @@ The `Config` struct is organized into logical sections:
 | `AuditLogFile` | `string` | Audit log file path | `./data/audit.log` |
 | `AuditCreateDir` | `bool` | Create parent directories | `true` |
 | `AuditStoreInDB` | `bool` | Store audit events in database | `true` |
+| `TrustedProxies` | `[]netip.Prefix` | Proxies that may state the client address | `nil`, loopback and private addresses |
 
 ### Observability Middleware
 
@@ -305,6 +306,7 @@ Complete mapping of environment variables to configuration fields:
 | `AUDIT_LOG_FILE` | string | `AuditLogFile` | `./data/audit.log` |
 | `AUDIT_CREATE_DIR` | bool | `AuditCreateDir` | `true` |
 | `AUDIT_STORE_IN_DB` | bool | `AuditStoreInDB` | `true` |
+| `TRUSTED_PROXIES` | string | `TrustedProxies` | loopback and private addresses |
 
 ### Observability
 

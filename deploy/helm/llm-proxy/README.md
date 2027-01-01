@@ -216,7 +216,9 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 #### MySQL
 
-MySQL is also supported for production and multi-replica deployments. Two modes are supported:
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../../../docs/database/mysql-to-postgresql.md).
+
+Up to v0.6.0, MySQL supports multi-replica deployments. Two modes are supported:
 
 ##### Option 1: External MySQL (RECOMMENDED for production)
 
@@ -234,7 +236,7 @@ kubectl create secret generic llm-proxy-db \
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=ghcr.io/mfittko/gway \
-  --set image.tag=latest \
+  --set image.tag=0.6.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=mysql
@@ -247,7 +249,7 @@ Deploy MySQL as part of the Helm release:
 ```bash
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=ghcr.io/mfittko/gway \
-  --set image.tag=latest \
+  --set image.tag=0.6.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set env.DB_DRIVER=mysql \
   --set mysql.enabled=true \
@@ -261,7 +263,7 @@ Or using the example values file:
 helm install llm-proxy deploy/helm/llm-proxy \
   -f deploy/helm/llm-proxy/examples/values-mysql.yaml \
   --set image.repository=ghcr.io/mfittko/gway \
-  --set image.tag=latest \
+  --set image.tag=0.6.0 \
   --set-string mysql.auth.rootPassword="$(openssl rand -base64 32)" \
   --set-string mysql.auth.password="$(openssl rand -base64 32)"
 ```

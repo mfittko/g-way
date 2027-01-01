@@ -348,6 +348,10 @@ func runServerForeground() {
 
 	// Database configuration
 	dbConfig := buildDatabaseConfig(cfg)
+	if dbConfig.Driver == database.DriverMySQL {
+		zapLogger.Warn("v0.6.0 is the last version with MySQL support. Move the data to PostgreSQL before the next update",
+			zap.String("guide", "https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md"))
+	}
 
 	db, dbErr := newDatabaseFromConfig(dbConfig)
 	if dbErr != nil {
