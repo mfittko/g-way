@@ -22,6 +22,7 @@ import (
 	"github.com/mfittko/gway/internal/config"
 	"github.com/mfittko/gway/internal/logging"
 	"github.com/mfittko/gway/internal/obfuscate"
+	"github.com/mfittko/gway/internal/utils"
 	"github.com/mfittko/gway/internal/version"
 	"go.uber.org/zap"
 )
@@ -99,6 +100,7 @@ func NewServer(cfg *config.Config) (*Server, error) {
 	// Add middleware
 	engine.Use(gin.Logger())
 	engine.Use(gin.Recovery())
+	engine.Use(forwardBrowser)
 
 	// Create API client for communicating with Management API
 	// Note: API client will be updated when user logs in
@@ -132,7 +134,7 @@ func NewServer(cfg *config.Config) (*Server, error) {
 		auditLogger:  auditLogger,
 		server: &http.Server{
 			Addr:         cfg.AdminUI.ListenAddr,
-			Handler:      http.NewCrossOriginProtection().Handler(http.MaxBytesHandler(engine, 1<<20)),
+			Handler:      http.NewCrossOriginProtection().Handler(utils.ResolveClientIP(http.MaxBytesHandler(engine, 1<<20), cfg.TrustedProxies)),
 			ReadTimeout:  30 * time.Second,
 			WriteTimeout: 30 * time.Second,
 			IdleTimeout:  60 * time.Second,
@@ -143,6 +145,14 @@ func NewServer(cfg *config.Config) (*Server, error) {
 	s.setupRoutes()
 
 	return s, nil
+}
+
+// forwardBrowser puts the data of the browser into the request context. The API client sends it to the Management API for the audit events.
+func forwardBrowser(c *gin.Context) {
+	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
+	ctx = context.WithValue(ctx, ctxKeyForwardedReferer, c.Request.Referer())
+	ctx = context.WithValue(ctx, ctxKeyForwardedIP, utils.ClientIP(c.Request))
+	c.Request = c.Request.WithContext(ctx)
 }
 
 // Start starts the Admin UI server.
@@ -275,15 +285,7 @@ func (s *Server) handleDashboard(c *gin.Context) {
 	apiClientIface := c.MustGet("apiClient").(APIClientInterface)
 
 	// Get dashboard data from Management API with forwarded browser metadata
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	dashboardData, err := apiClientIface.GetDashboardData(ctx)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -307,16 +309,7 @@ func (s *Server) handleProjectsList(c *gin.Context) {
 	page := getPageFromQuery(c, 1)
 	pageSize := getPageSizeFromQuery(c, 10)
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	// Forward best-effort original client IP from headers
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	projects, pagination, err := apiClient.GetProjects(ctx, page, pageSize)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -358,15 +351,7 @@ func (s *Server) handleProjectsCreate(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	project, err := apiClient.CreateProject(ctx, req.Name, req.APIKey)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "projects/new.html", gin.H{
@@ -386,15 +371,7 @@ func (s *Server) handleProjectsShow(c *gin.Context) {
 
 	id := c.Param("id")
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	project, err := apiClient.GetProject(ctx, id)
 	if err != nil {
 		if isNotFound(err) {
@@ -422,15 +399,7 @@ func (s *Server) handleProjectsEdit(c *gin.Context) {
 
 	id := c.Param("id")
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	project, err := apiClient.GetProject(ctx, id)
 	if err != nil {
 		if isNotFound(err) {
@@ -475,15 +444,7 @@ func (s *Server) handleProjectsUpdate(c *gin.Context) {
 	isActive := parseBoolFormField(c, "is_active")
 	isActivePtr := &isActive
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	project, err := apiClient.UpdateProject(ctx, id, req.Name, req.APIKey, isActivePtr)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -539,15 +500,7 @@ func (s *Server) handleProjectsDelete(c *gin.Context) {
 
 	id := c.Param("id")
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	err := apiClient.DeleteProject(ctx, id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -568,15 +521,7 @@ func (s *Server) handleTokensList(c *gin.Context) {
 	pageSize := getPageSizeFromQuery(c, 10)
 	projectID := c.Query("project_id")
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	tokens, pagination, err := apiClient.GetTokens(ctx, projectID, page, pageSize)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -616,15 +561,7 @@ func (s *Server) handleTokensNew(c *gin.Context) {
 	// Get API client from context
 	apiClient := c.MustGet("apiClient").(APIClientInterface)
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	projects, _, err := apiClient.GetProjects(ctx, 1, 100)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -652,15 +589,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 
 	if err := c.ShouldBind(&req); err != nil {
 		// forward context as well for consistency in audit logs
-		projCtx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-		if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-			projCtx = context.WithValue(projCtx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-		} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-			projCtx = context.WithValue(projCtx, ctxKeyForwardedIP, ip)
-		}
-		if ref := c.Request.Referer(); ref != "" {
-			projCtx = context.WithValue(projCtx, ctxKeyForwardedReferer, ref)
-		}
+		projCtx := c.Request.Context()
 		projects, _, _ := apiClient.GetProjects(projCtx, 1, 100)
 		c.HTML(http.StatusBadRequest, "tokens/new.html", gin.H{
 			"title":            "Generate Token",
@@ -674,15 +603,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 	renderNewTokenFormError := func(status int, message string) {
 		projects, _, _ := apiClient.GetProjects(ctx, 1, 100)
 		c.HTML(status, "tokens/new.html", gin.H{
@@ -741,15 +662,7 @@ func (s *Server) handleTokensShow(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 
 	token, err := apiClient.GetToken(ctx, tokenID)
 	if err != nil {
@@ -1147,14 +1060,10 @@ func (s *Server) validateTokenWithAPI(ctx context.Context, token string) bool {
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	// Try to access a simple management endpoint with the token
-	req, err := http.NewRequestWithContext(ctx, "GET", s.config.AdminUI.APIBaseURL+"/manage/projects", nil)
+	req, err := NewAPIClient(s.config.AdminUI.APIBaseURL, token).newRequest(ctx, "GET", "/manage/projects", nil)
 	if err != nil {
 		return false
 	}
-
-	// Add authorization header
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
 
 	// Make the request
 	resp, err := client.Do(req)
@@ -1239,10 +1148,7 @@ func (s *Server) handleAuditList(c *gin.Context) {
 	}
 
 	// Get audit events with forwarded browser metadata
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
+	ctx := c.Request.Context()
 
 	events, pagination, err := apiClientIface.GetAuditEvents(ctx, filters, page, pageSize)
 	if err != nil {
@@ -1279,10 +1185,7 @@ func (s *Server) handleAuditShow(c *gin.Context) {
 	}
 
 	// Get audit event with forwarded browser metadata
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
+	ctx := c.Request.Context()
 
 	event, err := apiClientIface.GetAuditEvent(ctx, id)
 	if err != nil {
@@ -1322,15 +1225,7 @@ func (s *Server) handleTokensEdit(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 
 	token, err := apiClient.GetToken(ctx, tokenID)
 	if err != nil {
@@ -1402,15 +1297,7 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 		}
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 
 	var maxRequests *int
 	maxRequestsStr := strings.TrimSpace(req.MaxRequests)
@@ -1469,15 +1356,7 @@ func (s *Server) handleTokensRevoke(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 
 	err := apiClient.RevokeToken(ctx, tokenID)
 	if err != nil {
@@ -1538,15 +1417,7 @@ func (s *Server) handleProjectsBulkRevoke(c *gin.Context) {
 		return
 	}
 
-	ctx := context.WithValue(c.Request.Context(), ctxKeyForwardedUA, c.Request.UserAgent())
-	if ip := c.Request.Header.Get("X-Forwarded-For"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, strings.Split(ip, ",")[0])
-	} else if ip := c.Request.Header.Get("X-Real-IP"); ip != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedIP, ip)
-	}
-	if ref := c.Request.Referer(); ref != "" {
-		ctx = context.WithValue(ctx, ctxKeyForwardedReferer, ref)
-	}
+	ctx := c.Request.Context()
 
 	err := apiClient.RevokeProjectTokens(ctx, projectID)
 	if err != nil {
