@@ -391,6 +391,31 @@ done
 echo "✓ helm template with dispatcher (stream limit) rendered successfully"
 echo ""
 
+# Test that the proxy and the dispatcher get the same Redis login and TLS, and none without a value
+echo "Running helm template with a Redis login and TLS..."
+for value in "" yes; do
+    TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \
+        --show-only templates/deployment.yaml \
+        --show-only templates/dispatcher-deployment.yaml \
+        --set secrets.managementToken.existingSecret.name=test-secret \
+        --set dispatcher.enabled=true \
+        --set redis.external.addr="redis.example.com:6379" \
+        --set redis.external.password.existingSecret.name=redis-password \
+        --set env.LLM_PROXY_EVENT_BUS="redis-streams" \
+        ${value:+--set env.REDIS_USERNAME=invented-user --set env.REDIS_TLS=true})
+    ACTUAL=$(echo "$TEMPLATE_OUTPUT" | awk '/name: REDIS_(USERNAME|TLS|PASSWORD)$/ { name = $3; getline; print name, $1, $2 }' | sort | uniq -c | awk '{ $1 = $1; print }')
+    EXPECTED="2 REDIS_PASSWORD valueFrom: ${value:+
+2 REDIS_TLS value: \"true\"
+2 REDIS_USERNAME value: \"invented-user\"}"
+    if [ "$(echo "$ACTUAL" | sed 's/ *$//')" != "$(echo "$EXPECTED" | sed 's/ *$//')" ]; then
+        echo "✗ Wrong Redis login or TLS:" >&2
+        echo "$ACTUAL" >&2
+        exit 1
+    fi
+done
+echo "✓ The proxy and the dispatcher get the same Redis login and TLS"
+echo ""
+
 # Test validation: dispatcher with in-memory event bus (should fail)
 echo "Testing validation: dispatcher with in-memory event bus..."
 if TEMPLATE_OUTPUT=$(helm template test-release "${CHART_DIR}" \

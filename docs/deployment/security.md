@@ -131,6 +131,10 @@ If the key was new, also do steps 6 and 7 of [Encrypting Existing Data](../secur
 - Implement HTTP Strict Transport Security (HSTS)
 - Consider using Let's Encrypt for certificate automation
 
+### Redis
+
+Redis holds prompts and events. If Redis is outside your own network, set a password with `REDIS_PASSWORD` and turn on TLS with `REDIS_TLS=true`. For a running Helm installation, follow [Protect Redis](helm.md#protect-redis).
+
 ### API Security
 
 - Implement strict CORS policies (avoid wildcard `*` origins in production)

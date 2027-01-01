@@ -373,3 +373,28 @@ func createTestServerWithCacheDisabled(t *testing.T) *Server {
 }
 
 // (removed unused mustParseURL helper)
+
+func TestRedisCacheLogin(t *testing.T) {
+	const password = "p@s/s:w%o?r#d +"
+	protected, open := miniredis.RunT(t), miniredis.RunT(t)
+	protected.RequireUserAuth("app", password)
+	for name, env := range map[string]map[string]string{
+		"from the variables":            {"REDIS_CACHE_URL": "", "REDIS_ADDR": protected.Addr(), "REDIS_USERNAME": "app", "REDIS_PASSWORD": password, "REDIS_TLS": ""},
+		"REDIS_CACHE_URL applies alone": {"REDIS_CACHE_URL": "redis://" + open.Addr(), "REDIS_USERNAME": "unknown", "REDIS_PASSWORD": "wrong", "REDIS_TLS": "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env["HTTP_CACHE_ENABLED"], env["HTTP_CACHE_BACKEND"] = "true", "redis"
+			p := newConfiguredProxy(t, env)
+			require.JSONEq(t, `{"deleted":false}`, string(p.manage(http.MethodPost, "/manage/cache/purge", `{"method":"GET","url":"/v1/test"}`)))
+		})
+	}
+	// The in-memory fallback gives the same answer, so check that both servers got a connection.
+	require.NotZero(t, protected.TotalConnectionCount())
+	require.NotZero(t, open.TotalConnectionCount())
+
+	t.Run("an invalid REDIS_TLS stops the start", func(t *testing.T) {
+		p := newConfiguredProxy(t, map[string]string{"REDIS_CACHE_URL": "", "HTTP_CACHE_BACKEND": "redis", "REDIS_TLS": ""})
+		t.Setenv("REDIS_TLS", "yes")
+		require.EqualError(t, p.srv.initializeAPIRoutes(), "REDIS_TLS must be true or false")
+	})
+}

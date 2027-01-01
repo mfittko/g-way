@@ -118,7 +118,7 @@ HTTP response caching improves performance by storing and reusing responses.
 | `HTTP_CACHE_STREAM_RESPONSES` | bool | `false` | Cache completed streaming responses when requests explicitly opt in |
 | `REDIS_ADDR` | string | `localhost:6379` | Redis server address (shared with event bus) |
 | `REDIS_DB` | int | `0` | Redis database number |
-| `REDIS_CACHE_URL` | string | (auto) | Optional override; constructed from `REDIS_ADDR` + `REDIS_DB` if not set |
+| `REDIS_CACHE_URL` | string | (auto) | Optional Redis URL for the cache. By default, the cache uses `REDIS_ADDR`, `REDIS_DB` and the [login and TLS settings](#event-bus-and-instrumentation) of the event bus. If the URL is set, the cache ignores these settings, and TLS needs the scheme `rediss://` |
 | `REDIS_CACHE_KEY_PREFIX` | string | `llmproxy:cache:` | Prefix for Redis cache keys |
 | `HTTP_CACHE_MAX_OBJECT_BYTES` | int | `1048576` | Maximum size of a cached response, streams included (1 MB). It also limits the body of a POST request that can use the cache. The value must be a positive integer |
 | `CACHE_STATS_BUFFER_SIZE` | int | `1000` | Buffer size for cache hit tracking |
@@ -191,6 +191,9 @@ The async event bus handles observability events for all API calls.
 | `LLM_PROXY_EVENT_BUS` | string | `redis-streams` | Event bus backend: `redis-streams` or `in-memory` |
 | `REDIS_ADDR` | string | `localhost:6379` | Redis address for event bus |
 | `REDIS_DB` | int | `0` | Redis database number |
+| `REDIS_PASSWORD` | string | - | Password for Redis |
+| `REDIS_USERNAME` | string | - | Name of a Redis ACL user. It has an effect only with a password. |
+| `REDIS_TLS` | bool | `false` | `true` connects with TLS 1.2 or newer and checks the certificate and the host name. With an invalid value, the proxy and the dispatcher do not start if they use the event bus `redis-streams`. The proxy also does not start if `HTTP_CACHE_BACKEND` is `redis` and `REDIS_CACHE_URL` is empty. |
 
 ### Redis Streams Configuration (Recommended for Production)
 

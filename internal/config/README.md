@@ -373,6 +373,8 @@ Complete mapping of environment variables to configuration fields:
 | `REDIS_ADDR` | string | `RedisAddr` | `localhost:6379` |
 | `REDIS_DB` | int | `RedisDB` | `0` |
 
+`RedisOptions` reads `REDIS_USERNAME`, `REDIS_PASSWORD` and `REDIS_TLS` directly from the environment, see [Event Bus and Instrumentation](../../docs/getting-started/configuration.md#event-bus-and-instrumentation).
+
 ### Redis Streams
 
 | Variable | Type | Field | Default |

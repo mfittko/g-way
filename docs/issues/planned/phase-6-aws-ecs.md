@@ -63,7 +63,7 @@ flowchart TB
 - [ ] Implement `DataStack` (Aurora PostgreSQL Serverless v2)
 - [ ] Implement ElastiCache Redis cluster with encryption
 - [x] Enable PostgreSQL driver in llm-proxy codebase (completed in Phase 5)
-- [ ] Add TLS support for Redis connections (`rediss://`)
+- [x] Add TLS support for Redis connections (`REDIS_TLS`)
 - [ ] Test database migrations with Aurora
 
 ### Phase 3: Compute Layer
@@ -98,10 +98,9 @@ flowchart TB
 ## Code Changes Required
 
 1. **PostgreSQL Driver**: Enable PostgreSQL support (already planned in Phase 5)
-2. **Redis TLS**: Support `rediss://` URL scheme for transit encryption
-3. **Health Check Enhancement**: Include DB/Redis connectivity in `/health`
-4. **Graceful Shutdown**: Handle SIGTERM, drain connections, flush event bus
-5. **Environment Variables**: Support AWS-native configuration patterns
+2. **Health Check Enhancement**: Include DB/Redis connectivity in `/health`
+3. **Graceful Shutdown**: Handle SIGTERM, drain connections, flush event bus
+4. **Environment Variables**: Support AWS-native configuration patterns
 
 ## Acceptance Criteria
 

@@ -522,14 +522,15 @@ cdk deploy
 | `DATABASE_URL` | Secrets Manager (Aurora) |
 | `REDIS_ADDR` | SSM Parameter (ElastiCache endpoint) |
 | `REDIS_DB` | SSM Parameter (default: 0) |
+| `REDIS_PASSWORD` | Secrets Manager |
+| `REDIS_TLS` | `true`, with encryption in transit in ElastiCache |
 | `LOG_LEVEL` | SSM Parameter |
 
 ### Required Code Changes
 
 1. **PostgreSQL Driver**: ✅ Already completed in Phase 5 (build with `-tags postgres`)
-2. **Redis TLS**: Support `rediss://` URL scheme for ElastiCache
-3. **Health Check**: Include DB/Redis connectivity in `/health`
-4. **Graceful Shutdown**: Handle SIGTERM from ECS
+2. **Health Check**: Include DB/Redis connectivity in `/health`
+3. **Graceful Shutdown**: Handle SIGTERM from ECS
 
 ---
 
