@@ -326,10 +326,6 @@ func runServerForeground() {
 		}
 	}()
 
-	// Handle graceful shutdown
-	done := make(chan os.Signal, 1)
-	signal.Notify(done, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
-
 	// Fail fast if the configured address is already in use
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":8080"
@@ -472,6 +468,11 @@ func runServerForeground() {
 			zapLogger.Warn("File event log requested but event bus is not enabled (set observability in config)")
 		}
 	}
+
+	// Handle graceful shutdown. Until here, a signal ends the process at once, also while it waits for the
+	// migration lock. PostgreSQL then rolls back a running migration.
+	done := make(chan os.Signal, 1)
+	signal.Notify(done, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 
 	// Log server starting before launching goroutine
 	zapLogger.Info("Server starting", zap.String("addr", cfg.ListenAddr))
