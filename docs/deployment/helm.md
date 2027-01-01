@@ -453,7 +453,7 @@ The proxy can send traces to any collector that accepts OTLP over HTTP. The char
 
 [Traces](../observability/instrumentation.md#traces) describes the spans, all variables and the link from a log line to a trace in Grafana.
 
-A pod of the proxy has 40 seconds to stop: 30 seconds for the running requests and 5 seconds for the last traces.
+A pod of the proxy has 45 seconds to stop: 30 seconds for the running requests, 5 seconds for the last usage counts and 5 seconds for the last traces.
 
 ---
 

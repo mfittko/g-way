@@ -87,6 +87,9 @@ type Metrics struct {
 	ErrorCount   int64
 }
 
+// statsFlushLimit is the time that Shutdown gives the last usage and cache counts. The grace period of the Helm chart contains it.
+const statsFlushLimit = 5 * time.Second
+
 // maxDurationMinutes is the maximum allowed duration for a token (365 days)
 const maxDurationMinutes = 525600
 
@@ -519,34 +522,36 @@ func (s *Server) initializeAPIRoutes() error {
 // Shutdown gracefully shuts down the server without interrupting
 // active connections. It waits for all connections to complete
 // or for the provided context to be canceled, whichever comes first.
-// With trace export on, it then waits at most traceFlushLimit for the last traces.
+// It then gives the usage and cache counts at most statsFlushLimit, and the last traces at most traceFlushLimit.
 //
 // The context should typically include a timeout to prevent
 // the shutdown from blocking indefinitely.
 func (s *Server) Shutdown(ctx context.Context) error {
-	// Stop usage stats aggregator first to flush pending usage updates
+	// The running requests come first, because they still write counts, audit events and traces.
+	err := s.server.Shutdown(ctx)
+
+	// The HTTP shutdown can use up the time of ctx.
+	statsCtx, cancel := context.WithTimeout(context.Background(), statsFlushLimit)
+	defer cancel()
 	if s.usageStatsAgg != nil {
 		s.logger.Info("Stopping usage stats aggregator")
-		if err := s.usageStatsAgg.Stop(ctx); err != nil {
+		if err := s.usageStatsAgg.Stop(statsCtx); err != nil {
 			s.logger.Error("failed to stop usage stats aggregator during shutdown", zap.Error(err))
 		}
 	}
-
-	// Stop cache stats aggregator to flush pending stats
 	if s.cacheStatsAgg != nil {
 		s.logger.Info("Stopping cache stats aggregator")
-		if err := s.cacheStatsAgg.Stop(ctx); err != nil {
+		if err := s.cacheStatsAgg.Stop(statsCtx); err != nil {
 			s.logger.Error("failed to stop cache stats aggregator during shutdown", zap.Error(err))
 		}
 	}
-	// Close audit logger to ensure all events are written
+	s.flushTraces() // before the audit log, because Close waits for a running write without a limit
 	if s.auditLogger != nil {
 		if err := s.auditLogger.Close(); err != nil {
 			s.logger.Error("failed to close audit logger during shutdown", zap.Error(err))
 		}
 	}
-	defer s.flushTraces() // after the last request, also when a running one makes the HTTP shutdown fail
-	return s.server.Shutdown(ctx)
+	return err
 }
 
 // handleHealth is the HTTP handler for the health check endpoint.
@@ -1736,11 +1741,8 @@ func (s *Server) logRequestMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		startTime := time.Now()
 
-		// Get or generate request ID from header
-		requestID := r.Header.Get("X-Request-ID")
-		if requestID == "" {
-			requestID = uuid.New().String()
-		}
+		// The ID of the client is only a detail, so that it cannot repeat the ID of another request.
+		requestID := uuid.New().String()
 
 		// Get or generate correlation ID from header
 		correlationID := r.Header.Get("X-Correlation-ID")
@@ -1759,18 +1761,16 @@ func (s *Server) logRequestMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		// Create a response writer that captures status code
 		rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 
-		// Get client IP
-		clientIP := s.getClientIP(r)
-
 		// Create logger with request context
 		reqLogger := logging.WithRequestContext(ctx, s.logger)
 		reqLogger = logging.WithCorrelationContext(ctx, reqLogger)
 
 		reqLogger.Info("request started",
-			logging.ClientIP(clientIP),
+			logging.ClientIP(s.getClientIP(r)),
 			zap.String("method", r.Method),
 			zap.String("path", r.URL.Path),
 			zap.String("user_agent", r.UserAgent()),
+			zap.String("client_request_id", r.Header.Get("X-Request-ID")),
 		)
 
 		// Call the next handler
@@ -1850,7 +1850,6 @@ func (s *Server) EventBus() eventbus.EventBus {
 
 // auditEvent creates a new audit event with common fields filled from the HTTP request
 func (s *Server) auditEvent(action string, actor string, result audit.ResultType, r *http.Request, requestID string) *audit.Event {
-	clientIP := s.getClientIP(r)
 	// Prefer forwarded UA and referer from Admin UI if present
 	forwardedUA := r.Header.Get("X-Forwarded-User-Agent")
 	userAgent := r.UserAgent()
@@ -1863,10 +1862,13 @@ func (s *Server) auditEvent(action string, actor string, result audit.ResultType
 		WithRequestID(requestID).
 		WithHTTPMethod(r.Method).
 		WithEndpoint(r.URL.Path).
-		WithClientIP(clientIP).
+		WithClientIP(s.getClientIP(r)).
 		WithUserAgent(userAgent)
 	if forwardedRef != "" {
 		ev = ev.WithDetail("referer", forwardedRef)
+	}
+	if id := r.Header.Get("X-Request-ID"); id != "" {
+		ev = ev.WithDetail("client_request_id", id)
 	}
 	if r.Header.Get("X-Admin-Origin") == "1" {
 		ev = ev.WithDetail("origin", "admin-ui")
@@ -1906,12 +1908,16 @@ func (s *Server) handleAuditEvents(w http.ResponseWriter, r *http.Request) {
 		Search:        query.Get("search"),
 	}
 
-	// Parse time filters
-	if startTime := query.Get("start_time"); startTime != "" {
-		filters.StartTime = &startTime
-	}
-	if endTime := query.Get("end_time"); endTime != "" {
-		filters.EndTime = &endTime
+	// Parse time filters. All stored times are UTC, and PostgreSQL drops the offset of a bound time.
+	for name, filter := range map[string]**time.Time{"start_time": &filters.StartTime, "end_time": &filters.EndTime} {
+		if value := query.Get(name); value != "" {
+			parsed, err := time.Parse(time.RFC3339, value)
+			if err != nil {
+				http.Error(w, `{"error":"start_time and end_time must be RFC 3339 times, for example 2026-01-31T12:00:00Z"}`, http.StatusBadRequest)
+				return
+			}
+			*filter = new(parsed.UTC())
+		}
 	}
 
 	// Parse pagination

@@ -29,6 +29,7 @@ func shouldAllowProject(ctx context.Context, enforceActive bool, checker Project
 
 		if logger := getLoggerFromContext(ctx); logger != nil {
 			logger.Error("Failed to check project active status",
+				zap.String("request_id", requestID),
 				zap.String("project_id", projectID),
 				zap.Error(err))
 		}

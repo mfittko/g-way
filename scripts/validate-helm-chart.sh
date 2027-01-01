@@ -940,8 +940,8 @@ expect_otel_env() {
         echo "✗ Trace settings with '$*': expected '${want}', got '${got}'" >&2
         exit 1
     fi
-    if ! grep -qx '      terminationGracePeriodSeconds: 40' <<< "$TEMPLATE_OUTPUT"; then
-        echo "✗ The grace period with '$*' is not 40 seconds" >&2
+    if ! grep -qx '      terminationGracePeriodSeconds: 45' <<< "$TEMPLATE_OUTPUT"; then
+        echo "✗ The grace period with '$*' is not 45 seconds" >&2
         exit 1
     fi
     echo "✓ Trace settings '${want}': $*"

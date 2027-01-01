@@ -4,6 +4,7 @@
 package audit
 
 import (
+	"strings"
 	"time"
 
 	"github.com/mfittko/gway/internal/obfuscate"
@@ -190,4 +191,33 @@ func (e *Event) WithDuration(duration time.Duration) *Event {
 // WithReason adds a reason/description to the audit event details
 func (e *Event) WithReason(reason string) *Event {
 	return e.WithDetail("reason", reason)
+}
+
+// Limits in bytes. The first two are the sizes of the columns in MySQL. With maxDetail, the details
+// of an event also fit into the TEXT column of MySQL.
+const (
+	maxID     = 191
+	maxIP     = 45
+	maxDetail = 1024
+)
+
+// bound shortens the texts that a client controls and replaces bytes that PostgreSQL or MySQL refuse.
+// Without it, a client could keep an event out of the database.
+func (e *Event) bound() {
+	e.ProjectID = clean(e.ProjectID, maxID)
+	e.RequestID = clean(e.RequestID, maxID)
+	e.ClientIP = clean(e.ClientIP, maxIP)
+	for key, value := range e.Details {
+		if text, ok := value.(string); ok {
+			e.Details[key] = clean(text, maxDetail)
+		}
+	}
+}
+
+func clean(s string, limit int) string {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
+	if len(s) > limit {
+		s = strings.ToValidUTF8(s[:limit], "")
+	}
+	return s
 }

@@ -227,8 +227,8 @@ func TestDB_CountAuditEvents_and_GetAuditEventByID(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	ctx := context.Background()
-	startTimeStr := time.Now().Add(-24 * time.Hour).Format(time.RFC3339)
-	endTimeStr := time.Now().Add(1 * time.Hour).Format(time.RFC3339)
+	startTime := time.Now().UTC().Add(-24 * time.Hour)
+	endTime := time.Now().UTC().Add(1 * time.Hour)
 
 	// Insert multiple events with different fields to exercise search and lookups
 	e1 := audit.NewEvent(audit.ActionProjectCreate, audit.ActorManagement, audit.ResultSuccess).
@@ -271,8 +271,8 @@ func TestDB_CountAuditEvents_and_GetAuditEventByID(t *testing.T) {
 		{"filter by correlation ID", AuditEventFilters{CorrelationID: "corr-abc"}, 1},
 		{"filter by method", AuditEventFilters{Method: "POST"}, 2},
 		{"filter by path", AuditEventFilters{Path: "/manage/projects"}, 1},
-		{"filter by start time", AuditEventFilters{StartTime: &startTimeStr}, 3},
-		{"filter by end time", AuditEventFilters{EndTime: &endTimeStr}, 3},
+		{"filter by start time", AuditEventFilters{StartTime: &startTime}, 3},
+		{"filter by end time", AuditEventFilters{EndTime: &endTime}, 3},
 	}
 
 	for _, tt := range tests {
@@ -414,4 +414,25 @@ func TestDB_StoreAuditEvent_ClosedDB(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error for StoreAuditEvent on closed DB")
 	}
+}
+
+func testAuditOutcomes(t *testing.T, db *DB) {
+	for _, outcome := range []audit.ResultType{audit.ResultSuccess, audit.ResultFailure, audit.ResultDenied, audit.ResultError} {
+		if err := db.StoreAuditEvent(context.Background(), audit.NewEvent("outcome", "test", outcome)); err != nil {
+			t.Errorf("outcome %s: %v", outcome, err)
+		}
+		count, err := db.CountAuditEvents(context.Background(), AuditEventFilters{Action: "outcome", Outcome: string(outcome)})
+		if err != nil || count != 1 {
+			t.Errorf("outcome %s: count=%d err=%v", outcome, count, err)
+		}
+	}
+}
+
+func TestAuditOutcomes_SQLite(t *testing.T) {
+	db, err := New(Config{Path: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	testAuditOutcomes(t, db)
 }

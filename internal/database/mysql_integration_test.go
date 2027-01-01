@@ -524,3 +524,33 @@ func TestMySQLIntegration_GetStats(t *testing.T) {
 func ptrInt(i int) *int {
 	return &i
 }
+
+func TestMySQLIntegration_AuditTrail(t *testing.T) {
+	db, cleanup := setupMySQLTestDB(t)
+	defer cleanup()
+	testAuditTrail(t, db)
+}
+
+// TestMySQLIntegration_OutcomeMigration updates a database that still has the old constraint and rolls back.
+func TestMySQLIntegration_OutcomeMigration(t *testing.T) {
+	db, cleanup := setupMySQLTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	path, err := getMigrationsPathForDialect("mysql")
+	require.NoError(t, err)
+	runner := migrations.NewMigrationRunner(db.db, path)
+	denied := audit.NewEvent("denied", "test", audit.ResultDenied)
+
+	// Two rollbacks bring the old constraint back. Migration 00005 alone kept it.
+	require.NoError(t, runner.Down())
+	require.NoError(t, runner.Down())
+	require.ErrorContains(t, db.StoreAuditEvent(ctx, denied), "audit_events_chk_1")
+	require.NoError(t, runner.Up())
+	require.NoError(t, db.StoreAuditEvent(ctx, denied))
+
+	// A rollback works with stored events, and so does the next update.
+	require.NoError(t, runner.Down())
+	require.NoError(t, db.StoreAuditEvent(ctx, denied))
+	require.NoError(t, runner.Up())
+	testAuditOutcomes(t, db)
+}

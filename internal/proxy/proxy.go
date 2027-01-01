@@ -962,6 +962,7 @@ func (p *TransparentProxy) Handler() http.Handler {
 		ctx = context.WithValue(r.Context(), ctxKeyProjectID, projectID)
 		ctx = context.WithValue(ctx, ctxKeyTokenID, tokenStr)
 		ctx = context.WithValue(ctx, ctxKeyCacheKey, key)
+		ctx = context.WithValue(ctx, ctxKeyLogger, p.logger)
 		r = r.WithContext(ctx)
 		middleware.SetCallerIdentity(ctx, projectID, tokenStr)
 		info := callInfoFrom(ctx)

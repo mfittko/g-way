@@ -87,23 +87,21 @@ func (l *Logger) Log(event *Event) error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
-	// Write to file backend
-	if err := l.logToFile(event); err != nil {
-		return fmt.Errorf("failed to log to file: %w", err)
-	}
+	event.bound()
 
-	// Write to database backend if enabled
+	// Write to both backends, so that a failure of one does not cost the other its record
+	fileErr := l.logToFile(event)
+	if fileErr != nil {
+		fmt.Printf("audit: failed to write event to file: action=%s request_id=%s: %v\n", event.Action, event.RequestID, fileErr)
+		fileErr = fmt.Errorf("failed to log to file: %w", fileErr)
+	}
 	if l.dbEnabled {
-		// Use background context with timeout for database operations
-		ctx := context.Background()
-		if err := l.dbStore.StoreAuditEvent(ctx, event); err != nil {
-			// Avoid hard dependency on a logger; keep stdout warning for now but
-			// ensure it's concise. In production, this would be wired to a structured logger.
-			_, _ = io.WriteString(os.Stdout, "audit: failed to store event in database\n")
+		if err := l.dbStore.StoreAuditEvent(context.Background(), event); err != nil {
+			fmt.Printf("audit: failed to store event in database: action=%s request_id=%s: %v\n", event.Action, event.RequestID, err)
 		}
 	}
 
-	return nil
+	return fileErr
 }
 
 // logToFile writes an audit event to the file backend
