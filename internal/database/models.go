@@ -4,17 +4,6 @@ import (
 	"time"
 )
 
-// Project represents a project in the database.
-type Project struct {
-	ID            string     `json:"id"`
-	Name          string     `json:"name"`
-	APIKey        string     `json:"-"` // Sensitive data, not included in JSON. Encrypted when ENCRYPTION_KEY is set.
-	IsActive      bool       `json:"is_active"`
-	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
-}
-
 // Token represents a token in the database.
 type Token struct {
 	ID            string     `json:"id"`
@@ -73,9 +62,4 @@ func (t *Token) IsValid() bool {
 // IsDeactivated returns true if the token has been explicitly deactivated.
 func (t *Token) IsDeactivated() bool {
 	return t.DeactivatedAt != nil
-}
-
-// IsDeactivated returns true if the project has been explicitly deactivated.
-func (p *Project) IsDeactivated() bool {
-	return p.DeactivatedAt != nil
 }
