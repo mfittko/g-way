@@ -144,7 +144,7 @@ An answer can end in the middle, for example because the client leaves, the prov
 - A client that closes the connection right after `data: [DONE]` can also cause `incomplete: true`. The event then has the full answer and its usage.
 - If the proxy wants to cache an answer that is no stream, and this answer ends in the middle, the event has no response body.
 - A long answer that is only cut at the capture limit is complete and has `incomplete: false`.
-- An answer without a length and without chunks over HTTP/1 ends with its connection. The proxy cannot see that such an answer is incomplete.
+- An answer without a length and without chunks over HTTP/1 ends with its connection. The proxy cannot see that such an answer is incomplete. Exception: the proxy detects the cut of a gzip answer that it decompresses, unless the body has no byte.
 
 ### Token Usage
 
