@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -213,6 +215,79 @@ func TestTransform_NoTokensUsageWithoutProviderCounts(t *testing.T) {
 			})
 		}
 	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// failDownloads makes each request of the default HTTP client fail and returns their number.
+func failDownloads(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	t.Setenv("TIKTOKEN_CACHE_DIR", t.TempDir())
+	var downloads atomic.Int32
+	original := http.DefaultTransport
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		downloads.Add(1)
+		return nil, errors.New("no network in this test")
+	})
+	t.Cleanup(func() { http.DefaultTransport = original })
+	return &downloads
+}
+
+// The model has an encoding (p50k_base) that no other test uses, because tiktoken keeps a loaded encoding for the process.
+const (
+	jsonWithoutUsage   = `{"id":"c1","model":"text-davinci-003","choices":[{"message":{"role":"assistant","content":"hi"}}]}`
+	streamWithoutUsage = `data: {"id":"c1","model":"text-davinci-003","choices":[{"delta":{"content":"he"}}]}` + "\n\n" +
+		`data: {"id":"c1","choices":[{"delta":{"content":"llo"}}]}` + "\n\n"
+)
+
+func TestTransform_NoEstimateForADiscardedResult(t *testing.T) {
+	const mergedStream = `{"id":"c1","object":"","created":0,"model":"text-davinci-003",
+		"choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":""}]}`
+	tests := []struct {
+		name, contentType, encoding string
+		body                        []byte
+		wantOutput                  string
+	}{
+		{"aborted stream", "text/event-stream", "", []byte(streamWithoutUsage), mergedStream},
+		{"gzip stream", "text/event-stream", "gzip", gzipBytes(t, streamWithoutUsage), mergedStream},
+		{"gzip JSON", "application/json", "gzip", gzipBytes(t, jsonWithoutUsage), jsonWithoutUsage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			downloads := failDownloads(t)
+			headers := http.Header{"Content-Type": {tt.contentType}}
+			if tt.encoding != "" {
+				headers.Set("Content-Encoding", tt.encoding)
+			}
+			payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{
+				Method: "POST", Path: "/v1/chat/completions", ResponseHeaders: headers, ResponseBody: tt.body,
+			})
+			require.NoError(t, err)
+			assert.Zero(t, downloads.Load(), "the estimate must not start")
+			assert.Nil(t, payload.TokensUsage)
+			assert.JSONEq(t, tt.wantOutput, string(payload.Output))
+		})
+	}
+}
+
+func TestTransform_CompleteJSONWithoutUsageKeepsItsEstimate(t *testing.T) {
+	downloads := failDownloads(t)
+	payload, err := NewDefaultEventTransformer(false).Transform(eventbus.Event{
+		Method: "POST", Path: "/v1/chat/completions", ResponseBody: []byte(jsonWithoutUsage),
+		ResponseHeaders: http.Header{"Content-Type": {"application/json"}},
+	})
+	require.NoError(t, err)
+	assert.NotZero(t, downloads.Load(), "the estimate must try to load the encoding")
+	assert.Nil(t, payload.TokensUsage)
+	var out struct {
+		ResponseBody string         `json:"response_body"`
+		TokenUsage   map[string]any `json:"token_usage"`
+	}
+	require.NoError(t, json.Unmarshal(payload.Output, &out))
+	assert.JSONEq(t, jsonWithoutUsage, out.ResponseBody)
+	assert.Equal(t, true, out.TokenUsage["estimated"])
 }
 
 func TestTransform_MalformedCachedTokensKeepsCounts(t *testing.T) {

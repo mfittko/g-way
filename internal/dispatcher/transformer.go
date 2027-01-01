@@ -223,7 +223,8 @@ func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, 
 		strings.HasPrefix(evt.Path, "/v1/threads/")
 
 	if isOpenAI && len(evt.ResponseBody) > 0 {
-		openaiTransformer := &eventtransformer.OpenAITransformer{}
+		// Only the output of an uncompressed JSON body contains the estimate.
+		openaiTransformer := &eventtransformer.OpenAITransformer{NoEstimate: !json.Valid(evt.ResponseBody)}
 		parsed, err := openaiTransformer.TransformEvent(map[string]any{
 			"ResponseBody": string(evt.ResponseBody),
 			// The transformer reads only these two headers.

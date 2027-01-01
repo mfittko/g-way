@@ -378,7 +378,7 @@ func (t *OpenAITransformer) TransformEvent(evt map[string]any) (map[string]any, 
 	}
 
 	// Token usage fallback
-	if _, has := evt["TokenUsage"]; !has {
+	if _, has := evt["TokenUsage"]; !has && !t.NoEstimate {
 		if resp, ok := evt["response_body"].(string); ok && json.Valid([]byte(resp)) {
 			pt, ct := 0, 0
 			// Compose prompt token source: messages + instructions if present
