@@ -156,9 +156,6 @@ func Chain(h http.Handler, middleware ...Middleware) http.Handler {
 // contextKey is a type for context keys
 type contextKey string
 
-// version is the current version of the proxy
-const version = "0.1.0"
-
 const (
 	// ctxKeyRequestID is the context key for the request ID
 	ctxKeyRequestID contextKey = "request_id"

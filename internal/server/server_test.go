@@ -23,6 +23,7 @@ import (
 	"github.com/mfittko/gway/internal/eventbus"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
+	"github.com/mfittko/gway/internal/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -30,6 +31,10 @@ import (
 )
 
 func TestHealthEndpoint(t *testing.T) {
+	old := version.Version
+	t.Cleanup(func() { version.Version = old })
+	version.Version = "9.8.7-test"
+
 	// Create a minimal config for testing
 	cfg := &config.Config{
 		ListenAddr:      ":8080",
@@ -75,9 +80,7 @@ func TestHealthEndpoint(t *testing.T) {
 		t.Errorf("Expected status 'ok', got '%s'", response.Status)
 	}
 
-	if response.Version != Version {
-		t.Errorf("Expected version '%s', got '%s'", Version, response.Version)
-	}
+	assert.Equal(t, "9.8.7-test", response.Version)
 
 	// Timestamp should be recent
 	now := time.Now()

@@ -22,6 +22,7 @@ import (
 	"github.com/mfittko/gway/internal/config"
 	"github.com/mfittko/gway/internal/logging"
 	"github.com/mfittko/gway/internal/obfuscate"
+	"github.com/mfittko/gway/internal/version"
 	"go.uber.org/zap"
 )
 
@@ -236,7 +237,7 @@ func (s *Server) setupRoutes() {
 			"status":    "ok",
 			"timestamp": time.Now(),
 			"service":   "admin-ui",
-			"version":   "0.1.0",
+			"version":   version.Version,
 		}
 
 		backendURL := s.config.AdminUI.APIBaseURL

@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/mfittko/gway/internal/config"
+	"github.com/mfittko/gway/internal/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -2749,6 +2750,10 @@ func TestAdminHealthEndpoint(t *testing.T) {
 		}
 	}()
 
+	old := version.Version
+	t.Cleanup(func() { version.Version = old })
+	version.Version = "9.8.7-test"
+
 	// Start a fake backend health server
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -2783,6 +2788,7 @@ func TestAdminHealthEndpoint(t *testing.T) {
 	backendStatus, ok := resp["backend"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, "ok", admin["status"])
+	assert.Equal(t, "9.8.7-test", admin["version"])
 	assert.Equal(t, "ok", backendStatus["status"])
 }
 

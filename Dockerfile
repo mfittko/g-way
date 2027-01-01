@@ -125,6 +125,10 @@ ENV LISTEN_ADDR=:8080 \
     PATH=/app/bin:$PATH \
     ADMIN_UI_API_BASE_URL=http://localhost:8080
 
+# Version that the program reports. It stands at the end, so that a new version keeps the cached layers.
+ARG VERSION=dev
+ENV GWAY_VERSION=$VERSION
+
 # Run the application
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["server"]

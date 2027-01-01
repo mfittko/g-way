@@ -27,6 +27,7 @@ import (
 	"github.com/mfittko/gway/internal/obfuscate"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
+	"github.com/mfittko/gway/internal/version"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -84,9 +85,6 @@ type Metrics struct {
 	RequestCount int64
 	ErrorCount   int64
 }
-
-// Version is the application version, following semantic versioning.
-const Version = "0.1.0"
 
 // maxDurationMinutes is the maximum allowed duration for a token (365 days)
 const maxDurationMinutes = 525600
@@ -560,7 +558,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	response := HealthResponse{
 		Status:    "ok",
 		Timestamp: time.Now(),
-		Version:   Version,
+		Version:   version.Version,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

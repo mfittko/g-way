@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfittko/gway/internal/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zaptest"
@@ -43,6 +44,10 @@ func setupTestProxyWithContext(t *testing.T) (*TransparentProxy, *MockTokenValid
 }
 
 func TestDirector(t *testing.T) {
+	old := version.Version
+	t.Cleanup(func() { version.Version = old })
+	version.Version = "9.8.7-test"
+
 	// Setup
 	proxy, _, _ := setupTestProxyWithContext(t)
 
@@ -63,7 +68,7 @@ func TestDirector(t *testing.T) {
 
 	// Verify headers were set correctly
 	assert.Equal(t, "llm-proxy", req.Header.Get("X-Proxy"))
-	assert.Equal(t, version, req.Header.Get("X-Proxy-Version"))
+	assert.Equal(t, "9.8.7-test", req.Header.Get("X-Proxy-Version"))
 	assert.Equal(t, "test-project-id", req.Header.Get("X-Proxy-ID"))
 }
 
