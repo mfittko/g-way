@@ -418,7 +418,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory
 
 ### By Effort
 
-- **< 1 week**: 2 items
+- **< 1 week**: 1 item
 - **1-2 weeks**: 1 item
 - **2-3 weeks**: 2 items
 

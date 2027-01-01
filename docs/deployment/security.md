@@ -190,7 +190,7 @@ The logs contain:
 - The path of requests to `/v1/`, which can contain the ID of a file or an answer
 - The query string of requests to the admin UI, for example the search text of the audit page
 - Project names, project IDs and token IDs
-- At the level `debug`, proxy tokens in masked form if the buffer for the usage counts is full
+- At the level `debug`, proxy tokens in masked form if the buffer for the usage counts or the cache hit counts is full
 - The run ID and the status of a failed delivery to Helicone
 - File paths and addresses from the configuration, for example the base URL of the provider and the endpoint of the dispatcher. Do not put a key into these addresses.
 
