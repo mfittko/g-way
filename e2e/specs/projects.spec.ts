@@ -160,6 +160,33 @@ test.describe('Projects Management', () => {
     await expect(page).toHaveURL(new RegExp(`^.*/projects/${projectId}$`));
   });
 
+  for (const kind of ['project', 'token']) {
+    test(`should save a status change after Back on the ${kind} edit page`, async ({ page }) => {
+      const path = kind === 'project' ? `/projects/${projectId}` : `/tokens/${(await seed.createToken(projectId)).id}`;
+      const activeSwitch = page.locator('#is_active');
+      const shownStatus = page.locator('input[name="was_active"]');
+      const save = async () => {
+        await page.click('form button[type="submit"].btn-primary');
+        await expect(page).not.toHaveURL(/\/edit$/);
+      };
+
+      await page.goto(`${path}/edit`);
+      await activeSwitch.uncheck();
+      await save();
+      await page.goBack();
+      await expect(shownStatus).toHaveValue('false');
+      await activeSwitch.check();
+      await save();
+      await page.goto(`${path}/edit`);
+      await expect(shownStatus).toHaveValue('true');
+
+      // Playwright switches the back-forward cache off, so the test sends its event.
+      await activeSwitch.uncheck();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await expect(activeSwitch).toBeChecked();
+    });
+  }
+
   test('should handle API key format validation in edit form', async ({ page }) => {
     await page.goto(`/projects/${projectId}/edit`);
     

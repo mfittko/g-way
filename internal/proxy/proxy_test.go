@@ -64,7 +64,9 @@ func (m *MockProjectStore) CreateProject(ctx context.Context, p Project) error  
 func (m *MockProjectStore) GetProjectByID(ctx context.Context, id string) (Project, error) {
 	return Project{}, nil
 }
-func (m *MockProjectStore) UpdateProject(ctx context.Context, p Project) error { return nil }
+func (m *MockProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
+	return nil
+}
 func (m *MockProjectStore) DeleteProject(ctx context.Context, id string) error { return nil }
 
 // MockAPIServer creates a mock server to represent the target API
@@ -1582,7 +1584,7 @@ func (s *stubProjectStore) GetProjectByID(ctx context.Context, projectID string)
 	return Project{}, nil
 }
 
-func (s *stubProjectStore) UpdateProject(ctx context.Context, project Project) error {
+func (s *stubProjectStore) UpdateProject(ctx context.Context, projectID string, update ProjectUpdate) error {
 	return nil
 }
 

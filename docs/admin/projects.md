@@ -97,6 +97,8 @@ The detail view shows:
 3. Modify the name or API key
 4. Click **Save Changes**
 
+A save writes the name, a new API key and a changed status. It changes nothing else. The form always saves the name that it shows, so an old page can restore an old name. If two administrators change the same value, the last save wins.
+
 ### Update API Key
 
 When rotating your OpenAI API key:
