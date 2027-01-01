@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
@@ -45,15 +46,6 @@ func TestProjectCRUD(t *testing.T) {
 	}
 	if retrievedProject.APIKey != project.APIKey {
 		t.Fatalf("Expected project API key %s, got %s", project.APIKey, retrievedProject.APIKey)
-	}
-
-	// Test GetProjectByName
-	retrievedByName, err := db.GetProjectByName(ctx, project.Name)
-	if err != nil {
-		t.Fatalf("Failed to get project by name: %v", err)
-	}
-	if retrievedByName.ID != project.ID {
-		t.Fatalf("Expected project ID %s, got %s", project.ID, retrievedByName.ID)
 	}
 
 	// Test GetProjectByID with non-existent ID
@@ -189,16 +181,6 @@ func TestProjectCRUD_Errors(t *testing.T) {
 	}
 }
 
-func TestGetProjectByName_NotFound(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-	_, err := db.GetProjectByName(ctx, "does-not-exist")
-	if err != ErrProjectNotFound {
-		t.Errorf("expected ErrProjectNotFound, got %v", err)
-	}
-}
-
 func TestListProjects_Multiple(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
@@ -256,16 +238,6 @@ func TestListProjects_Empty(t *testing.T) {
 	}
 }
 
-func TestGetProjectByName_EmptyName(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-	_, err := db.GetProjectByName(ctx, "")
-	if err == nil {
-		t.Error("expected error for empty name in GetProjectByName")
-	}
-}
-
 func TestUpdateProject_EmptyID(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
@@ -316,14 +288,14 @@ func TestGetAPIKeyForProject(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert a project
-	project := Project{
+	project := proxy.Project{
 		ID:        "pid",
 		Name:      "test",
 		APIKey:    "sk-test-key",
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	if err := db.DBCreateProject(ctx, project); err != nil {
+	if err := db.CreateProject(ctx, project); err != nil {
 		t.Fatalf("failed to create project: %v", err)
 	}
 
@@ -343,54 +315,29 @@ func TestGetAPIKeyForProject(t *testing.T) {
 	}
 }
 
-func TestDBDeleteProject_And_DBUpdateProject_EdgeCases(t *testing.T) {
+func TestDeleteProject_EdgeCases(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
 	ctx := context.Background()
 
 	// Insert a project for happy path
-	p := Project{ID: "p1", Name: "P1", APIKey: "k", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, p))
+	p := proxy.Project{ID: "p1", Name: "P1", APIKey: "k", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, p))
 
 	t.Run("delete happy path", func(t *testing.T) {
-		err := db.DBDeleteProject(ctx, "p1")
+		err := db.DeleteProject(ctx, "p1")
 		require.NoError(t, err)
-		_, err = db.DBGetProjectByID(ctx, "p1")
+		_, err = db.GetProjectByID(ctx, "p1")
 		require.ErrorIs(t, err, ErrProjectNotFound)
 	})
 
 	t.Run("delete non-existent", func(t *testing.T) {
-		err := db.DBDeleteProject(ctx, "notfound")
+		err := db.DeleteProject(ctx, "notfound")
 		require.ErrorIs(t, err, ErrProjectNotFound)
 	})
 
 	t.Run("delete empty ID", func(t *testing.T) {
-		err := db.DBDeleteProject(ctx, "")
-		require.Error(t, err)
-	})
-
-	// Re-insert for update
-	p.ID = "p2"
-	require.NoError(t, db.DBCreateProject(ctx, p))
-
-	t.Run("update happy path", func(t *testing.T) {
-		p.Name = "Updated"
-		err := db.DBUpdateProject(ctx, p)
-		require.NoError(t, err)
-		got, err := db.DBGetProjectByID(ctx, p.ID)
-		require.NoError(t, err)
-		require.Equal(t, "Updated", got.Name)
-	})
-
-	t.Run("update non-existent", func(t *testing.T) {
-		p2 := Project{ID: "notfound", Name: "N", APIKey: "k"}
-		err := db.DBUpdateProject(ctx, p2)
-		require.ErrorIs(t, err, ErrProjectNotFound)
-	})
-
-	t.Run("update empty ID", func(t *testing.T) {
-		p3 := Project{ID: "", Name: "N", APIKey: "k"}
-		err := db.DBUpdateProject(ctx, p3)
+		err := db.DeleteProject(ctx, "")
 		require.Error(t, err)
 	})
 }
@@ -462,23 +409,13 @@ func TestGetProjectActive(t *testing.T) {
 	})
 }
 
-func TestGetProjectByName_ClosedDB(t *testing.T) {
+func TestListProjects_ClosedDB(t *testing.T) {
 	db, cleanup := testDB(t)
 	cleanup()
 	ctx := context.Background()
-	_, err := db.GetProjectByName(ctx, "test")
+	_, err := db.ListProjects(ctx)
 	if err == nil {
-		t.Error("expected error for GetProjectByName on closed DB")
-	}
-}
-
-func TestDBListProjects_ClosedDB(t *testing.T) {
-	db, cleanup := testDB(t)
-	cleanup()
-	ctx := context.Background()
-	_, err := db.DBListProjects(ctx)
-	if err == nil {
-		t.Error("expected error for DBListProjects on closed DB")
+		t.Error("expected error for ListProjects on closed DB")
 	}
 }
 
@@ -500,4 +437,40 @@ func TestGetProjectActive_ClosedDB(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for GetProjectActive on closed DB")
 	}
+}
+
+// A new field of proxy.Project makes this test fail until the storage layer writes and reads it.
+func TestProject_StoresEveryField(t *testing.T) {
+	db, cleanup := testDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	want := proxy.Project{
+		ID:            "p",
+		Name:          "name",
+		APIKey:        "key",
+		IsActive:      true,
+		DeactivatedAt: new(now.Add(time.Hour)),
+		CreatedAt:     now.Add(2 * time.Hour),
+		UpdatedAt:     now.Add(3 * time.Hour),
+	}
+	fields := reflect.ValueOf(want)
+	for i := range fields.NumField() {
+		require.False(t, fields.Field(i).IsZero(), "give the field %s a value", fields.Type().Field(i).Name)
+	}
+	require.NoError(t, db.CreateProject(ctx, want))
+
+	got, err := db.GetProjectByID(ctx, want.ID)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	list, err := db.ListProjects(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []proxy.Project{want}, list)
+
+	// Two swapped names in projectColumns cancel each other out in the write and the read.
+	var rows int
+	require.NoError(t, db.QueryRowContextRebound(ctx, `SELECT COUNT(*) FROM projects WHERE id = ? AND name = ? AND api_key = ?
+		AND is_active = ? AND deactivated_at = ? AND created_at = ? AND updated_at = ?`,
+		want.ID, want.Name, want.APIKey, want.IsActive, want.DeactivatedAt, want.CreatedAt, want.UpdatedAt).Scan(&rows))
+	require.Equal(t, 1, rows, "each value is in its own column")
 }

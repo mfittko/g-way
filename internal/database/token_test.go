@@ -662,8 +662,8 @@ func TestDBTokenStoreAdapter_GetTokenByID(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert required project
-	proj := Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, proj))
+	proj := proxy.Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, proj))
 
 	// Insert a token
 	tok := Token{
@@ -695,8 +695,8 @@ func TestDBTokenStoreAdapter_IncrementTokenUsage(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert required project
-	proj := Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, proj))
+	proj := proxy.Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, proj))
 
 	tok := Token{
 		Token:        "tok2",
@@ -710,7 +710,7 @@ func TestDBTokenStoreAdapter_IncrementTokenUsage(t *testing.T) {
 	require.NoError(t, adapter.IncrementTokenUsage(ctx, "tok2"))
 
 	// Error path
-	require.Error(t, adapter.IncrementTokenUsage(ctx, "notfound"))
+	require.ErrorIs(t, adapter.IncrementTokenUsage(ctx, "notfound"), token.ErrTokenNotFound)
 }
 
 func TestDBTokenStoreAdapter_CreateToken(t *testing.T) {
@@ -720,8 +720,8 @@ func TestDBTokenStoreAdapter_CreateToken(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert required project
-	proj := Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, proj))
+	proj := proxy.Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, proj))
 
 	td := token.TokenData{
 		Token:        "tok3",
@@ -743,8 +743,8 @@ func TestDBTokenStoreAdapter_ListTokens(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert required project
-	proj := Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, proj))
+	proj := proxy.Project{ID: "pid", Name: "test", APIKey: "sk-test", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, proj))
 
 	// Insert tokens
 	t1 := Token{Token: "tok4", ProjectID: "pid", IsActive: true, CreatedAt: time.Now()}
@@ -764,10 +764,10 @@ func TestDBTokenStoreAdapter_GetTokensByProjectID(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert required projects
-	projA := Project{ID: "pidA", Name: "A", APIKey: "sk-a", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	projB := Project{ID: "pidB", Name: "B", APIKey: "sk-b", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.DBCreateProject(ctx, projA))
-	require.NoError(t, db.DBCreateProject(ctx, projB))
+	projA := proxy.Project{ID: "pidA", Name: "A", APIKey: "sk-a", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	projB := proxy.Project{ID: "pidB", Name: "B", APIKey: "sk-b", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.CreateProject(ctx, projA))
+	require.NoError(t, db.CreateProject(ctx, projB))
 
 	t1 := Token{Token: "tok6", ProjectID: "pidA", IsActive: true, CreatedAt: time.Now()}
 	t2 := Token{Token: "tok7", ProjectID: "pidB", IsActive: true, CreatedAt: time.Now()}

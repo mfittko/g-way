@@ -17,74 +17,32 @@ var (
 	ErrProjectExists = errors.New("project already exists")
 )
 
-// GetProjectByName retrieves a project by name.
-func (d *DB) GetProjectByName(ctx context.Context, name string) (Project, error) {
-	query := `
-	SELECT id, name, api_key, is_active, deactivated_at, created_at, updated_at
-	FROM projects
-	WHERE name = ?
-	`
+// projectColumns lists the columns of a project in the order of CreateProject and scanProject.
+const projectColumns = "id, name, api_key, is_active, deactivated_at, created_at, updated_at"
 
-	var project Project
-	var deactivatedAt sql.NullTime
-	err := d.QueryRowContextRebound(ctx, query, name).Scan(
-		&project.ID,
-		&project.Name,
-		&project.APIKey,
-		&project.IsActive,
-		&deactivatedAt,
-		&project.CreatedAt,
-		&project.UpdatedAt,
-	)
+// CreateProject stores a new project.
+func (d *DB) CreateProject(ctx context.Context, p proxy.Project) error {
+	query := "INSERT INTO projects (" + projectColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?)"
+
+	_, err := d.ExecContextRebound(ctx, query,
+		p.ID, p.Name, p.APIKey, p.IsActive, p.DeactivatedAt, p.CreatedAt, p.UpdatedAt)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Project{}, ErrProjectNotFound
-		}
-		return Project{}, fmt.Errorf("failed to get project: %w", err)
+		return fmt.Errorf("failed to create project: %w", err)
 	}
 
-	if deactivatedAt.Valid {
-		project.DeactivatedAt = &deactivatedAt.Time
-	}
-
-	return project, nil
+	return nil
 }
 
-// ToProxyProject converts a database.Project to a proxy.Project
-func ToProxyProject(dbProject Project) proxy.Project {
-	return proxy.Project{
-		ID:            dbProject.ID,
-		Name:          dbProject.Name,
-		APIKey:        dbProject.APIKey,
-		IsActive:      dbProject.IsActive,
-		DeactivatedAt: dbProject.DeactivatedAt,
-		CreatedAt:     dbProject.CreatedAt,
-		UpdatedAt:     dbProject.UpdatedAt,
-	}
+// scanProject reads the projectColumns of one row.
+func scanProject(row interface{ Scan(dest ...any) error }) (proxy.Project, error) {
+	var p proxy.Project
+	err := row.Scan(&p.ID, &p.Name, &p.APIKey, &p.IsActive, &p.DeactivatedAt, &p.CreatedAt, &p.UpdatedAt)
+	return p, err
 }
 
-// ToDBProject converts a proxy.Project to a database.Project
-func ToDBProject(proxyProject proxy.Project) Project {
-	return Project{
-		ID:            proxyProject.ID,
-		Name:          proxyProject.Name,
-		APIKey:        proxyProject.APIKey,
-		IsActive:      proxyProject.IsActive,
-		DeactivatedAt: proxyProject.DeactivatedAt,
-		CreatedAt:     proxyProject.CreatedAt,
-		UpdatedAt:     proxyProject.UpdatedAt,
-	}
-}
-
-// Rename CRUD methods for DB store
-func (d *DB) DBListProjects(ctx context.Context) ([]Project, error) {
-	query := `
-	SELECT id, name, api_key, is_active, deactivated_at, created_at, updated_at
-	FROM projects
-	ORDER BY name ASC
-	`
-
-	rows, err := d.QueryContextRebound(ctx, query)
+// ListProjects retrieves all projects, sorted by name.
+func (d *DB) ListProjects(ctx context.Context) ([]proxy.Project, error) {
+	rows, err := d.QueryContextRebound(ctx, "SELECT "+projectColumns+" FROM projects ORDER BY name ASC")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list projects: %w", err)
 	}
@@ -92,23 +50,11 @@ func (d *DB) DBListProjects(ctx context.Context) ([]Project, error) {
 		_ = rows.Close()
 	}()
 
-	var projects []Project
+	var projects []proxy.Project
 	for rows.Next() {
-		var project Project
-		var deactivatedAt sql.NullTime
-		if err := rows.Scan(
-			&project.ID,
-			&project.Name,
-			&project.APIKey,
-			&project.IsActive,
-			&deactivatedAt,
-			&project.CreatedAt,
-			&project.UpdatedAt,
-		); err != nil {
+		project, err := scanProject(rows)
+		if err != nil {
 			return nil, fmt.Errorf("failed to scan project: %w", err)
-		}
-		if deactivatedAt.Valid {
-			project.DeactivatedAt = &deactivatedAt.Time
 		}
 		projects = append(projects, project)
 	}
@@ -120,63 +66,21 @@ func (d *DB) DBListProjects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
-func (d *DB) DBCreateProject(ctx context.Context, project Project) error {
-	query := `
-	INSERT INTO projects (id, name, api_key, is_active, deactivated_at, created_at, updated_at)
-	VALUES (?, ?, ?, ?, ?, ?, ?)
-	`
-
-	_, err := d.ExecContextRebound(
-		ctx,
-		query,
-		project.ID,
-		project.Name,
-		project.APIKey,
-		project.IsActive,
-		project.DeactivatedAt,
-		project.CreatedAt,
-		project.UpdatedAt,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to create project: %w", err)
-	}
-
-	return nil
-}
-
-func (d *DB) DBGetProjectByID(ctx context.Context, projectID string) (Project, error) {
-	query := `
-	SELECT id, name, api_key, is_active, deactivated_at, created_at, updated_at
-	FROM projects
-	WHERE id = ?
-	`
-
-	var project Project
-	var deactivatedAt sql.NullTime
-	err := d.QueryRowContextRebound(ctx, query, projectID).Scan(
-		&project.ID,
-		&project.Name,
-		&project.APIKey,
-		&project.IsActive,
-		&deactivatedAt,
-		&project.CreatedAt,
-		&project.UpdatedAt,
-	)
+// GetProjectByID retrieves a project by ID.
+func (d *DB) GetProjectByID(ctx context.Context, id string) (proxy.Project, error) {
+	project, err := scanProject(d.QueryRowContextRebound(ctx, "SELECT "+projectColumns+" FROM projects WHERE id = ?", id))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return Project{}, ErrProjectNotFound
+			return proxy.Project{}, ErrProjectNotFound
 		}
-		return Project{}, fmt.Errorf("failed to get project: %w", err)
-	}
-
-	if deactivatedAt.Valid {
-		project.DeactivatedAt = &deactivatedAt.Time
+		return proxy.Project{}, fmt.Errorf("failed to get project: %w", err)
 	}
 
 	return project, nil
 }
 
-func (d *DB) DBUpdateProject(ctx context.Context, project Project) error {
+// UpdateProject updates a project.
+func (d *DB) UpdateProject(ctx context.Context, project proxy.Project) error {
 	project.UpdatedAt = time.Now().UTC()
 
 	query := `
@@ -211,7 +115,8 @@ func (d *DB) DBUpdateProject(ctx context.Context, project Project) error {
 	return nil
 }
 
-func (d *DB) DBDeleteProject(ctx context.Context, projectID string) error {
+// DeleteProject deletes a project.
+func (d *DB) DeleteProject(ctx context.Context, projectID string) error {
 	query := `
 	DELETE FROM projects
 	WHERE id = ?
@@ -232,39 +137,6 @@ func (d *DB) DBDeleteProject(ctx context.Context, projectID string) error {
 	}
 
 	return nil
-}
-
-// --- proxy.ProjectStore interface adapters ---
-func (d *DB) ListProjects(ctx context.Context) ([]proxy.Project, error) {
-	dbProjects, err := d.DBListProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []proxy.Project
-	for _, p := range dbProjects {
-		out = append(out, ToProxyProject(p))
-	}
-	return out, nil
-}
-
-func (d *DB) CreateProject(ctx context.Context, p proxy.Project) error {
-	return d.DBCreateProject(ctx, ToDBProject(p))
-}
-
-func (d *DB) GetProjectByID(ctx context.Context, id string) (proxy.Project, error) {
-	dbP, err := d.DBGetProjectByID(ctx, id)
-	if err != nil {
-		return proxy.Project{}, err
-	}
-	return ToProxyProject(dbP), nil
-}
-
-func (d *DB) UpdateProject(ctx context.Context, p proxy.Project) error {
-	return d.DBUpdateProject(ctx, ToDBProject(p))
-}
-
-func (d *DB) DeleteProject(ctx context.Context, id string) error {
-	return d.DBDeleteProject(ctx, id)
 }
 
 // GetAPIKeyForProject retrieves the API key for a project by ID

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -664,7 +665,7 @@ func TestSQLiteRegressionAfterPostgresSupport(t *testing.T) {
 	// Test creating a project
 	projectID := "test-project-1"
 	now := time.Now()
-	err = db.DBCreateProject(ctx, Project{
+	err = db.CreateProject(ctx, proxy.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		APIKey:    "sk-test-key",
@@ -675,7 +676,7 @@ func TestSQLiteRegressionAfterPostgresSupport(t *testing.T) {
 	require.NoError(t, err)
 
 	// Test retrieving the project
-	project, err := db.DBGetProjectByID(ctx, projectID)
+	project, err := db.GetProjectByID(ctx, projectID)
 	require.NoError(t, err)
 	assert.Equal(t, "Test Project", project.Name)
 	assert.True(t, project.IsActive)
@@ -731,7 +732,7 @@ func TestDB_ExecContextRebound(t *testing.T) {
 	// Use rebound exec to update a token
 	now := time.Now()
 	projectID := "test-project"
-	err = db.DBCreateProject(ctx, Project{
+	err = db.CreateProject(ctx, proxy.Project{
 		ID:        projectID,
 		Name:      "Test",
 		APIKey:    "key",
@@ -780,7 +781,7 @@ func TestDB_QueryRowContextRebound(t *testing.T) {
 	now := time.Now()
 
 	projectID := "test-project"
-	err = db.DBCreateProject(ctx, Project{
+	err = db.CreateProject(ctx, proxy.Project{
 		ID:        projectID,
 		Name:      "TestQuery",
 		APIKey:    "key",
@@ -824,7 +825,7 @@ func TestDB_QueryContextRebound(t *testing.T) {
 	now := time.Now()
 
 	projectID := "test-project"
-	err = db.DBCreateProject(ctx, Project{
+	err = db.CreateProject(ctx, proxy.Project{
 		ID:        projectID,
 		Name:      "TestQueryMulti",
 		APIKey:    "key",

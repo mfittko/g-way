@@ -177,7 +177,6 @@ Migrations run automatically on `New()`. See `internal/database/migrations/READM
 ## Testing Guidance
 
 - Use in-memory SQLite (`Config{Path: ":memory:"}`) for unit tests
-- Use `MockProjectStore` and `MockTokenStore` for isolated testing
 - See `*_test.go` files for comprehensive test patterns
 - Set `MaxOpenConns = 1` for in-memory database tests
 
@@ -227,11 +226,9 @@ Migrations run automatically on `New()`. See `internal/database/migrations/READM
 | `factory.go` | Multi-driver database factory |
 | `factory_postgres.go` | PostgreSQL-specific factory |
 | `factory_mysql.go` | MySQL-specific factory |
-| `models.go` | Data models (Project, Token, AuditEvent) |
+| `models.go` | Data models (Token, AuditEvent) |
 | `project.go` | Project CRUD operations |
 | `token.go` | Token CRUD operations |
 | `audit.go` | Audit event operations |
 | `utils.go` | Helper functions and query utilities |
-| `mock_project.go` | Mock project store for testing |
-| `mock_token.go` | Mock token store for testing |
 | `migrations/` | Database migration files and runner |

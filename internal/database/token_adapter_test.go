@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func TestDBTokenStoreAdapter_UpdateToken_Integration(t *testing.T) {
 	})
 
 	// Create a test project first (required for foreign key constraint)
-	project := Project{
+	project := proxy.Project{
 		ID:        "proj-test",
 		Name:      "Test Project",
 		APIKey:    "sk-test-api-key",
@@ -33,7 +34,7 @@ func TestDBTokenStoreAdapter_UpdateToken_Integration(t *testing.T) {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	err = db.DBCreateProject(context.Background(), project)
+	err = db.CreateProject(context.Background(), project)
 	require.NoError(t, err)
 
 	// Create adapter
