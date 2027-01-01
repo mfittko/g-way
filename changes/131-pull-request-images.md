@@ -1,0 +1,1 @@
+- The image of a pull request has the tag `pr-<number>` in place of the branch name (#131)

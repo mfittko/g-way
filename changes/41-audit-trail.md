@@ -1,2 +1,5 @@
 - Breaking: each answer outside `/v1` has its own `X-Request-ID`. To find events by the ID of the client, use `search`, see [Request ID](docs/deployment/security.md#request-id-and-text-limits) (#41)
 - Breaking: `start_time` and `end_time` of `/manage/audit` must be RFC 3339 times, see [Time Filters](docs/deployment/security.md#time-filters) (#41)
+- Audit events cut long texts of a client, also in the audit file, see [the limits](docs/deployment/security.md#request-id-and-text-limits) (#41)
+- The log entry `request started` has the `X-Request-ID` of the client in the field `client_request_id` (#41)
+- A stop can take up to 45 seconds. The chart and Compose allow this. `docker run` needs `--stop-timeout 45`, see [Single Container](docs/getting-started/installation.md#single-container) (#41)

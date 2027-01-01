@@ -1,2 +1,2 @@
-- Breaking: the server and the admin UI read the client address and the headers of the admin UI only from trusted proxies, see [Client Address](docs/deployment/security.md#client-address) (#41)
+- Breaking: the client address and the headers of the admin UI count only from private addresses or `TRUSTED_PROXIES`, see [Client Address](docs/deployment/security.md#client-address) (#41)
 - The server log has the client address of each [refused management token](docs/deployment/security.md#refused-management-tokens), also for a login in the admin UI (#41)
