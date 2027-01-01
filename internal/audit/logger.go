@@ -42,12 +42,16 @@ type LoggerConfig struct {
 	EnableDatabase bool
 }
 
-// NewLogger creates a new audit logger that writes to the specified file.
+// NewLogger creates a new audit logger that writes to the specified file, to the database, or to both.
 // If createDir is true, it will create parent directories if they don't exist.
-// If a database store is provided, events will also be persisted to the database.
+// Without a file path, events go only to the database. Without both, it returns an error.
 func NewLogger(config LoggerConfig) (*Logger, error) {
+	dbEnabled := config.EnableDatabase && config.DatabaseStore != nil
 	if config.FilePath == "" {
-		return nil, fmt.Errorf("audit log file path cannot be empty")
+		if !dbEnabled {
+			return nil, fmt.Errorf("audit is enabled, but has no target: set AUDIT_LOG_FILE or AUDIT_STORE_IN_DB=true, or turn the audit off with AUDIT_ENABLED=false")
+		}
+		return &Logger{writer: io.Discard, dbStore: config.DatabaseStore, dbEnabled: true}, nil
 	}
 
 	// Create parent directories if needed
@@ -72,7 +76,7 @@ func NewLogger(config LoggerConfig) (*Logger, error) {
 		writer:    file,
 		path:      config.FilePath,
 		dbStore:   config.DatabaseStore,
-		dbEnabled: config.EnableDatabase && config.DatabaseStore != nil,
+		dbEnabled: dbEnabled,
 	}, nil
 }
 
