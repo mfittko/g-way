@@ -16,7 +16,6 @@ func TestStoreErrors_Pages(t *testing.T) {
 	const id = "5f404a1c-0000-4000-8000-000000000000" // contains 404, and the text of a connection error contains the ID
 
 	down := httptest.NewServer(nil)
-	down.Close()
 	answer := func(status int, body string) string {
 		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, body, status) }))
 		t.Cleanup(api.Close)
@@ -31,6 +30,7 @@ func TestStoreErrors_Pages(t *testing.T) {
 		{"no connection", down.URL, 500},
 		{"other server", answer(404, "404 page not found"), 500},
 	}
+	down.Close() // after the other servers start, so none of them gets its port
 	s := &Server{}
 	pages := []struct {
 		name, method string
