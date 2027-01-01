@@ -445,7 +445,7 @@ Endpoints for project and token management with comprehensive lifecycle operatio
 - `POST /manage/projects/{projectId}/tokens/revoke`: Bulk revoke all tokens for project
 
 **Token Management:**
-- `GET /manage/tokens`: List all tokens (supports filtering by project, active status)
+- `GET /manage/tokens`: List all tokens (supports filtering by project with `projectId`)
 - `POST /manage/tokens`: Generate new token (blocked if project inactive)
 - `GET /manage/tokens/{tokenId}`: Get token details
 - `PATCH /manage/tokens/{tokenId}`: Update token (activate/deactivate)

@@ -289,13 +289,38 @@ AUDIT_STORE_IN_DB=true
 
 An unset `AUDIT_LOG_FILE` has the default path. Only an empty value turns the file off. With an empty `AUDIT_LOG_FILE` and `AUDIT_STORE_IN_DB=false`, the audit has no target and the server does not start. To start it, set one of the two targets or `AUDIT_ENABLED=false`.
 
+#### Client Address
+
+The server and the admin UI read `X-Forwarded-For` only if the connection comes from a trusted proxy. By default, the loopback and private addresses are trusted: `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`. The program reads the header from the right and uses the first address that is not a trusted proxy. If all addresses are trusted, it uses the left one. Without the header, it reads `X-Real-IP`. For each other connection, the client address is the address of the connection.
+
+Each trusted proxy must append the address of its client to `X-Forwarded-For` or replace the header. A proxy that only sets `X-Real-IP` passes the `X-Forwarded-For` of the client on, and the client can then state any address.
+
+`TRUSTED_PROXIES` replaces this list, for example `TRUSTED_PROXIES=10.0.0.5,10.1.0.0/16`. Give the server and the admin UI the same value. In the Helm chart, `env.TRUSTED_PROXIES` sets both.
+
+| Setup | What to do |
+|-------|------------|
+| Ingress in the same Kubernetes cluster, and the admin UI of the Helm chart | Nothing in the gateway, if the pods have private addresses. Set `externalTrafficPolicy: Local` on the service of the ingress controller, see below. A cluster with other pod addresses, for example `100.64.0.0/10`, needs `TRUSTED_PROXIES` with the range of the pods. |
+| Load balancer or CDN with public addresses in front | List its ranges and the ranges of the ingress and the admin UI. Otherwise the events contain the address of the load balancer. |
+| Kubernetes service of the type `LoadBalancer` or `NodePort` without an ingress | Set `externalTrafficPolicy: Local`, see below. |
+| Published port of a Docker container without a proxy | Docker can replace the client address with the address of its gateway, for example `172.17.0.1`. List only the admin UI. The events then contain the address of the gateway. For the real address, put a reverse proxy in front and list it too. |
+| Admin UI that reaches the server through a public address | Use the internal address in `ADMIN_UI_API_BASE_URL`. Otherwise a proxy on the way can replace the address of the browser. |
+| Clients in the private network, directly or through an ingress that appends to the header | List only the proxies and the admin UI, for example the range of the pods. |
+
+The default has one limit: a client that reaches the program from a private address can state any address. Kubernetes and Docker can also give a client from the internet a private address, if they replace the source address with the one of a node or a gateway. In these setups, `client_ip` is no evidence until the table is applied. It never gives a right.
+
+From a trusted proxy, the server also reads `X-Admin-Origin`, `X-Forwarded-User-Agent` and `X-Forwarded-Referer`, which the admin UI sends. An ingress forwards these headers of other clients too. The detail `origin` is therefore only a hint and gives no right. Remove the three headers at the ingress of the server if other clients use it.
+
+#### Refused Management Tokens
+
+The server writes the warning `management token refused` with `client_ip` and `request_id` to its log for each wrong management token, also for a failed login in the admin UI. There is no audit event and no limit for these attempts. Use a random token of 32 bytes, and limit the requests to `/manage/` and `/auth/login` at the load balancer.
+
 #### Time Filters
 
 `GET /manage/audit` accepts `start_time` and `end_time` as RFC 3339 times, for example `2026-01-31T12:00:00Z`. Both limits belong to the result. Encode the `+` of an offset as `%2B`. Any other value gets the status 400.
 
 #### Request ID and Text Limits
 
-The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. The filter `request_id` of `/manage/audit` finds the ID of the server: read it from the answer, or use the filter `search` with the ID of the client. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
+The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. The filter `request_id` of `/manage/audit` finds the ID of the server: read it from the answer, or use the filter `search` with the ID of the client. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
 
 #### Privacy and Data Protection
 
@@ -444,7 +469,7 @@ auditLogger, err := audit.NewLogger(auditConfig)
 // Create audit event with request context
 func (s *Server) auditTokenAccess(r *http.Request, tokenID, projectID string, result audit.ResultType) {
     requestID, _ := logging.GetRequestID(r.Context())
-    clientIP := s.getClientIP(r)
+    clientIP := utils.ClientIP(r)
     
     event := audit.NewEvent(audit.ActionTokenAccess, audit.ActorClient, result).
         WithRequestID(requestID).

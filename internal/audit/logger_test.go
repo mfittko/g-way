@@ -475,12 +475,11 @@ func TestLogger_BoundsTexts(t *testing.T) {
 	logger := &Logger{writer: io.Discard, dbStore: store, dbEnabled: true}
 	long := strings.Repeat("ü", 2000)
 	require.NoError(t, logger.Log(NewEvent("a", "b", ResultSuccess).WithProjectID(long).WithRequestID("a\xffb\x00").
-		WithClientIP(long).WithUserAgent(long).WithDetail("count", 7)))
+		WithUserAgent(long).WithDetail("count", 7)))
 
 	event := store.events[0]
 	assert.Equal(t, strings.Repeat("ü", 95), event.ProjectID) // 191 bytes, without half a character
 	assert.Equal(t, "a\uFFFDb\uFFFD", event.RequestID)
-	assert.Equal(t, strings.Repeat("ü", 22), event.ClientIP)
 	assert.Equal(t, map[string]any{
 		"user_agent": strings.Repeat("ü", 512), "count": 7,
 	}, event.Details)

@@ -438,58 +438,6 @@ func TestServer_HandleDashboard_Error(t *testing.T) {
 	}
 }
 
-func TestServer_HandleDashboard_WithHeaders(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	dashboardFile := createTestTemplate(t, "dashboard.html", "<html><body>dashboard</body></html>")
-
-	s := &Server{engine: gin.New()}
-	s.engine.SetFuncMap(template.FuncMap{})
-	s.engine.LoadHTMLGlob(dashboardFile)
-
-	s.engine.GET("/dashboard", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardData: &DashboardData{TotalProjects: 1, TotalTokens: 2, ActiveTokens: 1, ExpiredTokens: 0, TotalRequests: 10, RequestsToday: 5, RequestsThisWeek: 7}}
-		c.Set("apiClient", client)
-		s.handleDashboard(c)
-	})
-
-	// Test with X-Forwarded-For header
-	req, _ := http.NewRequest("GET", "/dashboard", nil)
-	req.Header.Set("X-Forwarded-For", "192.168.1.1,10.0.0.1")
-	req.Header.Set("User-Agent", "Test Browser")
-	req.Header.Set("Referer", "https://example.com")
-	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200 with X-Forwarded-For, got %d", w.Code)
-	}
-}
-
-func TestServer_HandleDashboard_WithRealIP(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	dashboardFile := createTestTemplate(t, "dashboard.html", "<html><body>dashboard</body></html>")
-
-	s := &Server{engine: gin.New()}
-	s.engine.SetFuncMap(template.FuncMap{})
-	s.engine.LoadHTMLGlob(dashboardFile)
-
-	s.engine.GET("/dashboard", func(c *gin.Context) {
-		var client APIClientInterface = &mockAPIClient{DashboardData: &DashboardData{TotalProjects: 1, TotalTokens: 2, ActiveTokens: 1, ExpiredTokens: 0, TotalRequests: 10, RequestsToday: 5, RequestsThisWeek: 7}}
-		c.Set("apiClient", client)
-		s.handleDashboard(c)
-	})
-
-	// Test with X-Real-IP header (when X-Forwarded-For is not present)
-	req, _ := http.NewRequest("GET", "/dashboard", nil)
-	req.Header.Set("X-Real-IP", "192.168.1.100")
-	w := httptest.NewRecorder()
-	s.engine.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200 with X-Real-IP, got %d", w.Code)
-	}
-}
-
 func TestServer_HandleProjectsList(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	projectsFile := createTestTemplate(t, "projects/list.html", "<html><body>projects</body></html>")
@@ -1049,10 +997,6 @@ func TestServer_HandleProjectsCreate(t *testing.T) {
 	form := strings.NewReader("name=New+Project&api_key=key-1234")
 	req, _ := http.NewRequest("POST", "/projects", form)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	// Add headers to exercise forwarding logic
-	req.Header.Set("X-Forwarded-For", "192.168.1.1,10.0.0.1")
-	req.Header.Set("User-Agent", "Test Browser")
-	req.Header.Set("Referer", "https://example.com")
 	w := httptest.NewRecorder()
 	s.engine.ServeHTTP(w, req)
 
@@ -1363,9 +1307,6 @@ func TestServer_HandleProjectsBulkRevoke_NotFound(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	r, _ := http.NewRequest("POST", "/projects/missing/revoke-tokens", nil)
-	// Add headers to exercise forwarding logic
-	r.Header.Set("X-Real-IP", "192.168.1.100")
-	r.Header.Set("Referer", "http://admin.local/projects")
 	s.engine.ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", w.Code)
@@ -1621,7 +1562,7 @@ func TestServer_HandleAuditList_Error(t *testing.T) {
 	}
 }
 
-func TestServer_HandleAuditList_WithHeadersAndFilters(t *testing.T) {
+func TestServer_HandleAuditList_WithFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	_ = os.MkdirAll(filepath.Join(testTemplateDir(), "audit"), 0755)
 	_ = os.WriteFile(filepath.Join(testTemplateDir(), "audit", "list.html"), []byte("<html><body>audit list</body></html>"), 0644)
@@ -1637,9 +1578,8 @@ func TestServer_HandleAuditList_WithHeadersAndFilters(t *testing.T) {
 		s.handleAuditList(c)
 	})
 
-	// Build a query exercising most filters and header forwarding branch
+	// Build a query exercising most filters
 	req, _ := http.NewRequest("GET", "/audit?action=proxy_request&outcome=success&project_id=p1&actor=alice&client_ip=1.2.3.4&request_id=req-1&method=GET&path=/v1/chat&search=foo&start_time=2024-01-01T00:00:00Z&end_time=2024-01-02T00:00:00Z&page=2&page_size=10", nil)
-	req.Header.Set("X-Forwarded-For", "203.0.113.1, 10.0.0.1")
 	w := httptest.NewRecorder()
 	s.engine.ServeHTTP(w, req)
 
