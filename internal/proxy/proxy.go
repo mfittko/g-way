@@ -26,6 +26,7 @@ import (
 	"github.com/mfittko/gway/internal/logging"
 	"github.com/mfittko/gway/internal/middleware"
 	"github.com/mfittko/gway/internal/token"
+	"github.com/mfittko/gway/internal/version"
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -332,7 +333,7 @@ func (p *TransparentProxy) director(req *http.Request) {
 
 	// Add proxy identification headers
 	req.Header.Set("X-Proxy", "llm-proxy")
-	req.Header.Set("X-Proxy-Version", version)
+	req.Header.Set("X-Proxy-Version", version.Version)
 	if pid, ok := req.Context().Value(ctxKeyProjectID).(string); ok {
 		req.Header.Set("X-Proxy-ID", pid)
 	}

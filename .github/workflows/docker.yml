@@ -84,6 +84,7 @@ jobs:
           build-args: |
             POSTGRES_SUPPORT=true
             MYSQL_SUPPORT=true
+            VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -100,6 +101,7 @@ jobs:
           build-args: |
             POSTGRES_SUPPORT=true
             MYSQL_SUPPORT=true
+            VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -116,6 +118,16 @@ jobs:
           make docker-smoke IMAGE=llm-proxy:${{ steps.set_tag.outputs.name }}
         env:
           MANAGEMENT_TOKEN: invented-smoke-test-token
+
+      - name: Check the version on /health
+        run: |
+          test -n "$VERSION"
+          # The container of the smoke test still runs
+          REPORTED=$(curl -sf --max-time 10 http://localhost:8080/health | jq -r .version)
+          echo "Expected version: $VERSION, reported version: $REPORTED"
+          test "$REPORTED" = "$VERSION"
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
 
       - name: Tag and push latest (only after smoke test succeeds)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

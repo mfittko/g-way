@@ -157,6 +157,18 @@ docker pull ghcr.io/mfittko/gway:1.0.0
 docker run --rm ghcr.io/mfittko/gway:1.0.0 --help
 ```
 
+Read the version of a running program on `/health`:
+
+```bash
+# Proxy
+curl -s http://localhost:8080/health | jq -r .version
+
+# Admin UI
+curl -s http://localhost:8081/health | jq -r .admin.version
+```
+
+An image of a version tag reports the version without `v`, for example `1.0.0`. An image of `main` reports `main`, and a program from `make build` reports `dev`. Images up to 0.4.0 always report `0.1.0`. For these images, use the image tag to find the version.
+
 #### Helm Chart
 
 You can view available chart versions in the GitHub Container Registry UI at https://github.com/mfittko/gway/pkgs/container/charts%2Fllm-proxy, or verify a specific version exists:
