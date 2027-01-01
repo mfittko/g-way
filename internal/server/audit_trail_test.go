@@ -63,6 +63,10 @@ func TestAuditTrail_TimeFilters(t *testing.T) {
 		{"both limits are included", "2026-01-31T12:00:00Z", "2026-01-31T12:00:00Z", 1},
 		{"fraction", "2026-01-31T12:00:00.5Z", "", 2},
 		{"offset", "2026-01-31T13:00:00+01:00", "2026-01-31T12:00:00.5Z", 2},
+		{"start in the year 0", "0000-01-01T00:00:00Z", "", 4},
+		{"start in the year 0 in UTC", "0001-01-01T00:00:00+01:00", "", 4},
+		{"end in the year 10000 in UTC", "", "9999-12-31T23:59:59-01:00", 4},
+		{"end rounds up to the year 10000", "", "9999-12-31T23:59:59.9999999Z", 4},
 		{"no RFC 3339 time", "2026-01-31", "", -1},
 		{"invalid end", "", "now", -1},
 	}

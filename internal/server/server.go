@@ -1916,7 +1916,14 @@ func (s *Server) handleAuditEvents(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `{"error":"start_time and end_time must be RFC 3339 times, for example 2026-01-31T12:00:00Z"}`, http.StatusBadRequest)
 				return
 			}
-			*filter = new(parsed.UTC())
+			// The databases accept only the years 1 to 9999 with microseconds. No event is outside this range.
+			parsed = parsed.UTC()
+			if first := time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC); parsed.Before(first) {
+				parsed = first
+			} else if last := time.Date(9999, 12, 31, 23, 59, 59, 999999000, time.UTC); parsed.After(last) {
+				parsed = last
+			}
+			*filter = &parsed
 		}
 	}
 
