@@ -49,10 +49,7 @@ The tokens list shows:
 
 ### Filtering Tokens
 
-Filter the token list by:
-- **Project**: Show tokens for a specific project
-- **Status**: Active, Expired, Revoked, or All
-- **Search**: Find by token ID
+To show only the tokens of one project, open the project and click **View Project Tokens**. The list has no other filter.
 
 ## Generating a Token
 

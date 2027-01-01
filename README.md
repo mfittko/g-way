@@ -103,6 +103,8 @@ MANAGEMENT_TOKEN=your-secure-management-token ./bin/gway
 ### Database Configuration
 The LLM Proxy supports **SQLite** (default), **PostgreSQL**, and **MySQL** as database backends.
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md).
+
 **SQLite (default):**
 - `DB_DRIVER`: Database driver, set to `sqlite` (default)
 - `DATABASE_PATH`: Path to SQLite database file (default `./data/llm-proxy.db`)
@@ -170,7 +172,7 @@ See `docs/issues/done/phase-4-param-cors-whitelist.md` for advanced configuratio
 - `/manage/projects/{projectId}/tokens/revoke` — Bulk token operations
   - `POST` — Revoke all tokens for project
 - `/manage/tokens` — Token lifecycle management
-  - `GET /manage/tokens` — List all tokens (filter by project, active status)
+  - `GET /manage/tokens` — List all tokens (filter by project: `?projectId=<project-id>`)
   - `POST /manage/tokens` — Generate a new token (blocked if project inactive)
 - `/manage/tokens/{tokenId}`
   - `GET` — Get token details
@@ -262,9 +264,9 @@ gway manage token generate --project-id <project-id> --duration 24 --manage-api-
 # Note: Token listing, details, and revocation not yet available in CLI
 # Use direct API calls for these operations:
 
-# List tokens with filtering
+# List tokens of a project
 curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
-  "http://localhost:8080/manage/tokens?project_id=<project-id>&active_only=true"
+  "http://localhost:8080/manage/tokens?projectId=<project-id>"
 
 # Get token details
 curl -H "Authorization: Bearer $MANAGEMENT_TOKEN" \

@@ -165,14 +165,16 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 		return
 	}
 
-	_, encryptor := newTestKey(t)
+	key, encryptor := newTestKey(t)
 	wrongKey, _ := newTestKey(t)
 	execPath, err := os.Executable() // absolute, because child.Dir changes the working directory
 	require.NoError(t, err)
-	for name, tt := range map[string]struct{ key, wantText string }{
-		"wrong key":     {wrongKey, "none of the 1 encrypted provider keys"},
-		"missing key":   {"", "ENCRYPTION_KEY is not set, but the database holds"},
-		"malformed key": {"invented-short-key", "Failed to initialize encryptor - check ENCRYPTION_KEY format"},
+	for name, tt := range map[string]struct{ driver, key, wantText string }{
+		"wrong key":     {"sqlite", wrongKey, "none of the 1 encrypted provider keys"},
+		"missing key":   {"sqlite", "", "ENCRYPTION_KEY is not set, but the database holds"},
+		"malformed key": {"sqlite", "invented-short-key", "Failed to initialize encryptor - check ENCRYPTION_KEY format"},
+		"MySQL": {"mysql", key, `v0.6.0 is the last version with MySQL support. Move the data to PostgreSQL before the next update",` +
+			`"guide":"https://github.com/mfittko/gway/blob/main/docs/database/mysql-to-postgresql.md"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, _ := newSQLiteFixture(t, []string{encryptValue(t, encryptor, "sk-invented")}, nil)
@@ -187,7 +189,7 @@ func TestServerCommand_RefusesToStart(t *testing.T) {
 				"LISTEN_ADDR=127.0.0.1:0",
 				"MANAGEMENT_TOKEN=invented-management-token",
 				"LLM_PROXY_EVENT_BUS=in-memory",
-				"DB_DRIVER=sqlite",
+				"DB_DRIVER=" + tt.driver,
 				"DATABASE_URL=",
 				"DATABASE_PATH=" + path,
 				"REQUIRE_ENCRYPTION_KEY=false",

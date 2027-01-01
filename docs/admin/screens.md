@@ -43,7 +43,6 @@ View all projects with their status and quick actions.
 ![Projects](../assets/screenshots/projects.png)
 
 **Features:**
-- Search and filter projects
 - See active/inactive status
 - Quick access to project actions
 
@@ -80,7 +79,7 @@ View detailed information about a project.
 
 ### Tokens List
 
-View all tokens with filtering options.
+View all tokens, or the tokens of one project.
 
 ![Tokens](../assets/screenshots/tokens.png)
 

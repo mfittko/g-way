@@ -8,7 +8,7 @@ The `database` package provides data persistence for the LLM Proxy. It handles:
 - Token and project CRUD operations
 - Audit event storage and retrieval
 - Database migrations using goose
-- Support for SQLite (default), PostgreSQL, and MySQL
+- Support for SQLite (default), PostgreSQL, and MySQL. v0.6.0 is the last version with MySQL, see [Move From MySQL to PostgreSQL](../../docs/database/mysql-to-postgresql.md)
 - Connection pooling and transaction management
 
 ## Architecture

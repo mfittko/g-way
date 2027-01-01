@@ -17,7 +17,7 @@ The LLM Proxy supports three database backends:
 | Setup Complexity | Zero configuration | Requires server setup | Requires server setup |
 | Scalability | Single instance | Multiple instances | Multiple instances |
 | Concurrent Writes | Limited | Excellent | Excellent |
-| Best For | Development, small deployments | Production, high-traffic | Production, web apps |
+| Best For | Development, small deployments | Production, high-traffic | Existing installations up to v0.6.0 |
 | Build Tag Required | No | Yes (`-tags postgres`) | Yes (`-tags mysql`) |
 | Maintenance | None | Requires DBA knowledge | Requires DBA knowledge |
 | Cloud Managed Options | N/A | RDS, Aurora, Cloud SQL, Azure | RDS, Aurora, Cloud SQL, Azure |
@@ -129,15 +129,7 @@ Special characters in the user name and password need percent-encoding, for exam
 
 ## MySQL
 
-MySQL is recommended for production deployments, especially for teams already familiar with MySQL or using MySQL-based infrastructure.
-
-### When to Use MySQL
-
-- **Production deployments** - Excellent reliability and wide ecosystem
-- **High traffic** - Handles thousands of concurrent connections
-- **Multiple instances** - Required for horizontal scaling
-- **MySQL familiarity** - Team has existing MySQL expertise
-- **MySQL infrastructure** - Already using MySQL for other services
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
 
 ### Configuration
 
@@ -190,7 +182,6 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 - **Read performance**: Excellent with proper indexing
 - **Write performance**: Excellent with connection pooling
 - **Concurrent connections**: Thousands with proper configuration
-- **Recommended**: 100+ requests/second, multiple instances
 
 ### Compatibility
 
@@ -210,7 +201,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 
 ## Migration Between Databases
 
-### SQLite to PostgreSQL or MySQL
+### SQLite to PostgreSQL
 
 1. **Export data from SQLite:**
 
@@ -222,23 +213,14 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 2. **Start target database:**
 
    ```bash
-   # PostgreSQL
    docker compose --profile postgres up -d postgres
-   
-   # MySQL
-   docker compose --profile mysql up -d mysql
    ```
 
 3. **Update configuration:**
 
    ```bash
-   # For PostgreSQL
    export DB_DRIVER=postgres
    export DATABASE_URL=postgres://llmproxy:secret@localhost:5432/llmproxy?sslmode=disable
-   
-   # For MySQL
-   export DB_DRIVER=mysql
-   export DATABASE_URL=llmproxy:secret@tcp(localhost:3306)/llmproxy?parseTime=true
    ```
 
 4. **Start the proxy** (migrations run automatically):
@@ -250,7 +232,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 5. **Import data** (requires SQL syntax adaptation):
 
    ```bash
-   # Note: SQLite, PostgreSQL, and MySQL SQL dialects differ
+   # Note: SQLite and PostgreSQL SQL dialects differ
    # Manual adjustment of exported SQL may be required
    ```
 
@@ -259,7 +241,7 @@ DATABASE_URL=admin@server:password@tcp(server.mysql.database.azure.com:3306)/llm
 - **Schema migrations**: Run automatically on startup for all databases
 - **Data migration**: Manual process, requires SQL dialect conversion
 - **Downtime**: Plan for maintenance window during migration
-- **Build tags**: Ensure binary is built with appropriate tags (`-tags postgres` or `-tags mysql`)
+- **Build tags**: Ensure binary is built with `-tags postgres`
 
 ## Connection Pooling
 

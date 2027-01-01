@@ -77,12 +77,14 @@ func TestStoreErrors_TokenCheck(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			core, logs := observer.New(zapcore.ErrorLevel)
+			projects := new(MockProjectStore)
+			projects.On("GetAPIKeyForProject", mock.Anything, "project-1").Return("key", nil)
 			p, err := NewTransparentProxyWithLogger(ProxyConfig{
 				TargetBaseURL:    "http://provider.invalid",
 				AllowedEndpoints: []string{"/v1/models"},
 				AllowedMethods:   []string{http.MethodGet},
 				RequestTimeout:   50 * time.Millisecond,
-			}, token.NewValidator(tt.store), new(MockProjectStore), zap.New(core))
+			}, token.NewValidator(tt.store), projects, zap.New(core))
 			require.NoError(t, err)
 
 			ctx, cancel := context.WithCancel(context.Background())

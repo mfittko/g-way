@@ -50,7 +50,7 @@ func TestProxy_CacheHitAvoidsTrackingAndAPIKeyLookup(t *testing.T) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer valid-token")
 
-	key := CacheKeyFromRequest(req, "project-1")
+	key := CacheKeyFromRequest(req, "project-1", cfg.TargetBaseURL)
 	p.cache.Set(key, cachedResponse{
 		statusCode: http.StatusOK,
 		headers: http.Header{
@@ -112,7 +112,7 @@ func TestProxy_POSTCacheHitAvoidsTracking(t *testing.T) {
 	// We compute the hash manually to create the cache key
 	sum := sha256.Sum256(reqBody)
 	req1.Header.Set("X-Body-Hash", hex.EncodeToString(sum[:]))
-	key := CacheKeyFromRequest(req1, "project-1")
+	key := CacheKeyFromRequest(req1, "project-1", cfg.TargetBaseURL)
 	p.cache.Set(key, cachedResponse{
 		statusCode: http.StatusOK,
 		headers: http.Header{
@@ -497,7 +497,6 @@ func TestHandler_NoEventWhenTrackingRefusesACacheableRequest(t *testing.T) {
 	upstream := createMockAPIServer(t)
 	defer upstream.Close()
 	p, events := newObservedProxy(t, upstream.URL, true, func(cfg *ProxyConfig) { cfg.HTTPCacheEnabled = true })
-	p.tokenValidator.(*MockTokenValidator).On("ValidateToken", mock.Anything, limitedToken).Return("p1", nil)
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o"}`))
 	req.Header.Set("Authorization", "Bearer "+limitedToken)
 	req.Header.Set("Cache-Control", optIn)

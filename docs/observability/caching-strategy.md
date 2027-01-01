@@ -36,12 +36,12 @@ Redis will be used as the primary cache store for the following reasons:
 A cache key has these parts:
 
 ```
-{hash of method, path and query}|{project ID}|{hash of header values}|body={hash}|ttl={lifetime}
+{hash of method, path and query}|{project ID}|{hash of base URL and header values}|body={hash}|ttl={lifetime}
 ```
 
 1. **Method, path and query**: The query names are sorted. A query that does not parse is used unchanged
 2. **Project ID**: It comes from the validated token, so a project receives only its own entries
-3. **Header values**: The values of `Accept`, `Accept-Encoding` and `Accept-Language`. For `POST` to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, the proxy removes `Accept-Encoding` before the lookup. A response is not cached when a `Vary` line of the upstream names another header or `*`. `Origin` is allowed, because the proxy sets the CORS headers for each request
+3. **Base URL and header values**: The base URL of the provider, so a changed base URL gets no answers of the old provider, and the values of `Accept`, `Accept-Encoding` and `Accept-Language`. For `POST` to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`, the proxy removes `Accept-Encoding` before the lookup. A response is not cached when a `Vary` line of the upstream names another header or `*`. `Origin` is allowed, because the proxy sets the CORS headers for each request
 4. **Body hash**: Only for POST. The proxy computes it and ignores an `X-Body-Hash` header of the client. A chunked body, or a body above `HTTP_CACHE_MAX_OBJECT_BYTES`, has no hash, and the request does not use the cache
 5. **Lifetime**: Only when the client asks for one with `Cache-Control: public, max-age=N` or `s-maxage=N`. Requests without this header never receive such an entry
 

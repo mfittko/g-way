@@ -122,7 +122,7 @@ func TestRedisCache_EntriesAfterRestartAndUpgrade(t *testing.T) {
 	w := first.send(http.MethodGet, "/v1/test", first.newToken("a", 0), nil)
 	require.Equal(t, "Bearer key-a:", w.Body.String())
 
-	second := newCacheFixture(t, upstreamHeader("Cache-Control", optIn), useRedis)
+	second := newCacheFixture(t, upstreamHeader("Cache-Control", optIn), useRedis, func(cfg *ProxyConfig) { cfg.TargetBaseURL = first.proxy.config.TargetBaseURL })
 	w = second.send(http.MethodGet, "/v1/test", second.newToken("a", 0), nil)
 	require.Equal(t, "hit", w.Header().Get("X-PROXY-CACHE"))
 	require.Equal(t, "Bearer key-a:", w.Body.String())
@@ -135,4 +135,13 @@ func TestRedisCache_EntriesAfterRestartAndUpgrade(t *testing.T) {
 
 	mr.FastForward(2 * time.Minute)
 	require.Empty(t, mr.Keys(), "every entry ends with its TTL")
+}
+
+func TestRedisCache_NoAnswerOfAnotherBaseURL(t *testing.T) {
+	mr := miniredis.RunT(t)
+	for range 2 { // each fixture has its own provider address
+		f := newCacheFixture(t, upstreamHeader("Cache-Control", optIn), func(cfg *ProxyConfig) { cfg.RedisCacheURL = "redis://" + mr.Addr() })
+		require.Equal(t, "stored", f.send(http.MethodGet, "/v1/test", f.newToken("a", 0), nil).Header().Get("X-PROXY-CACHE"))
+		require.Equal(t, int32(1), f.upstream.Load())
+	}
 }

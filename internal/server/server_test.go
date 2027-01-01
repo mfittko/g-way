@@ -576,11 +576,11 @@ func TestServer_New_WithDependencyInjection_ConfigAndFallback(t *testing.T) {
 		RequestTimeout:     30 * time.Second,
 		APIConfigPath:      "/non/existent/path.yaml", // triggers fallback branch
 		DefaultAPIProvider: "openai",
-		OpenAIAPIURL:       "https://api.openai.com",
+		OpenAIAPIURL:       "http://127.0.0.1:1",
 		EventBusBackend:    "in-memory",
 	}
 
-	ts := &mockTokenStore{}
+	ts := &activeTokenStore{}
 	ps := &mockProjectStore{}
 
 	srv, err := New(cfg, ts, ps)
@@ -599,11 +599,12 @@ func TestServer_New_WithDependencyInjection_ConfigAndFallback(t *testing.T) {
 
 	// Test that a /v1/ route is registered (OpenAI fallback branch)
 	req := httptest.NewRequest("GET", "/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
 	rr := httptest.NewRecorder()
 	srv.server.Handler.ServeHTTP(rr, req)
-	// Should not be 404 (route exists, even if auth fails)
-	if rr.Code == http.StatusNotFound {
-		t.Errorf("Expected /v1/models to be registered, got 404")
+	// Nothing listens on the address of the provider.
+	if rr.Code != http.StatusBadGateway {
+		t.Errorf("Expected 502 for the allowed path /v1/models, got %d", rr.Code)
 	}
 
 	// Now test with a valid config file (config branch)
@@ -620,7 +621,7 @@ func TestServer_New_WithDependencyInjection_ConfigAndFallback(t *testing.T) {
 default_api: test_api
 apis:
   test_api:
-    base_url: https://api.example.com
+    base_url: http://127.0.0.1:1
     allowed_endpoints:
       - /v1/test
     allowed_methods:
@@ -655,10 +656,11 @@ apis:
 		t.Fatalf("initializeAPIRoutes (config branch) failed: %v", err)
 	}
 	req2 := httptest.NewRequest("GET", "/v1/test", nil)
+	req2.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
 	rr2 := httptest.NewRecorder()
 	srv2.server.Handler.ServeHTTP(rr2, req2)
-	if rr2.Code == http.StatusNotFound {
-		t.Errorf("Expected /v1/test to be registered, got 404")
+	if rr2.Code != http.StatusBadGateway {
+		t.Errorf("Expected 502 for the allowed path /v1/test, got %d", rr2.Code)
 	}
 }
 
@@ -1426,7 +1428,7 @@ func TestInitializeAPIRoutes_FallbackToDefaultWhenProviderMissing(t *testing.T) 
 default_api: test_api
 apis:
   test_api:
-    base_url: https://api.example.com
+    base_url: http://127.0.0.1:1
     allowed_endpoints:
       - /v1/test
     allowed_methods:
@@ -1438,7 +1440,7 @@ apis:
 	_ = tmpFile.Close()
 
 	cfg := &config.Config{ListenAddr: ":0", RequestTimeout: time.Second, APIConfigPath: tmpFile.Name(), DefaultAPIProvider: "missing_api", EventBusBackend: "in-memory"}
-	srv, err := New(cfg, &mockTokenStore{}, &mockProjectStore{})
+	srv, err := New(cfg, activeTokenStore{}, &mockProjectStore{})
 	require.NoError(t, err)
 	if err := srv.initializeAPIRoutes(); err != nil {
 		t.Fatalf("initializeAPIRoutes failed: %v", err)
@@ -1446,10 +1448,12 @@ apis:
 
 	// Verify the route from default provider exists
 	req := httptest.NewRequest("GET", "/v1/test", nil)
+	req.Header.Set("Authorization", "Bearer sk-AAAAAAAAAAAAAAAAAAAAAA")
 	rr := httptest.NewRecorder()
 	srv.server.Handler.ServeHTTP(rr, req)
-	if rr.Code == http.StatusNotFound {
-		t.Fatalf("expected /v1/test to be registered via default provider fallback")
+	// Nothing listens on the address of the provider.
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for /v1/test of the default provider, got %d", rr.Code)
 	}
 }
 

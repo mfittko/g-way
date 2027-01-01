@@ -17,7 +17,7 @@ Deploy LLM Proxy to Kubernetes using the official Helm chart. The chart supports
 
 - **SQLite** for single-instance deployments (development/testing)
 - **PostgreSQL** for production (external or in-cluster)
-- **MySQL** for production (external or in-cluster)
+- **MySQL** for existing installations up to v0.6.0 (external or in-cluster)
 - **Redis** for event bus and caching (external)
 - **Ingress** for external access with TLS
 - **Horizontal Pod Autoscaler (HPA)** for automatic scaling
@@ -98,6 +98,8 @@ Pre-built images from `ghcr.io/mfittko/gway` include PostgreSQL support by defau
 
 ### 2b. MySQL (External, Production)
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](../database/mysql-to-postgresql.md).
+
 Production deployment with external MySQL:
 
 ```bash
@@ -112,7 +114,7 @@ kubectl create secret generic llm-proxy-db \
 # Deploy with external MySQL
 helm install llm-proxy deploy/helm/llm-proxy \
   --set image.repository=your-registry/llm-proxy \
-  --set image.tag=1.0.0 \
+  --set image.tag=0.6.0 \
   --set secrets.managementToken.existingSecret.name=llm-proxy-secrets \
   --set secrets.databaseUrl.existingSecret.name=llm-proxy-db \
   --set env.DB_DRIVER=mysql
@@ -120,7 +122,7 @@ helm install llm-proxy deploy/helm/llm-proxy \
 
 **Important**: If building images yourself, ensure MySQL support is enabled:
 ```bash
-docker build --build-arg MYSQL_SUPPORT=true -t your-registry/llm-proxy:1.0.0 .
+docker build --build-arg MYSQL_SUPPORT=true -t your-registry/llm-proxy:0.6.0 .
 ```
 Pre-built images from `ghcr.io/mfittko/gway` include MySQL support by default.
 

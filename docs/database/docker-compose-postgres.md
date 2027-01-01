@@ -66,6 +66,8 @@ PostgreSQL support not compiled in; build with -tags postgres to enable
 
 The llm-proxy supports SQLite (default), PostgreSQL, and MySQL as database backends. This guide explains how to run the PostgreSQL setup using Docker Compose.
 
+> **v0.6.0 is the last version with MySQL.** Use PostgreSQL for a new installation. For an existing one, see [Move From MySQL to PostgreSQL](mysql-to-postgresql.md).
+
 **⚠️ Important for Production:**
 - The Docker Compose PostgreSQL setup is intended for **development and testing only**
 - For production high-availability (HA) deployments, use an external managed PostgreSQL service:

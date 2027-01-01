@@ -8,6 +8,52 @@ New entries go to a file in [`changes/`](changes/README.md). A release moves the
 
 ---
 
+## v0.6.0 (January 01, 2027)
+
+### Changed
+
+- The image of a pull request has the tag `pr-<number>` in place of the branch name (#131)
+- Breaking: `GET /manage/tokens` answers 400 to an empty `projectId` and to other parameters such as `project_id`, see [Query Parameters](docs/guides/token-management.md#query-parameters) (#132)
+- v0.6.0 is the last version with MySQL. Before the next update, move your data, see [Move From MySQL to PostgreSQL](docs/database/mysql-to-postgresql.md) (#135)
+- With MySQL, set the image tag to `0.6.0` until you move your data, because `latest` changes with each merge to `main` (#135)
+- With `DB_DRIVER=mysql`, the server logs a warning at each start, because v0.6.0 is the last version with MySQL (#135)
+- Breaking: each answer outside `/v1` has its own `X-Request-ID`. To find events by the ID of the client, use `search`, see [Request ID](docs/deployment/security.md#request-id-and-text-limits) (#41)
+- Breaking: `start_time` and `end_time` of `/manage/audit` must be RFC 3339 times, see [Time Filters](docs/deployment/security.md#time-filters) (#41)
+- Audit events cut long texts of a client, also in the audit file, see [the limits](docs/deployment/security.md#request-id-and-text-limits) (#41)
+- The log entry `request started` has the `X-Request-ID` of the client in the field `client_request_id` (#41)
+- A stop can take up to 45 seconds. The chart and Compose allow this. `docker run` needs `--stop-timeout 45`, see [Single Container](docs/getting-started/installation.md#single-container) (#41)
+- Breaking: the client address and the headers of the admin UI count only from private addresses or `TRUSTED_PROXIES`, see [Client Address](docs/deployment/security.md#client-address) (#41)
+- The server log has the client address of each [refused management token](docs/deployment/security.md#refused-management-tokens), also for a login in the admin UI (#41)
+- Breaking: `/v1/` checks the token before path, method, parameters and origin, so a bad token gets 401, a used-up one 429, see [the order](docs/guides/api-configuration.md#order-of-the-checks) (#43)
+- Breaking: a request of an inactive project gets 403 `project_inactive` also for a denied path, method, body or origin (#43)
+- Requests that the proxy refuses for an inactive project, a failed project check or a failed read of the provider key publish no event (#43)
+- A limited token of an inactive project gets 403 and an audit event for each request, because refused requests no longer use up its limit (#43)
+- The metrics and traces show the project of a request with a denied path, method, model or origin (#43)
+- After the update, the Redis cache starts empty, because its keys now contain the base URL (#43)
+- New tokens hold 128 random bits. Replace older tokens if others could read your database, token lists or logs, see [the steps](docs/security/encryption.md#tokens-from-earlier-versions) (#48)
+- With `ENCRYPTION_KEY`, the Management API and the admin UI show `****` in place of the token hash (#48)
+- The dialogs that revoke or reactivate a token show the token ID and the project (#48)
+- The log entry `token created` has the field `token_id` and no longer a part of the token (#48)
+
+### Fixed
+
+- Breaking: an empty `AUDIT_LOG_FILE` turns only the file off, and the events go to the database. To turn the audit off, set `AUDIT_ENABLED=false` (#124)
+- Breaking: the server does not start with an empty `AUDIT_LOG_FILE` and `AUDIT_STORE_IN_DB=false`, see [Enabling and Disabling](docs/deployment/security.md#enabling-and-disabling) (#124)
+- The time filters of `/manage/audit` work on PostgreSQL and MySQL (#41)
+- Long or invalid texts of a client no longer keep an event out of the audit trail on PostgreSQL and MySQL (#41)
+- Requests that finish during a shutdown keep their audit events, usage counts and cache counts (#41)
+- The server log has the cause of a failed project check (#41)
+- MySQL stores the audit events of denied and failed `/v1` requests. It refused them until now, and they are only in the audit file (#41)
+- An audit event goes to the database also if the audit file cannot be written (#41)
+- The audit trail has the address of the browser for each request of the admin UI, also without a reverse proxy (#41)
+- A request without a valid token can no longer make the proxy read its body (#43)
+- A refusal for an inactive project, a failed project check or a failed read of the provider key does not count against the limit of the token (#43)
+- A Redis cache no longer returns answers of the old provider after a change of `base_url` (#43)
+- The proxy publishes the event of a request whose provider answers with its own `X-PROXY-CACHE: hit` header (#43)
+- The proxy publishes the event of a request whose answer ends in the middle, for example when the client leaves during a stream (#43)
+- The file event log no longer estimates the tokens of a stream without `data: [DONE]` and without reported usage (#43)
+- Breaking: the dispatcher follows no redirect and sends no events until the endpoint is the final address, see [Event Loss](docs/guides/troubleshooting.md#event-loss) (#80)
+
 ## v0.5.0 (January 01, 2027)
 
 ### Changed

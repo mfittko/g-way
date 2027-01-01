@@ -274,9 +274,7 @@ func (p *TransparentProxy) MetricsMiddleware() Middleware {
 			ctx := clientCtx
 			var span trace.Span // nil when the spans are off
 			if p.requestMetrics != nil {
-				if route, ok := p.isEndpointAllowed(r.URL); ok {
-					info.route = route
-				}
+				info.route = p.upstream.route(r.URL) // authenticate replaces it with the route of the project
 				p.requestMetrics.running.Inc()
 				if p.tracer != nil {
 					ctx, span = p.startRequestSpan(r, info.route)

@@ -115,7 +115,7 @@ sequenceDiagram
 
 ## Event Schema
 
-The `Event` struct captures HTTP request/response data for observability. A request that ends before token validation succeeds publishes no event.
+The `Event` struct captures HTTP request/response data for observability. Only a request that the proxy sends to the provider publishes an event.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -130,7 +130,7 @@ The `Event` struct captures HTTP request/response data for observability. A requ
 | `ResponseHeaders` | `http.Header` | Response headers |
 | `ProjectID` | `string` | Project of the caller |
 | `TokenID` | `string` | Obfuscated token, never the raw token |
-| `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only, empty for a denied request |
+| `Model` | `string` | Model that the request names, cut to at most 256 bytes; set for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` only |
 | `ImageInputs` | `int` | Number of image inputs in the request; set under the same conditions as `Model` |
 | `StreamID` | `string` | Redis message ID, empty for the in-memory bus; never part of the JSON |
 
