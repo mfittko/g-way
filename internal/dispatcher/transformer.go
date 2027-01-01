@@ -205,6 +205,7 @@ func (t *DefaultEventTransformer) Transform(evt eventbus.Event) (*EventPayload, 
 			"token_id":     evt.TokenID,
 			"model":        evt.Model,
 			"image_inputs": evt.ImageInputs,
+			"incomplete":   evt.Incomplete,
 		},
 	}
 
