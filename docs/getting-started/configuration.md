@@ -353,6 +353,22 @@ Both endpoints expose the same core metrics (uptime, requests, errors, cache sta
 
 The server does not start with an invalid `MODEL_PRICES`. Correct the entry that the error names, or remove the variable. [Estimated Cost](../observability/instrumentation.md#estimated-cost) describes the price list, the override and what the estimate leaves out.
 
+### Traces
+
+The proxy sends traces over OTLP/HTTP when one of the two endpoints is set. The OpenTelemetry SDK reads its standard variables, and the proxy has no variable of its own.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | Address of the collector with its scheme, for example `http://otel-collector:4318` |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | Full address for the traces, used without a change |
+| `OTEL_EXPORTER_OTLP_HEADERS` | empty | Headers for the collector, for example a login. Treat the value as a secret. |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_always_on` | Which requests have a trace. The Helm chart sets `always_on`. |
+| `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `llm-proxy`, empty | Name and attributes of the service |
+
+Each endpoint must be an `http` or `https` URL with a host. With any other value, for example `collector:4318`, the proxy logs an error and sends no traces.
+
+`OTEL_SDK_DISABLED` and `OTEL_TRACES_EXPORTER` have no effect. To turn the traces off, remove the endpoint. The [Instrumentation Guide](../observability/instrumentation.md#traces) describes the setup, the spans, the sampling and the links from Grafana logs.
+
 ## Example Configuration Files
 
 ### Minimal `.env`

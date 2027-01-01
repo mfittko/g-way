@@ -149,7 +149,7 @@ Other keys of the provider's usage object, such as `prompt_tokens_details`, stay
 
 ### Usage of Streamed Chat Completions
 
-OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled or `ENABLE_PROJECT_METRICS=true`, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. The file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
+OpenAI reports the usage of a stream only when the request sets `stream_options.include_usage: true`. With observability enabled, `ENABLE_PROJECT_METRICS=true` or [traces](#traces) on, the proxy adds this option to a `/v1/chat/completions` request with `"stream": true` that does not set `include_usage`. The client then receives one more chunk with empty `choices` before `data: [DONE]`, which the OpenAI SDKs accept. An explicit `include_usage: false` stays. The file event log of the server then has an estimate in `token_usage`, and the dispatcher payload has no token counts. `RequestBody` in the event shows the body that the client sent.
 
 The usage is in the last chunk of a stream. When an uncompressed event stream is longer than the response capture limit, the event also keeps the last 16 KB of the stream. If bytes between the two parts were dropped, the SSE comment line `: response truncated by llm-proxy` marks the gap. The merged output of such a stream has the provider's usage, but it lacks the text of the dropped middle. A stream that stays compressed, for example on a path that keeps its encoding such as `/v1/messages`, has no such tail. If it is longer than the capture limit, it loses its usage.
 
@@ -644,6 +644,127 @@ Import the dashboard into Grafana and configure it to use your Prometheus dataso
 - Metrics are in-memory and reset on server restart
 - Both JSON and Prometheus endpoints can be used simultaneously
 - No secrets are exposed in metrics output
+
+## Traces
+
+The proxy can send traces to any collector or backend that accepts OTLP over HTTP, for example an OpenTelemetry Collector or Grafana Tempo. A trace shows for one request whether the time was spent in the proxy or at the provider. The traces need no project metrics, event bus or dispatcher.
+
+### Setup
+
+Set the address of the collector with its scheme and restart the proxy. The port for OTLP over HTTP is 4318 by convention. Each endpoint must be an `http` or `https` URL with a host. With any other value, for example `collector:4318`, the proxy logs an error and sends no traces.
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+OTEL_TRACES_SAMPLER=always_on
+# Only if the collector needs a login. A space in a value is %20.
+OTEL_EXPORTER_OTLP_HEADERS="authorization=Basic%20<credentials>"
+```
+
+In Kubernetes, use the [`otel` values of the Helm chart](../deployment/helm.md#traces).
+
+The OpenTelemetry SDK reads the [standard variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/). The most important ones are:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | Address of the collector. The proxy adds `/v1/traces`. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | Full address for the traces, used without a change. It wins over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | empty | Headers for the collector in the form `name=value,name=value` |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_always_on` | See [Sampling](#sampling). The Helm chart sets `always_on`. |
+| `OTEL_SERVICE_NAME` | `llm-proxy` | Name of the service in the backend. The Helm chart sets the full name of the release. |
+| `OTEL_RESOURCE_ATTRIBUTES` | empty | More attributes in the form `name=value,name=value`. The proxy sets `service.instance.id` to its host name, which is the pod name in Kubernetes. A value in this variable wins. |
+
+Without one of the two endpoints, the proxy sends no traces, and its log lines have no `trace_id`. To turn the traces off, remove the endpoint. The Go SDK does not support these two variables:
+
+- `OTEL_SDK_DISABLED` has no effect.
+- `OTEL_TRACES_EXPORTER` has no effect, also with the value `none`.
+
+The proxy does not support OTLP over gRPC, which uses port 4317 by convention.
+
+A slow or missing collector does not delay requests. The proxy keeps up to 2048 waiting spans and drops new ones when this queue is full. A failed export writes the log line `OpenTelemetry error` with the answer of the collector and without the configured headers. When the proxy stops, it waits up to 5 seconds for the last export. A crash loses the waiting spans and the spans of running streams.
+
+With traces on, the proxy adds `stream_options.include_usage: true` to a streamed chat completion that does not set it. The client then receives [one more chunk](#usage-of-streamed-chat-completions).
+
+### Spans
+
+Each request to `/v1/` has one request span. A request that reaches the provider also has a provider span inside of it. The time of the request span outside the provider span is the time in the proxy.
+
+| Span | Kind | End |
+|------|------|-----|
+| `POST /v1/chat/completions`: method and matching entry of `allowed_endpoints` | server | The last byte to the client, or the abort |
+| `chat gpt-4o`: operation and model. For a path without a model, the name is the one of the request span. | client | The last byte from the provider, or the abort |
+
+| Attribute of the request span | Value |
+|-------------------------------|-------|
+| `http.request.method` | The method. `_OTHER` for a method that is not allowed. |
+| `http.route` | As the label [`route`](#request-metrics-by-project-and-model). `other` for a denied path. |
+| `http.response.status_code` | The status that the client received |
+| `llm_proxy.project.id` | The project ID. Missing when the proxy refuses the request before or during the token check. |
+| `llm_proxy.source` | Who answered: `provider`, `proxy` or `cache` |
+| `llm_proxy.request.id` | The request ID, which is also in the log lines and events. Missing when the declared length of the body is above `MAX_REQUEST_SIZE`. |
+| `llm_proxy.client_aborted` | `true` when the client left before the end. Otherwise missing. |
+
+| Attribute of the provider span | Value |
+|--------------------------------|-------|
+| `gen_ai.operation.name` | `chat`, `text_completion` or `embeddings`. Missing for other paths. |
+| `gen_ai.provider.name` | Name of the provider in `api_providers.yaml` |
+| `gen_ai.request.model` | As the label [`model`](#request-metrics-by-project-and-model). `other` for a name that the provider did not accept yet. |
+| `gen_ai.usage.input_tokens` | All input tokens, cached ones included |
+| `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens` | The input tokens that the provider read from its cache or wrote to it |
+| `gen_ai.usage.output_tokens` | Output tokens, reasoning tokens included |
+| `http.response.status_code` | The status of the provider. Missing without an answer. |
+
+The token counts follow the rules of the [project metrics](#request-metrics-by-project-and-model). A count of 0 is missing. The OpenTelemetry conventions for generative AI have the status Development, so the `gen_ai` names can change in a later version.
+
+- The provider span has the status Error when the provider answers with 400 or above, does not answer, or ends the answer in the middle.
+- The request span has the status Error for a 5xx status and for an answer that the provider or the proxy ends in the middle.
+- An abort of the client alone does not set the status Error. The usage is then missing, because the provider does not report it.
+- When the client leaves before the provider answers, the request span has `llm_proxy.client_aborted` and the status code of the answer of the proxy, for example 400, 401, 408, 502 or 503. A 5xx answer still sets the status Error.
+- For an answer that ends in the middle, both spans have an event with the text `net/http: abort Handler`. The proxy ends such a request in this way. It is no crash.
+
+A span never contains a prompt, an answer, a provider key, a proxy token, the raw path, the query or the address of the client. There is no setting to add them.
+
+### Trace Headers
+
+| Header | From the client | To the provider |
+|--------|-----------------|-----------------|
+| `traceparent` | Continues the trace of the client when traces are on. Otherwise ignored. | Removed |
+| `tracestate` | Ignored | Removed |
+| `baggage` | Ignored. It never enters a span, a label or a log line. | Removed |
+
+A request without a valid `traceparent` starts a new trace. The provider receives no trace context, also when traces are on.
+
+### Sampling
+
+| `OTEL_TRACES_SAMPLER` | Effect |
+|-----------------------|--------|
+| `always_on` | Every request has a trace. The proxy ignores the sampling flag of the client and keeps its trace ID. |
+| `traceidratio` | The proxy alone decides. `OTEL_TRACES_SAMPLER_ARG=0.1` keeps 10 percent of the traces. |
+| `parentbased_traceidratio` | The flag of the client decides. The ratio applies to requests without a valid `traceparent`. |
+| not set | The flag of the client decides. Requests without a valid `traceparent` have a trace. |
+
+A collector can sample by result, for example to keep all errors.
+
+### From a Log Line to a Trace in Grafana
+
+With traces on, the log lines of requests to `/v1/` that have a `request_id` also have the `trace_id`. At the level `info`, the proxy writes such a line only for a failed request to `/v1/`. The log lines of the management API have no `trace_id`. With a sampler that drops traces, a line can have the ID of a trace that the backend does not have.
+
+With Loki for the logs and Tempo for the traces, add a derived field to the Loki data source. The proxy must use `LOG_FORMAT=json`.
+
+```yaml
+apiVersion: 1
+datasources:
+  - name: Loki
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: trace_id
+          matcherRegex: '"trace_id":"(\w+)"'
+          url: '$${__value.raw}'
+          datasourceUid: tempo # the uid of the Tempo data source
+```
+
+The log line then has a link that opens the trace. The `$$` is the escape for `$` in a provisioning file. In the user interface of Grafana, write `${__value.raw}`.
 
 ## Important: In-Memory vs. Redis Event Bus
 
