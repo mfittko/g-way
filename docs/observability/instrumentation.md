@@ -478,7 +478,7 @@ The Prometheus endpoint exposes the following metrics:
 | `name` | The current name of the project. Two projects can have the same name. |
 | `model` | The requested model name, after the provider answered it with a 2xx status once since the start. Every other name is `other`. The proxy keeps at most 100 names. `none` when the proxy did not read a model, for example for a cache hit. |
 | `route` | The matching entry of `allowed_endpoints`, for example `/v1/files/*`. `other` for a denied path. |
-| `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit. `canceled` when the client does, or when the client stops reading until the idle limit ends the answer. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
+| `status` | The HTTP status code. `broken` when the provider or the proxy ends an answer in the middle, for example at the idle limit or when the request body does not arrive within `REQUEST_TIMEOUT`. `canceled` when the client does, or when a client with a complete request body stops reading until the idle limit ends the answer. A cached answer always keeps its HTTP status. A client that leaves before the answer header has the value `408` with the source `proxy`, and the request counts in `llm_proxy_errors_total`. |
 | `source` | Who answered: `provider`, `proxy` or `cache`. |
 | `type` | `input`, `cached_input`, `cache_write` or `output`. The types do not overlap, so their sum is the total. `output` includes reasoning tokens. |
 
@@ -717,7 +717,7 @@ Each request to `/v1/` has one request span. A request that reaches the provider
 | `llm_proxy.project.id` | The project ID. Missing when the proxy refuses the request before or during the token check. |
 | `llm_proxy.source` | Who answered: `provider`, `proxy` or `cache` |
 | `llm_proxy.request.id` | The request ID, which is also in the log lines and events. Missing when the declared length of the body is above `MAX_REQUEST_SIZE`. |
-| `llm_proxy.client_aborted` | `true` when the client left before the end. Otherwise missing. |
+| `llm_proxy.client_aborted` | `true` when the client left before the end, or when a client with a complete request body stopped reading until the idle limit ended the answer. A cached answer can also have it when the request body does not arrive within `REQUEST_TIMEOUT`. Otherwise missing. |
 
 | Attribute of the provider span | Value |
 |--------------------------------|-------|
