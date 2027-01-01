@@ -56,6 +56,11 @@ func TestCalculateExpiration(t *testing.T) {
 			if diff < -1*time.Second || diff > 1*time.Second {
 				t.Errorf("CalculateExpiration() time = %v, want approximately %v (diff: %v)", *expiration, expected, diff)
 			}
+
+			// Compare the location itself: on a computer in UTC, time.Local has the same zone name
+			if expiration.Location() != time.UTC {
+				t.Errorf("CalculateExpiration() location = %v, want time.UTC", expiration.Location())
+			}
 		})
 	}
 }
