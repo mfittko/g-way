@@ -191,6 +191,7 @@ The proxy exposes cache metrics via `Metrics()`:
 | 404 `endpoint_not_found` | Path not in the allowlist | Verify AllowedEndpoints |
 | 413 `request_too_large` | Body larger than MaxRequestSize | Send a smaller body or raise `MAX_REQUEST_SIZE` |
 | 502 Bad Gateway | Upstream API unreachable, or no header from an HTTP/2 upstream within ResponseHeaderTimeout | Check network and TargetBaseURL, and remove or raise `timeouts.response_header` |
+| 503 `service_unavailable` | The database returned an error or did not answer during the check of the token or the project | Token check: read the field `error` in the server log. Project check: read `details.error` of the audit event `proxy_request` with the reason `service_unavailable`. See [Database Failures](../../docs/guides/troubleshooting.md#database-failures) |
 | 504 `timeout` | No response data within RequestTimeout, or no header from an HTTP/1.1 upstream within ResponseHeaderTimeout | Raise `timeouts.request`, and remove or raise `timeouts.response_header` |
 | Cache not working | Cache disabled or misconfigured | Verify HTTPCacheEnabled and backend config |
 

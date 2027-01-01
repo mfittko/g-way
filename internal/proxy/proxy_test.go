@@ -727,7 +727,7 @@ func TestTransparentProxy_ErrorHandler(t *testing.T) {
 		{"generic error", nil, errors.New("fail"), http.StatusBadGateway, "Proxy error"},
 		{"deadline exceeded", nil, context.DeadlineExceeded, http.StatusGatewayTimeout, "Request timeout"},
 		{"canceled", nil, context.Canceled, http.StatusRequestTimeout, "Request canceled"},
-		{"validation error", errors.New("validation fail"), errors.New("fail"), http.StatusUnauthorized, "Invalid token"},
+		{"validation error", errors.New("validation fail"), errors.New("fail"), http.StatusServiceUnavailable, "Service temporarily unavailable"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -762,7 +762,7 @@ func TestTransparentProxy_HandleValidationError(t *testing.T) {
 		{"inactive", token.ErrTokenInactive, http.StatusUnauthorized, "token_inactive", "Token is inactive"},
 		{"expired", token.ErrTokenExpired, http.StatusUnauthorized, "token_expired", "Token has expired"},
 		{"rate limit", token.ErrTokenRateLimit, http.StatusTooManyRequests, "rate_limit_exceeded", "Rate limit exceeded"},
-		{"default", errors.New("other"), http.StatusUnauthorized, "invalid_token", "Invalid token"},
+		{"default", errors.New("other"), http.StatusServiceUnavailable, "service_unavailable", "Service temporarily unavailable"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1743,7 +1743,7 @@ func TestTransparentProxy_Handler_ErrorAndEdgeCases(t *testing.T) {
 			path:    "/v1/completions",
 			headers: map[string]string{"Authorization": "Bearer badtoken"},
 			validator: func(v *MockTokenValidator) {
-				v.On("ValidateTokenWithTracking", mock.Anything, "badtoken").Return("", errors.New("invalid token")).Once()
+				v.On("ValidateTokenWithTracking", mock.Anything, "badtoken").Return("", token.ErrInvalidTokenFormat).Once()
 			},
 			store: func(s *MockProjectStore) {},
 			config: ProxyConfig{
@@ -2008,7 +2008,7 @@ func TestHandler_EventCarriesCallerIdentity(t *testing.T) {
 	}{
 		{"valid token", nil, true, http.StatusOK},
 		{"inactive project", nil, false, http.StatusForbidden},
-		{"invalid token", errors.New("unknown"), true, http.StatusUnauthorized},
+		{"invalid token", token.ErrTokenNotFound, true, http.StatusUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2092,7 +2092,7 @@ func newObservedProxy(t *testing.T, upstreamURL string, enabled bool, configure 
 	validator := new(MockTokenValidator)
 	validator.On("ValidateTokenWithTracking", mock.Anything, observedToken).Return("p1", nil)
 	validator.On("ValidateTokenWithTracking", mock.Anything, limitedToken).Return("", token.ErrTokenRateLimit)
-	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", errors.New("unknown"))
+	validator.On("ValidateTokenWithTracking", mock.Anything, mock.Anything).Return("", token.ErrTokenNotFound)
 	validator.On("ValidateToken", mock.Anything, observedToken).Return("p1", nil) // cache hits
 	store := new(MockProjectStore)
 	store.On("GetAPIKeyForProject", mock.Anything, "p1").Return("upstream-key", nil)

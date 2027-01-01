@@ -15,7 +15,7 @@ import (
 
 var (
 	// ErrTokenNotFound is returned when a token is not found.
-	ErrTokenNotFound = errors.New("token not found")
+	ErrTokenNotFound = token.ErrTokenNotFound
 	// ErrTokenExists is returned when a token already exists.
 	ErrTokenExists = errors.New("token already exists")
 )
@@ -80,7 +80,9 @@ func (d *DB) GetTokenByID(ctx context.Context, id string) (Token, error) {
 		&token.CacheHitCount,
 	)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		// PostgreSQL answers with a code of class 22 for an ID that is no UUID. No token has such an ID.
+		var pgErr interface{ SQLState() string }
+		if errors.Is(err, sql.ErrNoRows) || errors.As(err, &pgErr) && strings.HasPrefix(pgErr.SQLState(), "22") {
 			return Token{}, ErrTokenNotFound
 		}
 		return Token{}, fmt.Errorf("failed to get token: %w", err)
@@ -455,9 +457,6 @@ func NewDBTokenStoreAdapter(db *DB) *DBTokenStoreAdapter {
 func (a *DBTokenStoreAdapter) GetTokenByID(ctx context.Context, id string) (token.TokenData, error) {
 	dbToken, err := a.db.GetTokenByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, ErrTokenNotFound) {
-			return token.TokenData{}, token.ErrTokenNotFound
-		}
 		return token.TokenData{}, err
 	}
 	return ExportTokenData(dbToken), nil
@@ -466,9 +465,6 @@ func (a *DBTokenStoreAdapter) GetTokenByID(ctx context.Context, id string) (toke
 func (a *DBTokenStoreAdapter) GetTokenByToken(ctx context.Context, tokenString string) (token.TokenData, error) {
 	dbToken, err := a.db.GetTokenByToken(ctx, tokenString)
 	if err != nil {
-		if errors.Is(err, ErrTokenNotFound) {
-			return token.TokenData{}, token.ErrTokenNotFound
-		}
 		return token.TokenData{}, err
 	}
 	return ExportTokenData(dbToken), nil
