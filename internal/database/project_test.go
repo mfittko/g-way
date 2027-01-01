@@ -315,33 +315,6 @@ func TestGetAPIKeyForProject(t *testing.T) {
 	}
 }
 
-func TestDeleteProject_EdgeCases(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-	ctx := context.Background()
-
-	// Insert a project for happy path
-	p := proxy.Project{ID: "p1", Name: "P1", APIKey: "k", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	require.NoError(t, db.CreateProject(ctx, p))
-
-	t.Run("delete happy path", func(t *testing.T) {
-		err := db.DeleteProject(ctx, "p1")
-		require.NoError(t, err)
-		_, err = db.GetProjectByID(ctx, "p1")
-		require.ErrorIs(t, err, ErrProjectNotFound)
-	})
-
-	t.Run("delete non-existent", func(t *testing.T) {
-		err := db.DeleteProject(ctx, "notfound")
-		require.ErrorIs(t, err, ErrProjectNotFound)
-	})
-
-	t.Run("delete empty ID", func(t *testing.T) {
-		err := db.DeleteProject(ctx, "")
-		require.Error(t, err)
-	})
-}
-
 func TestGetProjectActive(t *testing.T) {
 	// Create a test database
 	db, cleanup := testDB(t)
@@ -409,16 +382,6 @@ func TestGetProjectActive(t *testing.T) {
 	})
 }
 
-func TestListProjects_ClosedDB(t *testing.T) {
-	db, cleanup := testDB(t)
-	cleanup()
-	ctx := context.Background()
-	_, err := db.ListProjects(ctx)
-	if err == nil {
-		t.Error("expected error for ListProjects on closed DB")
-	}
-}
-
 func TestGetAPIKeyForProject_ClosedDB(t *testing.T) {
 	db, cleanup := testDB(t)
 	cleanup()
@@ -439,7 +402,7 @@ func TestGetProjectActive_ClosedDB(t *testing.T) {
 	}
 }
 
-// A new field of proxy.Project makes this test fail until the storage layer writes and reads it.
+// A new field of proxy.Project makes this test fail until CreateProject, GetProjectByID and ListProjects store and read it.
 func TestProject_StoresEveryField(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()

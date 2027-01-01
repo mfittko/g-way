@@ -176,8 +176,7 @@ const (
 	ctxKeyProxyFinalRespAt   contextKey = "proxy_final_resp_at"
 )
 
-// Project represents a project for the management API and proxy
-// (copied from database/models.go)
+// Project represents a project for the management API and proxy.
 type Project struct {
 	ID            string     `json:"id"`
 	Name          string     `json:"name"`

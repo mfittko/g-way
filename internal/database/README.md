@@ -87,7 +87,6 @@ erDiagram
 | `DB` | Main database connection wrapper |
 | `Config` | SQLite-specific configuration |
 | `FullConfig` | Multi-driver configuration (SQLite + PostgreSQL + MySQL) |
-| `Project` | Project entity model |
 | `Token` | Token entity model |
 | `AuditEvent` | Audit log entry model |
 | `DriverType` | Database driver enum (SQLite, Postgres, MySQL) |
