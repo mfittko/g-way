@@ -46,7 +46,7 @@ This document outlines the implementation plan for a transparent proxy for OpenA
    - Request validation and proxying
 
 2. **Withering Token Management**
-   - UUID-based tokens scoped to projects
+   - Tokens with 128 random bits, scoped to projects
    - Expiration logic (`expires_at` timestamp)
    - Revocation mechanism (`is_active` boolean)
    - Rate-limiting via `request_count`
@@ -109,7 +109,8 @@ This document outlines the implementation plan for a transparent proxy for OpenA
   - `name`: TEXT (project name)
   - `openai_api_key`: TEXT (OpenAI API key)
 - **tokens**
-  - `token`: TEXT (UUID, primary key)
+  - `id`: TEXT (UUID, primary key)
+  - `token`: TEXT (unique; SHA-256 hash of the token if `ENCRYPTION_KEY` is set)
   - `project_id`: TEXT (foreign key to projects)
   - `expires_at`: DATETIME (expiration timestamp)
   - `is_active`: BOOLEAN (true/false, default true)
@@ -218,9 +219,9 @@ _Optional/experimental features (e.g., alerting, tracing, benchmarks) are tracke
 - **Authentication**: `Authorization: Bearer <MANAGEMENT_TOKEN>`
 - **POST**: Generate a token
   - Request: `{"project_id": "<uuid>", "duration_minutes": <int>}`
-  - Response: `{"token": "<uuid>", "expires_at": "<iso8601>"}`
+  - Response: `{"token": "<token>", "expires_at": "<iso8601>"}`
 - **DELETE**: Revoke a token
-  - Request: `{"token": "<uuid>"}`
+  - Request: `{"token": "<token>"}`
   - Response: 204 No Content
 
 ### Proxy (`/v1/*`)
@@ -257,12 +258,12 @@ _Optional/experimental features (e.g., alerting, tracing, benchmarks) are tracke
   - Request/response formats:
     - **POST**: Generate a token
       - Request: `{"project_id": "<uuid>", "duration_minutes": <int>}`
-      - Response: `{"token": "<uuid>", "expires_at": "<iso8601>"}`
+      - Response: `{"token": "<token>", "expires_at": "<iso8601>"}`
     - **GET**: Retrieve tokens
       - Request: None
-      - Response: `[{"token": "<uuid>", "project_id": "<uuid>", "expires_at": "<iso8601>", "is_active": true, "request_count": 0}]`
+      - Response: `[{"token": "<masked-token>", "project_id": "<uuid>", "expires_at": "<iso8601>", "is_active": true, "request_count": 0}]`
     - **DELETE**: Revoke a token
-      - Request: `{"token": "<uuid>"}`
+      - Request: `{"token": "<token>"}`
       - Response: 204 No Content
 - **CLI is now fully configurable via --manage-api-base-url; 'token get' subcommand is implemented.**
 - **Planned:** Add more integration specs for management API flows.
@@ -282,7 +283,7 @@ gway manage token get <token> --management-token <token> --manage-api-base-url h
 ```json
 {
   "timestamp": "2025-05-20T00:03:00Z",
-  "token": "<uuid>",
+  "token": "<masked-token>",
   "project_id": "<uuid>",
   "endpoint": "/v1/chat/completions",
   "method": "POST",

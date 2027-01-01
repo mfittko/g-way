@@ -2,13 +2,11 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/mfittko/gway/internal/obfuscate"
 	"github.com/mfittko/gway/internal/proxy"
 	"github.com/mfittko/gway/internal/token"
 	"github.com/stretchr/testify/require"
@@ -997,45 +995,16 @@ func TestIncrementCacheHitCountBatch_ErrorDoesNotLeakToken(t *testing.T) {
 	secretToken := "sk-THIS_IS_A_SECRET_TOKEN"
 	require.NoError(t, db.CreateToken(ctx, Token{Token: secretToken, ProjectID: p.ID, IsActive: true, CacheHitCount: 0, CreatedAt: time.Now()}))
 
-	// Get the backing SQLite file path so we can open a second connection.
-	rows, err := db.db.Query("PRAGMA database_list")
+	_, err := db.db.Exec("CREATE TRIGGER refuse_update BEFORE UPDATE ON tokens BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, rows.Close())
-	})
 
-	var dbPath string
-	for rows.Next() {
-		var seq int
-		var name string
-		var file string
-		require.NoError(t, rows.Scan(&seq, &name, &file))
-		if name == "main" {
-			dbPath = file
-			break
-		}
+	// The log contains these errors, so they hold no part of the token or of its hash.
+	for want, err := range map[string]error{
+		"failed to increment cache hit count: ": db.IncrementCacheHitCountBatch(ctx, map[string]int{secretToken: 1}),
+		"failed to increment token usage: ":     db.IncrementTokenUsageBatch(ctx, map[string]int{secretToken: 1}, time.Now()),
+	} {
+		require.ErrorContains(t, err, want)
+		require.NotContains(t, err.Error(), secretToken[:8])
+		require.NotContains(t, err.Error(), secretToken[len(secretToken)-4:])
 	}
-	require.NoError(t, rows.Err())
-	require.NotEmpty(t, dbPath)
-
-	lockDB, err := sql.Open("sqlite3", dbPath+"?_journal=WAL&_foreign_keys=on&_loc=UTC&_busy_timeout=1")
-	require.NoError(t, err)
-	defer func() { _ = lockDB.Close() }()
-
-	// Hold a write lock to force the batch update to fail.
-	_, err = lockDB.Exec("BEGIN IMMEDIATE")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, _ = lockDB.Exec("ROLLBACK")
-	})
-
-	callCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-	defer cancel()
-
-	err = db.IncrementCacheHitCountBatch(callCtx, map[string]int{secretToken: 1})
-	require.Error(t, err)
-
-	// Must never leak the raw token in errors (errors are often logged).
-	require.NotContains(t, err.Error(), secretToken)
-	require.Contains(t, err.Error(), obfuscate.ObfuscateTokenGeneric(secretToken))
 }

@@ -190,7 +190,7 @@ The logs contain:
 - The path of requests to `/v1/`, which can contain the ID of a file or an answer
 - The query string of requests to the admin UI, for example the search text of the audit page
 - Project names, project IDs and token IDs
-- Proxy tokens in masked form, for example in the entry `token created`
+- At the level `debug`, proxy tokens in masked form if the buffer for the usage counts or the cache hit counts is full
 - The run ID and the status of a failed delivery to Helicone
 - File paths and addresses from the configuration, for example the base URL of the provider and the endpoint of the dispatcher. Do not put a key into these addresses.
 
@@ -298,13 +298,14 @@ The server gives each request outside `/v1` its own `request_id`, and the answer
 #### Privacy and Data Protection
 
 **Token Obfuscation Guarantees:**
-- All tokens in audit logs are automatically obfuscated using a consistent pattern
+- Audit events mask the value of the field `token_id`, which holds the ID of a token
 - Original tokens are never stored in audit logs in plaintext
-- Obfuscation preserves prefix (e.g., `tok-`) and shows partial content for identification
-- For tokens with known prefixes (such as `tok-`, `sk-`, `api_`, `Bearer `, or `ghp_`): the obfuscation logic shows the first 4 and last 4 characters of the token, with asterisks in the middle.
-- Example: `tok-1234567890abcdef` becomes `tok-1234****cdef`
-- For tokens without a recognized prefix, the obfuscation may show only the first and last 2 characters, or fully mask the value depending on configuration.
-- Example: `abcd1234efgh5678` (no known prefix) becomes `ab********78`
+- The mask depends only on the length of the value. Prefixes and settings have no effect
+- Up to 4 characters: all characters become asterisks
+- 5 to 12 characters: the first 2 characters stay, and the rest become asterisks
+- More than 12 characters: the first 8 characters, `...` and the last 4 characters stay
+- Example: `tok-1234567890abcdef` becomes `tok-1234...cdef`
+- Example: `abcd1234efgh5678` becomes `abcd1234...5678`
 
 **No-Secrets Policy:**
 - API keys are never logged in audit events
@@ -571,7 +572,7 @@ Without encryption (not recommended for production):
 
 With hashing enabled (automatic when `ENCRYPTION_KEY` is set):
 - Tokens are hashed using SHA-256 for database lookup
-- Original tokens are never stored in the database
+- Original tokens are never stored in the database. For tokens of earlier versions, see [Tokens From Earlier Versions](../security/encryption.md#tokens-from-earlier-versions)
 - Token validation uses the hash for lookup
 
 - **PII Handling**: Minimize storage of personally identifiable information

@@ -55,7 +55,7 @@ func TestObfuscateTokenByPrefix(t *testing.T) {
 		prefix string
 	}{
 		{name: "empty", in: "", want: "", prefix: prefix},
-		{name: "no_prefix_returns_input", in: "abc", want: "abc", prefix: prefix},
+		{name: "no_prefix", in: "abcdefghijklmnop", want: "****", prefix: prefix},
 		{name: "with_prefix_too_short", in: "sk-12345678", want: "sk-12345678", prefix: prefix},
 		{name: "with_prefix_long", in: "sk-1234567890", want: "sk-1234**7890", prefix: prefix},
 		{name: "custom_prefix", in: "tk-ABCDEFGHIJKL", want: "tk-ABCD****IJKL", prefix: "tk-"},

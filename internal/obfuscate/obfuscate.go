@@ -32,18 +32,16 @@ func ObfuscateTokenSimple(s string) string {
 }
 
 // ObfuscateTokenByPrefix obfuscates tokens that follow a known prefix convention (e.g., "sk-").
-// If the string doesn't have the expected prefix, it falls back to the generic strategy.
 // Behavior (kept for backward-compat with token.ObfuscateToken):
 //   - With prefix: keep the prefix, then show first 4 and last 4 of the remainder, replacing the middle with '*'
 //     If remainder <= 8, return the input unmodified
-//   - Without prefix: same result as ObfuscateTokenGeneric
+//   - Without prefix: "****". The value is a token hash, and a part of it is enough to check a guessed token.
 func ObfuscateTokenByPrefix(s string, prefix string) string {
 	if s == "" {
 		return s
 	}
 	if !strings.HasPrefix(s, prefix) {
-		// Preserve previous behavior of token.ObfuscateToken: leave non-prefixed strings unchanged
-		return s
+		return "****"
 	}
 	rest := s[len(prefix):]
 	if len(rest) <= 8 {
