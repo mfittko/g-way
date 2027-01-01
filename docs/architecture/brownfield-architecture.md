@@ -289,7 +289,7 @@ DISTRIBUTED_RATE_LIMIT_FALLBACK=true   # Fallback to in-memory if Redis unavaila
 
 **Critical Tables**:
 - `projects`: id (UUID), name, openai_api_key, is_active, created_at, updated_at, deactivated_at
-- `tokens`: token (UUID), project_id, expires_at, is_active, request_count, created_at, deactivated_at, cache_hit_count
+- `tokens`: id (UUID), token (unique), project_id, expires_at, is_active, request_count, created_at, deactivated_at, cache_hit_count
 - `audit_events`: id, timestamp, action, actor, project_id, token_id, request_id, client_ip, result, details (JSON)
 
 **Migration Files**:
