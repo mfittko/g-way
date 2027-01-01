@@ -291,7 +291,7 @@ AUDIT_STORE_IN_DB=true
 
 #### Request ID and Text Limits
 
-The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. For `/v1`, the proxy already does so. The `X-Request-ID` of the client is in the detail `client_request_id`. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
+The server gives each request outside `/v1` its own `request_id`, and the answer contains it in `X-Request-ID`. The `X-Request-ID` of the client is in the detail `client_request_id` of these requests. For `/v1`, the proxy also creates the `request_id`, but its events do not contain the ID of the client. An event contains at most 191 bytes of the project ID and the request ID, 45 bytes of the client address and 1024 bytes of each text in the details. Longer texts are cut, and the character `�` replaces invalid bytes.
 
 #### Privacy and Data Protection
 
@@ -457,9 +457,6 @@ func (s *Server) auditTokenAccess(r *http.Request, tokenID, projectID string, re
 ```bash
 # Search audit log file for token events
 grep "token\." /data/audit.log | jq '.timestamp, .action, .result'
-
-# Find all failed authentication attempts
-grep '"result":"failure"' /data/audit.log | grep "token.access"
 
 # Extract events for specific project
 grep '"project_id":"proj-123"' /data/audit.log

@@ -30,6 +30,7 @@ import (
 	"github.com/mfittko/gway/internal/database/migrations"
 	"github.com/mfittko/gway/internal/proxy"
 	tokenpkg "github.com/mfittko/gway/internal/token"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -553,4 +554,22 @@ func TestMySQLIntegration_OutcomeMigration(t *testing.T) {
 	require.NoError(t, db.StoreAuditEvent(ctx, denied))
 	require.NoError(t, runner.Up())
 	testAuditOutcomes(t, db)
+
+	// An earlier rollback of migration 00005 left a second old constraint next to the first one.
+	_, err = db.db.ExecContext(ctx, "DELETE FROM audit_events")
+	require.NoError(t, err)
+	require.NoError(t, runner.Down())
+	require.NoError(t, runner.Down())
+	require.NoError(t, goose.UpTo(db.db, path, 5))
+	require.NoError(t, runner.Down())
+	var oldChecks int
+	require.NoError(t, db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+		WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_events' AND CONSTRAINT_TYPE = 'CHECK'`).Scan(&oldChecks))
+	require.Equal(t, 2, oldChecks)
+	require.NoError(t, runner.Up())
+	testAuditOutcomes(t, db)
+
+	// The constraint with all outcomes stays.
+	unknown := audit.NewEvent("unknown", "test", audit.ResultType("unknown"))
+	require.ErrorContains(t, db.StoreAuditEvent(ctx, unknown), "audit_events_outcome_check")
 }
