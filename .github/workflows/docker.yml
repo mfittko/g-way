@@ -43,21 +43,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha
 
-      - name: Compute sanitized image tag
-        id: set_tag
-        run: |
-          RAW_TAG="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-
-          # For version tags, we publish semver tags without the leading 'v' (e.g. 0.1.0).
-          # Ensure our smoke-test pull uses a tag that actually exists.
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            RAW_TAG="${GITHUB_REF_NAME#v}"
-          fi
-
-          # Sanitize: lowercase, replace invalid chars with '-', trim leading/trailing '.' or '-'
-          TAG=$(echo "$RAW_TAG" | tr '[:upper:]' '[:lower:]' | sed -E 's|[^a-z0-9_.-]|-|g; s|^[.-]+||; s|[.-]+$||')
-          echo "name=$TAG" >> "$GITHUB_OUTPUT"
-      
       - name: Set up QEMU
         if: github.event_name == 'push' || startsWith(github.ref, 'refs/tags/')
         uses: docker/setup-qemu-action@v4
@@ -79,7 +64,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository }}:${{ steps.set_tag.outputs.name }}
+          tags: ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             POSTGRES_SUPPORT=true
@@ -107,15 +92,14 @@ jobs:
 
       - name: Pull pushed image and tag for Makefile
         run: |
-          # Use the same sanitized tag computed earlier
-          TAG="${{ steps.set_tag.outputs.name }}"
+          TAG="${{ steps.meta.outputs.version }}"
           echo "Pulling ghcr.io/${{ github.repository }}:${TAG}"
           docker pull ghcr.io/${{ github.repository }}:${TAG}
           docker tag ghcr.io/${{ github.repository }}:${TAG} llm-proxy:${TAG}
 
       - name: Smoke test using Makefile (run + health)
         run: |
-          make docker-smoke IMAGE=llm-proxy:${{ steps.set_tag.outputs.name }}
+          make docker-smoke IMAGE=llm-proxy:${{ steps.meta.outputs.version }}
         env:
           MANAGEMENT_TOKEN: invented-smoke-test-token
 
