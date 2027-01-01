@@ -58,6 +58,7 @@
                         </thead>
                         <tbody>
                             {{ range .tokens }}
+                            {{ $project := .ProjectID }}{{ with index $.projectNames .ProjectID }}{{ $project = . }}{{ end }}
                             <tr>
                                 <td>
                                     {{ if index $.projectNames .ProjectID }}
@@ -143,24 +144,24 @@
                                                     <i class="bi bi-clock-history"></i>
                                                 </button>
                                             {{ else if .IsActive }}
-                                                <button type="button" class="btn btn-outline-danger" title="Revoke Token" 
-                                                        onclick="revokeToken('{{ .ID }}', '{{ .Token }}')">
+                                                <button type="button" class="btn btn-outline-danger" title="Revoke Token {{ .ID }}"
+                                                        onclick="revokeToken('{{ .ID }}', '{{ $project }}')">
                                                     <i class="bi bi-x-circle"></i>
                                                 </button>
                                             {{ else }}
-                                                <button type="button" class="btn btn-outline-success" title="Reactivate Token" 
-                                                        onclick="reactivateToken('{{ .ID }}', '{{ .Token }}')">
+                                                <button type="button" class="btn btn-outline-success" title="Reactivate Token {{ .ID }}"
+                                                        onclick="reactivateToken('{{ .ID }}', '{{ $project }}')">
                                                     <i class="bi bi-arrow-clockwise"></i>
                                                 </button>
                                             {{ end }}
                                         {{ else if .IsActive }}
-                                            <button type="button" class="btn btn-outline-danger" title="Revoke Token" 
-                                                    onclick="revokeToken('{{ .ID }}', '{{ .Token }}')">
+                                            <button type="button" class="btn btn-outline-danger" title="Revoke Token {{ .ID }}"
+                                                    onclick="revokeToken('{{ .ID }}', '{{ $project }}')">
                                                 <i class="bi bi-x-circle"></i>
                                             </button>
                                         {{ else }}
-                                            <button type="button" class="btn btn-outline-success" title="Reactivate Token" 
-                                                    onclick="reactivateToken('{{ .ID }}', '{{ .Token }}')">
+                                            <button type="button" class="btn btn-outline-success" title="Reactivate Token {{ .ID }}"
+                                                    onclick="reactivateToken('{{ .ID }}', '{{ $project }}')">
                                                 <i class="bi bi-arrow-clockwise"></i>
                                             </button>
                                         {{ end }}

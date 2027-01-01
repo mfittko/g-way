@@ -1400,7 +1400,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, actor strin
 		return
 	}
 	s.logger.Info("token created",
-		zap.String("token", token.ObfuscateToken(tokenStr)),
+		zap.String("token_id", tokenID),
 		zap.String("project_id", projectID),
 		zap.String("request_id", requestID),
 	)

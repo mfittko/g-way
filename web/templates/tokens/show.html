@@ -143,14 +143,14 @@
                         {{ else if .token.IsActive }}
                         <!-- Token is active - show revoke button -->
                         <button type="button" class="btn btn-outline-danger" 
-                                onclick="revokeToken('{{ .token.ID }}', '{{ .token.Token }}')">
+                                onclick="revokeToken('{{ .token.ID }}', '{{ .project.Name }}')">
                             <i class="bi bi-x-circle"></i>
                             Revoke Token
                         </button>
                         {{ else }}
                         <!-- Token is inactive but not expired - show reactivate button -->
                         <button type="button" class="btn btn-outline-success" 
-                                onclick="reactivateToken('{{ .token.ID }}', '{{ .token.Token }}')">
+                                onclick="reactivateToken('{{ .token.ID }}', '{{ .project.Name }}')">
                             <i class="bi bi-arrow-clockwise"></i>
                             Reactivate Token
                         </button>
@@ -158,14 +158,14 @@
                     {{ else if .token.IsActive }}
                         <!-- No expiry set and active -->
                         <button type="button" class="btn btn-outline-danger" 
-                                onclick="revokeToken('{{ .token.ID }}', '{{ .token.Token }}')">
+                                onclick="revokeToken('{{ .token.ID }}', '{{ .project.Name }}')">
                             <i class="bi bi-x-circle"></i>
                             Revoke Token
                         </button>
                     {{ else }}
                         <!-- No expiry set and inactive -->
                         <button type="button" class="btn btn-outline-success" 
-                                onclick="reactivateToken('{{ .token.ID }}', '{{ .token.Token }}')">
+                                onclick="reactivateToken('{{ .token.ID }}', '{{ .project.Name }}')">
                             <i class="bi bi-arrow-clockwise"></i>
                             Reactivate Token
                         </button>

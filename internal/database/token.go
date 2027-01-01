@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/mfittko/gway/internal/obfuscate"
 	"github.com/mfittko/gway/internal/token"
 )
 
@@ -341,11 +340,11 @@ func (d *DB) IncrementTokenUsageBatch(ctx context.Context, deltas map[string]int
 		}
 		res, err := stmt.ExecContext(ctx, delta, lastUsedAt.UTC(), tokenID)
 		if err != nil {
-			return fmt.Errorf("failed to increment token usage for token %s: %w", obfuscate.ObfuscateTokenGeneric(tokenID), err)
+			return fmt.Errorf("failed to increment token usage: %w", err)
 		}
 		rows, err := res.RowsAffected()
 		if err != nil {
-			return fmt.Errorf("failed to get rows affected for token %s: %w", obfuscate.ObfuscateTokenGeneric(tokenID), err)
+			return fmt.Errorf("failed to get rows affected: %w", err)
 		}
 		if rows == 0 {
 			// Tokens can be deleted/revoked while async events are buffered.
@@ -699,7 +698,7 @@ func (d *DB) IncrementCacheHitCountBatch(ctx context.Context, deltas map[string]
 			continue
 		}
 		if _, err := stmt.ExecContext(ctx, delta, tokenID); err != nil {
-			return fmt.Errorf("failed to increment cache hit count for token %s: %w", obfuscate.ObfuscateTokenGeneric(tokenID), err)
+			return fmt.Errorf("failed to increment cache hit count: %w", err)
 		}
 	}
 
