@@ -381,7 +381,7 @@ To maximize security and minimize attack surface, the proxy implements a whiteli
 
 - **Purpose:** Prevents abuse and accidental exposure by restricting access to only known, safe endpoints and methods.
 - **Design:** A path matches an entry exactly, or below an entry that ends in `/*`. An empty list denies every request.
-- **Transparency:** All other request/response data is passed through unchanged, except for necessary header replacements (e.g., Authorization), the `include_usage` option and the decompressed answers of `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`. [Key Design Principles](docs/architecture/architecture.md#key-design-principles) describes these exceptions.
+- **Transparency:** All other request/response data is passed through unchanged, except for necessary header replacements (e.g., Authorization), the removal of invalid query parameters, the `include_usage` option and the decompressed answers of `POST` requests to `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings` and `/v1/responses`. [Key Design Principles](docs/architecture/architecture.md#key-design-principles) describes these exceptions.
 - **Extensibility:** Future versions may support on-the-fly request/response transformations via middleware.
 
 > **Minimum Latency Principle:** Every architectural component, from HTTP server to middleware and database access, must be designed for minimal latency. Avoid unnecessary processing, blocking operations, or synchronous I/O in the request path. Use concurrency and asynchronous operations where possible to keep proxy response times as close to direct API calls as possible.
