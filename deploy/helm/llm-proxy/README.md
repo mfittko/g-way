@@ -373,8 +373,10 @@ helm install llm-proxy deploy/helm/llm-proxy \
   --set ingress.className=nginx \
   --set 'ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt-prod' \
   --set ingress.hosts[0].host=api.example.com \
-  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].path=/v1 \
   --set ingress.hosts[0].paths[0].pathType=Prefix \
+  --set ingress.hosts[0].paths[1].path=/health \
+  --set ingress.hosts[0].paths[1].pathType=Exact \
   --set ingress.tls[0].secretName=llm-proxy-tls \
   --set ingress.tls[0].hosts[0]=api.example.com
 ```
@@ -390,15 +392,19 @@ ingress:
   hosts:
     - host: api.example.com
       paths:
-        - path: /
+        - path: /v1
           pathType: Prefix
+        - path: /health
+          pathType: Exact
   tls:
     - secretName: llm-proxy-tls
       hosts:
         - api.example.com
 ```
 
-With `metrics.enabled=true`, the chart refuses the path `/`, because it publishes the metrics page. See [Project Metrics and the Ingress Check](#project-metrics-and-the-ingress-check).
+The examples publish only `/v1` and `/health`. The path `/` would also publish the page `/metrics`, which has no login. Add `/enroll` only for [client enrollment](../../../docs/guides/token-management.md#client-app-enrollment), and `/manage` only for management from outside the cluster.
+
+With `metrics.enabled=true`, the chart refuses the path `/`. See [Project Metrics and the Ingress Check](#project-metrics-and-the-ingress-check).
 
 ### Autoscaling Configuration
 
