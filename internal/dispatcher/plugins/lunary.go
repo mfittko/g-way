@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/mfittko/gway/internal/dispatcher"
 )
@@ -21,11 +20,7 @@ type LunaryPlugin struct {
 
 // NewLunaryPlugin creates a new Lunary plugin
 func NewLunaryPlugin() *LunaryPlugin {
-	return &LunaryPlugin{
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
-	}
+	return &LunaryPlugin{client: newClient()}
 }
 
 // Init initializes the Lunary plugin with configuration

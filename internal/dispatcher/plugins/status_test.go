@@ -146,7 +146,8 @@ func TestSendEvents_StatusRule(t *testing.T) {
 		200: accepted, 201: accepted, 204: accepted,
 		0: wait, 401: wait, 402: wait, 403: wait, 404: wait, 405: wait, 408: wait, 429: wait, 502: wait, 503: wait, 504: wait,
 		400: refused, 413: refused, 422: refused,
-		500: limited, 501: limited, 418: limited, 409: limited, 304: limited,
+		500: limited, 501: limited, 418: limited, 409: limited,
+		300: wait, 301: wait, 302: wait, 303: wait, 304: wait, 307: wait, 308: wait,
 	}
 	event := dispatcher.EventPayload{RunID: "r1", Output: json.RawMessage(`{}`)}
 	for _, name := range []string{"helicone", "lunary"} {
@@ -158,6 +159,11 @@ func TestSendEvents_StatusRule(t *testing.T) {
 					if status == 0 {
 						panic(http.ErrAbortHandler) // closes the connection without an answer
 					}
+					if r.URL.Path == "/redirected" {
+						t.Errorf("the plugin followed the redirect with a %s", r.Method)
+						return
+					}
+					w.Header().Set("Location", "/redirected") // only a 3xx status uses it
 					w.WriteHeader(status)
 				}))
 				defer srv.Close()
@@ -220,6 +226,7 @@ func TestFailedDeliveryIsLoggedWithoutContent(t *testing.T) {
 		status    int // 0: the server closes the connection
 		wantEntry string
 	}{
+		{"status 302", []string{"helicone", "lunary"}, http.StatusFound, retryEntry},
 		{"status 400", []string{"helicone", "lunary"}, http.StatusBadRequest, dropEntry},
 		{"status 429", []string{"helicone", "lunary"}, http.StatusTooManyRequests, retryEntry},
 		{"status 500", []string{"helicone", "lunary"}, http.StatusInternalServerError, dropEntry},
@@ -236,6 +243,7 @@ func TestFailedDeliveryIsLoggedWithoutContent(t *testing.T) {
 					if tt.status == 0 {
 						panic(http.ErrAbortHandler) // closes the connection without an answer
 					}
+					w.Header().Set("Location", "/"+errorMarker) // only a 3xx status uses it
 					w.WriteHeader(tt.status)
 					_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{map[string]any{
 						"success": false,
