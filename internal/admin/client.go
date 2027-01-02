@@ -437,10 +437,20 @@ func (c *APIClient) doRequest(req *http.Request, result any) error {
 		}
 	}()
 
+	// The client follows a 301, 302 or 303 with GET, so the answer says nothing about the change.
+	if resp.Request != nil && resp.Request.Method != req.Method {
+		return errors.New("the address of the Management API redirects the request. " + advice)
+	}
+
 	if resp.StatusCode >= 400 {
 		var errorResp map[string]any
 		if err := json.NewDecoder(resp.Body).Decode(&errorResp); err == nil {
 			if msg, ok := errorResp["error"].(string); ok {
+				switch resp.StatusCode {
+				case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+					// A gateway can lose the answer to a completed change.
+					msg += ". " + advice
+				}
 				return fmt.Errorf("API error (%d): %s", resp.StatusCode, msg)
 			}
 		}

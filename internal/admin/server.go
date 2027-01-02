@@ -1131,7 +1131,8 @@ func (s *Server) validateTokenWithAPI(ctx context.Context, token string) error {
 
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return nil
+		// A page of another server must not count as a checked token.
+		return json.NewDecoder(resp.Body).Decode(new(any))
 	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
 		return errInvalidToken
 	default:

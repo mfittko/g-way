@@ -2530,7 +2530,7 @@ func TestServer_validateTokenWithAPI(t *testing.T) {
 	// Success case: returns 200
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/manage/projects" && r.Header.Get("Authorization") == "Bearer valid-token" {
-			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `[]`)
 			return
 		}
 		w.WriteHeader(http.StatusUnauthorized)

@@ -250,6 +250,10 @@ test.describe('Projects Management', () => {
     await button.click();
     await expect(button).toBeDisabled();
 
+    // The event of a normal page load does not enable the button while the request runs.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })));
+    await expect(button).toBeDisabled();
+
     // Playwright switches the back-forward cache off, so the test sends its event.
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await expect(button).toBeEnabled();

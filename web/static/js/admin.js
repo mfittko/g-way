@@ -125,10 +125,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (submitBtn) {
                 const label = submitBtn.innerHTML;
                 // After "Back", the browser can show this page again with the disabled button.
-                window.addEventListener('pageshow', function() {
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = label;
-                }, { once: true });
+                window.addEventListener('pageshow', function(e) {
+                    if (e.persisted) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = label;
+                    }
+                });
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing...';
             }

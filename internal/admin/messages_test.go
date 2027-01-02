@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -76,6 +77,7 @@ func TestLogin_NamesTheCause(t *testing.T) {
 		status, wantStatus int
 		want               string
 	}{
+		{200, 500, "token was not checked"}, // the page of another server
 		{401, 401, "Invalid management token"},
 		{403, 401, "Invalid management token"},
 		{404, 500, "token was not checked"},
@@ -83,7 +85,10 @@ func TestLogin_NamesTheCause(t *testing.T) {
 		{0, 500, "token was not checked"}, // no connection
 	} {
 		t.Run(fmt.Sprint(tt.status), func(t *testing.T) {
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tt.status) }))
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, "<html>")
+			}))
 			defer api.Close()
 			s, _ := newAdminTestServer(t)
 			s.config.AdminUI.APIBaseURL = api.URL
@@ -116,15 +121,40 @@ func TestClientErrors_Advice(t *testing.T) {
 	defer gateway.Close()
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") }))
 	defer page.Close()
+	// The first part of the path is the status of the answer.
+	jsonError := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status, _ := strconv.Atoi(strings.Split(r.URL.Path, "/")[1])
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"error":"no upstream"}`)
+	}))
+	defer jsonError.Close()
+	// The client repeats a change as GET after a 301.
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/new" {
+			http.Redirect(w, r, "/new", http.StatusMovedPermanently)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer moved.Close()
+	require.EqualError(t, NewAPIClient(jsonError.URL+"/500", "").RevokeToken(context.Background(), "id"), "API error (500): no upstream")
 	for name, client := range map[string]*APIClient{
-		"no answer":     NewAPIClient(down.URL, ""),
-		"broken answer": {httpClient: &http.Client{Transport: brokenAnswer{}}, baseURL: down.URL},
-		"gateway":       NewAPIClient(gateway.URL, ""),
-		"other server":  NewAPIClient(page.URL, ""),
+		"no answer":        NewAPIClient(down.URL, ""),
+		"broken answer":    {httpClient: &http.Client{Transport: brokenAnswer{}}, baseURL: down.URL},
+		"gateway":          NewAPIClient(gateway.URL, ""),
+		"gateway JSON 502": NewAPIClient(jsonError.URL+"/502", ""),
+		"gateway JSON 503": NewAPIClient(jsonError.URL+"/503", ""),
+		"gateway JSON 504": NewAPIClient(jsonError.URL+"/504", ""),
+		"other server":     NewAPIClient(page.URL, ""),
+		"redirect":         NewAPIClient(moved.URL, ""),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := client.GetToken(context.Background(), "id")
-			require.ErrorContains(t, err, "then try again")
+			if name == "redirect" {
+				require.NoError(t, err, "a redirect keeps the method GET")
+			} else {
+				require.ErrorContains(t, err, "then try again")
+			}
 			_, createErr := client.CreateToken(context.Background(), "id", 1, nil)
 			for _, err := range []error{
 				createErr,
