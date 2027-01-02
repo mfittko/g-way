@@ -95,6 +95,40 @@ test.describe('Tokens Management', () => {
     expect(updatedToken.max_requests).toBe(100);
   });
 
+  test('should keep the request limit when a token is reactivated', async ({ page }) => {
+    await page.goto(`/tokens/${tokenId}/edit`);
+    await page.fill('#max_requests', '10');
+    await page.getByRole('button', { name: 'Update Token' }).click();
+    await expect(page).toHaveURL(`/tokens/${tokenId}`);
+    await seed.revokeToken(tokenId);
+
+    await page.reload();
+    page.on('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Reactivate Token' }).click();
+    await expect(page.getByRole('button', { name: 'Revoke Token' })).toBeVisible();
+
+    const token = await seed.getToken(tokenId);
+    expect(token.is_active).toBe(true);
+    expect(token.max_requests).toBe(10);
+  });
+
+  test('should keep a newer request limit when an old edit page is saved', async ({ page, context }) => {
+    await page.goto(`/tokens/${tokenId}/edit`);
+    const other = await context.newPage();
+    await other.goto(`/tokens/${tokenId}/edit`);
+    await other.fill('#max_requests', '20');
+    await other.getByRole('button', { name: 'Update Token' }).click();
+    await expect(other).toHaveURL(`/tokens/${tokenId}`);
+
+    await page.uncheck('#is_active');
+    await page.getByRole('button', { name: 'Update Token' }).click();
+    await expect(page).toHaveURL(`/tokens/${tokenId}`);
+
+    const token = await seed.getToken(tokenId);
+    expect(token.is_active).toBe(false);
+    expect(token.max_requests).toBe(20);
+  });
+
   test('should allow clearing max requests to set unlimited (regression)', async ({ page }) => {
     const openTokenEdit = async () => {
       await page.goto(`/tokens/${tokenId}/edit`);

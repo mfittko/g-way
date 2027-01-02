@@ -1410,6 +1410,44 @@ func TestServer_TokenEditForm_SendsOnlyChangedStatus(t *testing.T) {
 	}
 }
 
+func TestServer_TokenUpdate_SendsOnlyChangedLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tt := range []struct {
+		name, form, want string // want is the body of the PATCH request, empty for no request.
+	}{
+		{"Reactivate button", "is_active=true", `{"is_active":true}`},
+		{"unchanged limit and changed status", "was_active=true&was_max_requests=10&max_requests=10", `{"is_active":false}`},
+		{"unchanged empty limit and changed status", "was_active=true&was_max_requests=&max_requests=", `{"is_active":false}`},
+		{"changed limit", "was_active=false&was_max_requests=10&max_requests=20", `{"max_requests":20}`},
+		{"cleared limit", "was_active=false&was_max_requests=10&max_requests=", `{"max_requests":0}`},
+		{"new limit", "was_active=false&was_max_requests=&max_requests=5", `{"max_requests":5}`},
+		{"no change", "was_active=false&was_max_requests=10&max_requests=10", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got string
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				got += strings.TrimSpace(string(body))
+				_, _ = w.Write([]byte("{}"))
+			}))
+			defer api.Close()
+			s := &Server{engine: gin.New()}
+			s.engine.POST("/tokens/:token", func(c *gin.Context) {
+				c.Set("apiClient", APIClientInterface(NewAPIClient(api.URL, "management-token")))
+				s.handleTokensPostOverride(c)
+			})
+			r := httptest.NewRequest(http.MethodPost, "/tokens/tok-1", strings.NewReader("_method=PUT&"+tt.form))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			s.engine.ServeHTTP(w, r)
+
+			assert.Equal(t, http.StatusSeeOther, w.Code)
+			assert.Equal(t, "/tokens/tok-1", w.Header().Get("Location"))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func TestServer_ProjectEditForm_SendsOnlyChangedStatus(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tt := range []struct {
