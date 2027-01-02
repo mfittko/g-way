@@ -32,6 +32,19 @@ git diff internal/proxy/model_prices.json
 
 Check each changed price in the diff against the price page of the provider. If the script fails, the old file stays. Run it again, or release with the old file.
 
+Then check the built-in list of OpenAI models. These commands print the models that are new in the price list since the last release, with their prices:
+
+```bash
+git fetch origin --tags
+git show "$(git describe --tags --abbrev=0 origin/main)":internal/proxy/model_prices.json |
+  jq -r --slurpfile new internal/proxy/model_prices.json \
+    '.models as $old | $new[0].models | to_entries[] | select($old[.key] | not) | "\(.key) \(.value | tojson)"'
+```
+
+No output means that the price list has no new model. If git prints an error, the comparison did not run.
+
+Compare the new general models of OpenAI with the built-in list, and ask the operator which ones to add, because a new model can be expensive. The list is in two places that must stay equal: `param_whitelist` in `config/api_providers.yaml` and `fallbackAPIConfig` in `internal/server/server.go`. Add exact names and no patterns. Also update the table in [Fallback Behavior](guides/api-configuration.md#fallback-behavior). Merge a change to the list with its own pull request, including a file in `changes/`, before you start the release PR.
+
 Before you create the tag, move the entries from `changes/` into `CHANGELOG.md` with a release PR. Start its branch from the current `origin/main`, and run the script from the root of the repository:
 
 ```bash
@@ -194,13 +207,14 @@ For stable tags, verify that GitHub created the release automatically and genera
 Use this checklist for every production release:
 
 1. Merge approved changes to `main`
-2. Run `scripts/assemble-changelog.sh vMAJOR.MINOR.PATCH` on a new release branch, check that `changes/` contains only `README.md`, and merge the release PR
-3. Run `make build`, `make lint`, and `make test` locally
-4. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
-5. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
-6. Confirm `.github/workflows/release.yml` succeeds
-7. Confirm the GitHub release exists and includes generated release notes
-8. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
+2. Check the built-in list of OpenAI models as described in [Prepare the Release](#1-prepare-the-release)
+3. Run `scripts/assemble-changelog.sh vMAJOR.MINOR.PATCH` on a new release branch, check that `changes/` contains only `README.md`, and merge the release PR
+4. Run `make build`, `make lint`, and `make test` locally
+5. Push a version tag `vMAJOR.MINOR.PATCH` and confirm artifact workflows complete
+6. Push the corresponding stable tag `vMAJOR.MINOR.PATCH-stable` on the version tag's commit
+7. Confirm `.github/workflows/release.yml` succeeds
+8. Confirm the GitHub release exists and includes generated release notes
+9. Record the successful stable-tag run and any invalid-tag rejection run in the issue or release notes
 
 ## Versioning Strategy
 

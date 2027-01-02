@@ -201,6 +201,17 @@ See [api_providers_example.yaml](../../config/api_providers_example.yaml) for a 
 
 If the configuration file is missing or invalid, the proxy logs a warning and uses a built-in OpenAI configuration. The built-in configuration has the same `allowed_endpoints`, `allowed_methods` and `param_whitelist` as the `openai` entry in the shipped `config/api_providers.yaml`. The Docker image contains no configuration file, so a container without a mounted file uses the built-in configuration.
 
+OpenAI limits function calling on `/v1/chat/completions` ([migration guide](https://developers.openai.com/api/docs/guides/migrate-to-responses), [GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra) and [model pages](https://developers.openai.com/api/docs/models), as of January 2027):
+
+| Models | Function calling on `/v1/chat/completions` |
+|--------|--------------------------------------------|
+| `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-sol`, `gpt-6-luna` | Only with `reasoning_effort` set to `none` |
+| `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-sol` | Not available |
+
+A coding agent that needs more must use `/v1/responses`, which you [add in your own configuration file](#breaking-change-narrower-defaults). On this path, a client can also use hosted tools of OpenAI, such as web search, which the proxy does not check.
+
+The built-in model list also keeps older models, some of which OpenAI has shut down or shuts down on January 14, 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)).
+
 An empty `allowed_endpoints` or `allowed_methods` list does not make the file invalid. The proxy loads the file, logs one warning for each provider with an empty list, and denies the requests of that provider. The other providers work. To recover, complete the list that the warning names and restart the proxy.
 
 ## Endpoint Matching
