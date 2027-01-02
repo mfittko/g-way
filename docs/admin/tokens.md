@@ -36,7 +36,7 @@ The tokens list shows:
 | **Expires** | Expiration timestamp |
 | **Requests** | Usage count (used/limit) |
 | **Cached** | Cache hit count |
-| **Actions** | View, Revoke |
+| **Actions** | View, Edit, Revoke or Reactivate |
 
 ### Token Status Indicators
 
@@ -164,7 +164,11 @@ To revoke all tokens for a project:
 
 If a revocation fails, the page shows an error. The other tokens are then already revoked. Repeat the action.
 
-> **Warning**: Bulk revocation affects all tokens of the project and cannot be undone.
+> **Warning**: Bulk revocation affects all tokens of the project. To undo it, [reactivate](#reactivate-a-token) each token.
+
+### Reactivate a Token
+
+You can reactivate a revoked token until it expires. Click **Reactivate** in the tokens list or **Reactivate Token** on the token details page. The token keeps its request limit and its request count.
 
 ### When to Revoke Tokens
 
@@ -173,6 +177,10 @@ If a revocation fails, the page shows an error. The other tokens are then alread
 - Rotating all credentials
 - Responding to security incidents
 - End of temporary access period
+
+## Editing a Token
+
+The edit page changes the status and the request limit. It saves only the fields that you change. If another administrator changed the other field after you opened the page, that change stays.
 
 ## Token States Explained
 
@@ -192,7 +200,7 @@ If a revocation fails, the page shows an error. The other tokens are then alread
 ### Revoked Tokens
 
 - Manually deactivated via Admin UI or API
-- Can potentially be reactivated via API (use PATCH)
+- Can be [reactivated](#reactivate-a-token) until they expire
 - Shown in list for audit purposes
 
 ### Rate Limited Tokens

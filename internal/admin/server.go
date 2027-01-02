@@ -1316,12 +1316,17 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 
 	var maxRequests *int
 	maxRequestsStr := strings.TrimSpace(req.MaxRequests)
-	if maxRequestsStr == "" {
+	_, sent := c.GetPostForm("max_requests")
+	shown, hasShown := c.GetPostForm("was_max_requests") // Limit that the edit page showed.
+	switch {
+	case !sent || hasShown && maxRequestsStr == shown:
+		// Keep the stored limit: the Reactivate button sends no limit, and an old page can show an old one.
+	case maxRequestsStr == "":
 		// Empty input means "unset" (unlimited). We send 0 and let the management API
 		// normalize it to nil.
 		zero := 0
 		maxRequests = &zero
-	} else {
+	default:
 		parsedMaxRequests, err := strconv.Atoi(maxRequestsStr)
 		if err != nil {
 			c.HTML(http.StatusBadRequest, "error.html", gin.H{
@@ -1338,6 +1343,11 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 			return
 		}
 		maxRequests = &parsedMaxRequests
+	}
+
+	if req.IsActive == nil && maxRequests == nil { // The Management API refuses an update without a field.
+		c.Redirect(http.StatusSeeOther, fmt.Sprintf("/tokens/%s", tokenID))
+		return
 	}
 
 	_, err := apiClient.UpdateToken(ctx, tokenID, req.IsActive, maxRequests)

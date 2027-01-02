@@ -42,7 +42,7 @@ function showCopyToast() {
 }
 
 function revokeToken(tokenId, projectName) {
-    if (confirm('Are you sure you want to revoke token ' + tokenId + ' of project "' + projectName + '"? This action cannot be undone.')) {
+    if (confirm('Are you sure you want to revoke token ' + tokenId + ' of project "' + projectName + '"? The token stops working. You can reactivate it until it expires.')) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.action = '/tokens/' + tokenId;
@@ -77,7 +77,7 @@ function reactivateToken(tokenId, projectName) {
 }
 
 function bulkRevokeTokens(projectId, projectName) {
-    if (confirm('Are you sure you want to revoke ALL tokens for project "' + projectName + '"? This action cannot be undone.')) {
+    if (confirm('Are you sure you want to revoke ALL tokens for project "' + projectName + '"? The tokens stop working. You can reactivate each token until it expires.')) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.action = '/projects/' + projectId + '/revoke-tokens';

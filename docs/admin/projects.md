@@ -164,7 +164,7 @@ This is useful when:
 
 If a revocation fails, the page shows an error. The other tokens are then already revoked. Repeat the action.
 
-> **Warning**: This action cannot be undone. [When a Change Applies](#when-a-change-applies) gives the time until all proxy processes refuse the tokens.
+> **Warning**: To undo this action, [reactivate](tokens.md#reactivate-a-token) each token. [When a Change Applies](#when-a-change-applies) gives the time until all proxy processes refuse the tokens.
 
 ## Project Lifecycle
 

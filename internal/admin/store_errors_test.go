@@ -56,7 +56,9 @@ func TestStoreErrors_Pages(t *testing.T) {
 					page.handle(c)
 				})
 				w := httptest.NewRecorder()
-				engine.ServeHTTP(w, httptest.NewRequest(page.method, "/"+id+"/"+id, strings.NewReader("")))
+				r := httptest.NewRequest(page.method, "/"+id+"/"+id, strings.NewReader("is_active=true"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				engine.ServeHTTP(w, r)
 
 				assert.Equal(t, backend.wantStatus, w.Code)
 				assert.Equal(t, backend.wantStatus == 404, strings.Contains(w.Body.String(), "not found"))

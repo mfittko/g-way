@@ -28,7 +28,7 @@
                 <h5 class="card-title mb-0">Project Details</h5>
             </div>
             <div class="card-body">
-                <form method="POST" action="/projects/{{ .project.ID }}">
+                <form method="POST" action="/projects/{{ .project.ID }}" autocomplete="off">
                     <input type="hidden" name="_method" value="PUT">
                     
                     <div class="mb-3">

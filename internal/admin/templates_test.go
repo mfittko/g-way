@@ -50,6 +50,19 @@ func TestEditTemplates_SendShownStatus(t *testing.T) {
 	}
 }
 
+func TestTokenEditTemplate_SendsShownLimit(t *testing.T) {
+	tmpl := parseTemplatesForTests(t)
+	for want, limit := range map[string]*int{"10": new(10), "": nil} {
+		var buf bytes.Buffer
+		require.NoError(t, tmpl.ExecuteTemplate(&buf, "tokens/edit.html", map[string]any{
+			"token":   &Token{ID: "tok-1", ProjectID: "1", MaxRequests: limit},
+			"project": &Project{ID: "1", Name: "Test Project"},
+			"tokenID": "tok-1",
+		}))
+		assert.Contains(t, buf.String(), `<input type="hidden" name="was_max_requests" value="`+want+`">`)
+	}
+}
+
 func TestTokensListTemplate_TotalResponsesServedIsSum(t *testing.T) {
 	tmpl := parseTemplatesForTests(t)
 
