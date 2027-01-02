@@ -10,7 +10,7 @@
                 <small class="text-muted">for Project</small>
                 {{ end }}
             </h1>
-            <a href="/tokens/new" class="btn btn-success">
+            <a href="/tokens/new{{ if .projectId }}?project_id={{ .projectId }}{{ end }}" class="btn btn-success">
                 <i class="bi bi-plus-circle"></i>
                 Generate Token
             </a>

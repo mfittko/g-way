@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -176,6 +177,9 @@ func (c *APIClient) GetDashboardData(ctx context.Context) (*DashboardData, error
 
 	return data, nil
 }
+
+// allProjects is a page size for GetProjects that leaves out no project.
+const allProjects = math.MaxInt32
 
 // GetProjects retrieves a paginated list of projects
 func (c *APIClient) GetProjects(ctx context.Context, page, pageSize int) ([]Project, *Pagination, error) {

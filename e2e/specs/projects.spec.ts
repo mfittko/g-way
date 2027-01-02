@@ -95,6 +95,17 @@ test.describe('Projects Management', () => {
     await expect(page).toHaveURL(`/projects/${projectId}`);
   });
 
+  test('should select only an active project in the form for a new token', async ({ page }) => {
+    await page.goto(`/tokens/new?project_id=${projectId}`);
+    await expect(page.locator('#project_id')).toHaveValue(projectId);
+
+    await seed.updateProject(projectId, { is_active: false });
+    await page.goto(`/tokens/new?project_id=${projectId}`);
+    await expect(page.locator('#project_id')).toHaveValue('');
+    await page.getByRole('link', { name: 'Activate it' }).click();
+    await expect(page).toHaveURL(`/projects/${projectId}/edit`);
+  });
+
   test('should validate required fields in project form', async ({ page }) => {
     await page.goto('/projects/new');
     

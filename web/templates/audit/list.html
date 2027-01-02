@@ -93,7 +93,12 @@
             <div class="card-body text-center py-5">
                 <i class="bi bi-shield-x fs-1 text-muted mb-3"></i>
                 <h4 class="text-muted">No Audit Events Found</h4>
+                {{ if .filters }}
+                <p class="text-muted mb-4">No audit event matches the search or the filters.</p>
+                <a href="/audit" class="btn btn-primary">Show All Audit Events</a>
+                {{ else }}
                 <p class="text-muted mb-4">No audit events have been recorded yet.</p>
+                {{ end }}
             </div>
         </div>
     </div>
