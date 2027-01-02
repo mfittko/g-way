@@ -29,14 +29,14 @@ The tokens list shows:
 
 | Column | Description |
 |--------|-------------|
-| **ID** | Truncated token identifier |
+| **ID** | First 8 characters of the token ID, with a link to the token details |
 | **Project** | Parent project name |
-| **Status** | Active, Expired, or Revoked |
-| **Created** | Creation timestamp |
+| **Requests & Cache** | Upstream: requests to the provider and their limit. Cached: answers from the cache. Total: the sum of both |
+| **Status** | Active, Expired, or Inactive (revoked) |
 | **Expires** | Expiration timestamp |
-| **Requests** | Usage count (used/limit) |
-| **Cached** | Cache hit count |
-| **Actions** | View, Edit, Revoke or Reactivate |
+| **Created** | Creation timestamp |
+| **Last Used** | Time of the last request to the provider |
+| **Actions** | View the project, edit, revoke or reactivate the token, generate a new token for the project |
 
 ### Token Status Indicators
 
