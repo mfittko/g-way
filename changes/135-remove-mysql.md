@@ -1,3 +1,4 @@
 - Breaking: MySQL is removed. With `DB_DRIVER=mysql`, the server does not start. First use v0.6.0 to [move the data to PostgreSQL](docs/database/mysql-to-postgresql.md) (#135)
 - Breaking: the chart refuses MySQL values and changes nothing. In-cluster MySQL stays until you [move the data](docs/database/mysql-to-postgresql.md#in-cluster-mysql) (#135)
-- Breaking: the build tag `mysql`, the build argument `MYSQL_SUPPORT` and the compose profile `mysql` are removed (#135)
+- Breaking: the build tag `mysql`, the build argument `MYSQL_SUPPORT`, the compose profile `mysql` and `make mysql-integration-test` are removed (#135)
+- A pull request that adds, changes or deletes a migration also needs a decision record in `docs/decisions/` (#135)

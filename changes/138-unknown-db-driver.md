@@ -1,1 +1,1 @@
-- Breaking: with an unknown `DB_DRIVER`, for example `postgresql`, the server does not start. Until now it used an empty SQLite database (#138)
+- Breaking: with an unknown `DB_DRIVER` such as `postgresql` or `sqlite3`, the server and `gway migrate` stop. Until now they used the SQLite file. Set `postgres` or `sqlite` (#138)

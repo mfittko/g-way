@@ -6,3 +6,4 @@
 - The admin login no longer calls a token invalid when the Management API does not answer (#24)
 - Messages in the admin UI no longer disappear after 5 seconds (#24)
 - The submit button of an admin form works again after "Back" in the browser (#24)
+- The admin UI shows an error if a redirect of `ADMIN_UI_API_BASE_URL` drops a change. Until now it could show a token as revoked that still worked (#24)
