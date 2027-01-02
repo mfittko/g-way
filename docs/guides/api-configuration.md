@@ -81,8 +81,8 @@ apis:
       - POST
     param_whitelist:
       model:
-        - gpt-4o
-        - gpt-4.1-*
+        - gpt-6-luna
+        - gpt-6.2-sol
     allowed_origins:
       - https://www.sofatutor.com
       - http://localhost:4000

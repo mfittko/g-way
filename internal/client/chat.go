@@ -26,8 +26,8 @@ type ChatMessage struct {
 type ChatRequest struct {
 	Model       string        `json:"model"`
 	Messages    []ChatMessage `json:"messages"`
-	Temperature float64       `json:"temperature,omitempty"`
-	MaxTokens   int           `json:"max_tokens,omitempty"`
+	Temperature *float64      `json:"temperature,omitempty"`
+	MaxTokens   int           `json:"max_completion_tokens,omitempty"`
 	Stream      bool          `json:"stream"`
 }
 
@@ -80,7 +80,7 @@ type ChatClient struct {
 // ChatOptions configures chat request parameters
 type ChatOptions struct {
 	Model        string
-	Temperature  float64
+	Temperature  *float64 // nil: not sent
 	MaxTokens    int
 	UseStreaming bool
 	VerboseMode  bool

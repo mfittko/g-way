@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -745,6 +746,45 @@ func Test_runChat_and_getChatResponse(t *testing.T) {
 			t.Errorf("expected valid response, got err=%v resp=%v", err, resp)
 		}
 	})
+}
+
+func TestChatCommand_RequestBody(t *testing.T) {
+	const messages = `"messages":[{"role":"user","content":"hi"}]`
+	for _, tt := range []struct {
+		name  string
+		flags map[string]string
+		want  string
+	}{
+		{"defaults", nil, `{"model":"gpt-6-luna",` + messages + `,"stream":true}`},
+		{
+			"options", map[string]string{"model": "m", "temperature": "0.5", "max-tokens": "100"},
+			`{"model":"m",` + messages + `,"temperature":0.5,"max_completion_tokens":100,"stream":true}`,
+		},
+		{"temperature zero", map[string]string{"temperature": "0"}, `{"model":"gpt-6-luna",` + messages + `,"temperature":0,"stream":true}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var body []byte
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ = io.ReadAll(r.Body)
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n")
+			}))
+			defer ts.Close()
+			// The other tests change the variables of the flags, so each case starts from the defaults.
+			chatCmd.Flags().VisitAll(func(f *pflag.Flag) {
+				old := f.Value.String()
+				t.Cleanup(func() { _ = f.Value.Set(old) })
+				require.NoError(t, f.Value.Set(f.DefValue))
+			})
+			proxyURL, proxyToken = ts.URL, "tok"
+			for name, value := range tt.flags {
+				require.NoError(t, chatCmd.Flags().Lookup(name).Value.Set(value))
+			}
+
+			_, err := getChatResponse([]ChatMessage{{Role: "user", Content: "hi"}}, nil)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.want, string(body))
+		})
+	}
 }
 
 func TestMain_Help(t *testing.T) {

@@ -1078,7 +1078,7 @@ Latency breakdown:
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
     --requests 100 --concurrency 4 \
-    --json '{"model":"gpt-4.1-nano","messages":[{"role":"user","content":"hi"}]}'
+    --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}'
 
   # OpenAI (direct)
   gway benchmark \
@@ -1086,7 +1086,7 @@ Latency breakdown:
     --endpoint "/chat/completions" \
     --token "$OPENAI_API_KEY" \
     --requests 100 --concurrency 4 \
-    --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
+    --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}'
 
   # Show sample responses and headers per status code
   gway benchmark \
@@ -1094,7 +1094,7 @@ Latency breakdown:
     --endpoint "/v1/chat/completions" \
     --token "$PROXY_TOKEN" \
     --requests 20 --concurrency 5 \
-    --json '{"model":"gpt-4.1-nano","messages":[{"role":"user","content":"hi"}]}' \
+    --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}' \
     --debug`,
 		Run: func(cmd *cobra.Command, args []string) {
 			baseURL, _ := cmd.Flags().GetString("base-url")

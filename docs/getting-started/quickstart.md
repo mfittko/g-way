@@ -55,7 +55,7 @@ gway manage token generate --project-id <project-id> --management-token $MANAGEM
 
 5) Test chat via proxy (interactive)
 ```bash
-./gway openai chat --token $PROXY_TOKEN --model gpt-4.1-mini
+./gway openai chat --token $PROXY_TOKEN
 ```
 
 6) Test API via curl
@@ -64,7 +64,7 @@ curl -sS -X POST http://localhost:8080/v1/chat/completions \
   -H "Authorization: Bearer $PROXY_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gpt-4.1-mini",
+    "model": "gpt-6-luna",
     "messages": [
       {"role":"user","content":"Hello!"}
     ]

@@ -46,9 +46,9 @@ gway openai chat --token YOUR_PROXY_TOKEN
 Options:
 - `--proxy`: LLM Proxy URL (default: `http://localhost:8080`)
 - `--token`: LLM Proxy token (required)
-- `--model`: Model to use (default: `gpt-4.1-mini`)
-- `--temperature`: Temperature for generation (default: `0.7`)
-- `--max-tokens`: Maximum tokens to generate (default: `0` - no limit)
+- `--model`: Model to use (default: `gpt-6-luna`)
+- `--temperature`: Temperature for generation (default: `-1` - not sent). The default model and other newer OpenAI models do not support it
+- `--max-tokens`: Maximum tokens to generate, with the tokens for reasoning (default: `0` - no limit)
 - `--system`: System prompt (default: `You are a helpful assistant.`)
 - `-v, --verbose`: Show detailed timing information, including proxy overhead
 - `--stream`: Use streaming for responses (default: `true`, set to `false` to disable)
@@ -133,7 +133,7 @@ gway openai chat --token $PROXY_TOKEN
 gway openai chat --token your-proxy-token
 
 # Chat with customized parameters
-gway openai chat --token your-proxy-token --model gpt-4o --temperature 0.9 --system "You are a helpful coding assistant."
+gway openai chat --token your-proxy-token --model gpt-6.2-sol --system "You are a helpful coding assistant."
 
 # Show timing information with verbose mode
 gway openai chat --token $PROXY_TOKEN --verbose
@@ -230,12 +230,11 @@ curl -X POST http://localhost:8080/manage/tokens \
 
 ```bash
 # Start a chat session using the proxy token
-./gway openai chat --token PROXY_TOKEN --model gpt-4.1-mini
+./gway openai chat --token PROXY_TOKEN
 
 # For a more customized chat experience
 ./gway openai chat --token PROXY_TOKEN \
-  --model gpt-4o \
-  --temperature 0.8 \
+  --model gpt-6.2-sol \
   --system "You are a helpful assistant specializing in coding."
 ```
 
@@ -249,7 +248,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
   -H "Authorization: Bearer PROXY_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gpt-4.1-mini",
+    "model": "gpt-6-luna",
     "messages": [
       {"role": "system", "content": "You are a helpful assistant."},
       {"role": "user", "content": "Hello, how are you?"}

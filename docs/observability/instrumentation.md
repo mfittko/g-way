@@ -419,7 +419,7 @@ gway benchmark \
   --requests 10 --concurrency 1 \
   --cache \
   --debug \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"test"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"test"}]}'
 ```
 
 This will show sample responses with all headers, making it easy to verify cache behavior.
