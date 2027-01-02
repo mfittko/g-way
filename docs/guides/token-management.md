@@ -311,7 +311,7 @@ curl -X PATCH \
   -d '{"is_active": true}' \
   "http://localhost:8080/manage/tokens/<token-id>"
 
-# Deactivate a token (same as revoke but reversible)
+# Deactivate a token (same as revoke)
 curl -X PATCH \
   -H "Authorization: Bearer $MANAGEMENT_TOKEN" \
   -H "Content-Type: application/json" \

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { AuthFixture } from '../fixtures/auth';
 import { SeedFixture } from '../fixtures/seed';
 
@@ -184,6 +184,37 @@ test.describe('Projects Management', () => {
       await activeSwitch.uncheck();
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
       await expect(activeSwitch).toBeChecked();
+    });
+
+    test(`should keep the change of another administrator after Back on the ${kind} edit page`, async ({ page, context }) => {
+      const id = kind === 'project' ? projectId : (await seed.createToken(projectId)).id;
+      const path = `/${kind}s/${id}/edit`;
+      const field = kind === 'project' ? '#name' : '#max_requests';
+      const save = async (p: Page) => {
+        await p.click('form button[type="submit"].btn-primary');
+        await expect(p).not.toHaveURL(/\/edit$/);
+      };
+
+      await page.goto(path);
+      await page.fill(field, '20' + Date.now() % 1e6);
+      await save(page);
+
+      const other = await context.newPage();
+      const otherValue = '30' + Date.now() % 1e6;
+      await other.goto(path);
+      await other.uncheck('#is_active');
+      await other.fill(field, otherValue);
+      await save(other);
+
+      // Chromium puts the old input back into the fields, but not into the hidden ones.
+      await page.goBack();
+      await expect(page.locator('#is_active')).not.toBeChecked();
+      await expect(page.locator(field)).toHaveValue(otherValue);
+      await save(page);
+
+      const stored = kind === 'project' ? await seed.getProject(id) : await seed.getToken(id);
+      expect(stored.is_active).toBe(false);
+      expect(String(kind === 'project' ? stored.name : stored.max_requests)).toBe(otherValue);
     });
   }
 

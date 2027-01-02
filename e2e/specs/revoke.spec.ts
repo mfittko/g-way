@@ -32,6 +32,7 @@ test.describe('Token and Project Revocation', () => {
     // Set up dialog handler for confirmation
     page.on('dialog', async dialog => {
       expect(dialog.message()).toContain(`revoke token ${tokenId} of project "Revoke Test Project `);
+      expect(dialog.message()).toContain('You can reactivate it until it expires');
       await dialog.accept();
     });
     
@@ -47,6 +48,7 @@ test.describe('Token and Project Revocation', () => {
     
     page.on('dialog', async dialog => {
       expect(dialog.message()).toContain('revoke this token');
+      expect(dialog.message()).toContain('You can reactivate it until it expires');
       await dialog.accept();
     });
     
@@ -61,6 +63,7 @@ test.describe('Token and Project Revocation', () => {
     
     page.on('dialog', async dialog => {
       expect(dialog.message()).toContain(`revoke token ${tokenId} of project "Revoke Test Project `);
+      expect(dialog.message()).toContain('You can reactivate it until it expires');
       await dialog.accept();
     });
     
@@ -74,6 +77,7 @@ test.describe('Token and Project Revocation', () => {
     
     page.on('dialog', async dialog => {
       expect(dialog.message()).toContain('revoke ALL tokens');
+      expect(dialog.message()).toContain('You can reactivate each token until it expires');
       await dialog.accept();
     });
     
@@ -88,6 +92,7 @@ test.describe('Token and Project Revocation', () => {
     
     page.on('dialog', async dialog => {
       expect(dialog.message()).toContain('revoke ALL tokens');
+      expect(dialog.message()).toContain('You can reactivate each token until it expires');
       await dialog.accept();
     });
     
