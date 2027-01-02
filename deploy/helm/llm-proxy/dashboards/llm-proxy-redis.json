@@ -346,7 +346,7 @@
   },
   "timepicker": {},
   "timezone": "",
-  "title": "LLM Proxy - Redis Metrics",
+  "title": "gway - Redis Metrics",
   "uid": "llm-proxy-redis-dashboard",
   "version": 1,
   "weekStart": ""

@@ -11,7 +11,7 @@ test.describe('Admin UI Login', () => {
     await page.goto('/auth/login');
     
     // Verify we're on the login page
-    await expect(page).toHaveTitle(/Sign In/);
+    await expect(page).toHaveTitle('Sign In - gway Admin');
     // Login page uses a styled button with text "Sign In" rather than an <h1>
     await expect(page.locator('button:has-text("Sign In")')).toBeVisible();
 

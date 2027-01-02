@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Start E2E test servers for LLM Proxy
+# Start E2E test servers for gway
 # This script starts both the management API and Admin UI servers
 
 set -e
@@ -38,7 +38,7 @@ kill_port "$ADMIN_PORT"
 export MGMT_BASE_URL="http://localhost:$MGMT_PORT"
 export ADMIN_BASE_URL="http://localhost:$ADMIN_PORT"
 
-echo "Starting LLM Proxy management API server on port $MGMT_PORT..."
+echo "Starting gway management API server on port $MGMT_PORT..."
 DB_PATH="./tmp/e2e-db-$$.sqlite"
 export DATABASE_PATH="$DB_PATH"
 LOG_LEVEL="$LOG_LEVEL" MANAGEMENT_TOKEN="$MANAGEMENT_TOKEN" LLM_PROXY_EVENT_BUS="in-memory" ./bin/gway server --addr ":$MGMT_PORT" &

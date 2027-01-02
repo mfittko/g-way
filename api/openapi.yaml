@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: LLM Proxy API
+  title: gway API
   description: |
-    API specification for the LLM Proxy service, which provides transparent proxying 
+    API specification for the gway service, which provides transparent proxying 
     for OpenAI LLM API calls with token-based authentication, rate limiting, and 
     usage tracking.
   version: 1.0.0

@@ -89,7 +89,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, namespace: prod, job: llm-proxy}
             exp_annotations:
-              summary: More than 10 percent of the requests to LLM Proxy fail
+              summary: More than 10 percent of the requests to gway fail
               description: 50% of the requests to llm-proxy in the namespace prod have a 5xx status or end in the middle of the answer.
       - {alertname: LLMProxyProviderRefusesProject, eval_time: 20m}
 
@@ -104,7 +104,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, namespace: prod, job: llm-proxy}
             exp_annotations:
-              summary: More than 10 percent of the requests to LLM Proxy fail
+              summary: More than 10 percent of the requests to gway fail
               description: 25% of the requests to llm-proxy in the namespace prod have a 5xx status or end in the middle of the answer.
 
   # 401, 403 and 429 for p1: three of four answers. Without one of these codes, the rule sees half and stays silent.

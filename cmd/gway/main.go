@@ -111,8 +111,8 @@ var (
 // Setup command definition
 var setupCmd = &cobra.Command{
 	Use:   "setup",
-	Short: "Setup the LLM Proxy configuration",
-	Long:  `Configure the LLM Proxy with your API keys and settings.`,
+	Short: "Setup the gway configuration",
+	Long:  `Configure gway with your API keys and settings.`,
 	Run:   runSetup,
 }
 
@@ -129,8 +129,8 @@ func runSetup(cmd *cobra.Command, args []string) {
 func runInteractiveSetup() {
 	reader := bufio.NewReader(os.Stdin)
 
-	fmt.Println("LLM Proxy Interactive Setup")
-	fmt.Println("===========================")
+	fmt.Println("gway Interactive Setup")
+	fmt.Println("======================")
 
 	// Get configuration file path
 	fmt.Printf("Configuration file path [%s]: ", configPath)
@@ -525,7 +525,7 @@ func init() {
 	openaiCmd = &cobra.Command{
 		Use:   "openai",
 		Short: "Commands for interacting with OpenAI",
-		Long:  `Interact with OpenAI services via the LLM Proxy.`,
+		Long:  `Interact with OpenAI services via gway.`,
 	}
 	openaiCmd.AddCommand(chatCmd)
 
@@ -1051,7 +1051,7 @@ A purge by method and URL deletes all variants of the URL for all projects.`,
 	// In the same place where openaiCmd is assigned, assign benchmarkCmd as well
 	benchmarkCmd = &cobra.Command{
 		Use:   "benchmark",
-		Short: "Run benchmarks against the LLM Proxy",
+		Short: "Run benchmarks against gway",
 		Long: `Benchmark latency, throughput, and error rates by sending concurrent POST requests.
 
 Required flags:
@@ -1539,7 +1539,7 @@ Latency breakdown:
 			}
 		},
 	}
-	benchmarkCmd.Flags().String("base-url", "", "Base URL of the LLM Proxy (required)")
+	benchmarkCmd.Flags().String("base-url", "", "Base URL of gway (required)")
 	benchmarkCmd.Flags().String("endpoint", "", "API endpoint to benchmark (required)")
 	benchmarkCmd.Flags().String("token", "", "Token for authentication (prefer --token-env)")
 	// --token-env keeps secrets out of shell history while still allowing users to pick their own env var name.

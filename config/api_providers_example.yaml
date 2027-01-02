@@ -1,5 +1,5 @@
 # Example API Providers Configuration
-# This file demonstrates how to configure multiple API providers for the LLM Proxy
+# This file demonstrates how to configure multiple API providers for gway
 
 # Default API provider to use if not specified
 default_api: openai

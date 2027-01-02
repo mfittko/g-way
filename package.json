@@ -1,7 +1,7 @@
 {
   "name": "llm-proxy-e2e",
   "version": "1.0.0",
-  "description": "End-to-end tests for LLM Proxy Admin UI",
+  "description": "End-to-end tests for the gway Admin UI",
   "private": true,
   "scripts": {
     "e2e:install": "playwright install --with-deps",
