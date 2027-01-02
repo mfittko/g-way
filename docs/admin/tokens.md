@@ -56,7 +56,7 @@ To show only the tokens of one project, open the project and click **View Projec
 
 Either:
 - Click **Generate Token** from the Tokens page
-- Click **Generate Token** from a project's detail page
+- Click **Generate Token** from a project's detail page or from its tokens list. The form then selects this project
 
 ![Generate Token](../assets/screenshots/token-new.png)
 
