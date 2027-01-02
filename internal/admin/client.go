@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -368,7 +370,7 @@ func (c *APIClient) newRequest(ctx context.Context, method, path string, body an
 	url := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewBuffer(reqBody))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", withoutAddress(err))
 	}
 
 	// Set headers
@@ -402,14 +404,29 @@ func (c *APIClient) newRequest(ctx context.Context, method, path string, body an
 }
 
 // isNotFound reports whether err is a 404 answer of the Management API.
-// Other errors can contain 404 too, for example in the ID of a token.
+// The error for a 404 page of another server has a different form.
 func isNotFound(err error) bool { return strings.HasPrefix(err.Error(), "API error (404)") }
 
-// doRequest executes an HTTP request and handles the response
+// withoutAddress removes the request address from an error. The address holds an internal host and can hold a token that a user pasted.
+func withoutAddress(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return urlErr.Err
+	}
+	return err
+}
+
+// doRequest executes an HTTP request and handles the response.
+// The admin UI shows its errors, so they hold no address. The log names the cause.
 func (c *APIClient) doRequest(req *http.Request, result any) error {
+	advice := "Check that the Management API runs, then try again"
+	if req.Method != http.MethodGet {
+		// The API can complete a change although its answer is lost.
+		advice = "Check that the Management API runs. The change can be complete, so look at the projects list or the tokens list before you repeat it"
+	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		log.Printf("Management API request failed: %v", withoutAddress(err))
+		return errors.New("the Management API does not answer. " + advice)
 	}
 	defer func() {
 		err := resp.Body.Close()
@@ -427,12 +444,16 @@ func (c *APIClient) doRequest(req *http.Request, result any) error {
 				return fmt.Errorf("API error (%d): %s", resp.StatusCode, msg)
 			}
 		}
-		return fmt.Errorf("API error: %d %s", resp.StatusCode, resp.Status)
+		return fmt.Errorf("API error: %s. %s", resp.Status, advice)
 	}
 
-	if result != nil && resp.StatusCode != http.StatusNoContent {
+	if resp.StatusCode != http.StatusNoContent {
+		if result == nil {
+			result = new(any) // A page of another server must not count as a completed change.
+		}
 		if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
-			return fmt.Errorf("failed to decode response: %w", err)
+			log.Printf("Management API response failed: %v", err)
+			return errors.New("failed to decode response of the Management API. " + advice)
 		}
 	}
 

@@ -27,17 +27,9 @@
                         </h5>
                     </div>
                     <div class="card-body">
-                        <p class="card-text">
-                            {{ if .error }}{{ .error }}{{ else }}An unexpected error occurred.{{ end }}
+                        <p class="card-text" role="alert">
+                            {{ if .error }}{{ .error }}{{ else }}An unexpected error occurred.{{ end }}{{ if .details }}: {{ .details }}{{ end }}
                         </p>
-                        {{ if .error }}
-                        {{ if (or (contains .error "Failed to load dashboard data") (or (contains .error "connection refused") (or (contains .error "connection reset") (or (contains .error "no such host") (contains .error "timeout"))))) }}
-                        <div class="alert alert-warning mt-3">
-                            <i class="bi bi-info-circle"></i>
-                            The backend server appears to be unavailable. Please check the backend status and try again.
-                        </div>
-                        {{ end }}
-                        {{ end }}
                         <div class="mt-4">
                             <a href="javascript:history.back()" class="btn btn-secondary me-2">
                                 <i class="bi bi-arrow-left"></i>

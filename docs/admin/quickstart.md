@@ -115,9 +115,10 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 
 ### Login Fails
 
-1. Verify management token is correct
-2. Check for extra whitespace in token
-3. Try clearing browser cache
+1. If the message says that the Management API does not answer correctly, check that the proxy runs. The token was not checked.
+2. Verify management token is correct
+3. Check for extra whitespace in token
+4. Try clearing browser cache
 
 ### Token Not Working
 

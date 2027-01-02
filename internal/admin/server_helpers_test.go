@@ -88,9 +88,6 @@ func TestTemplateFuncs(t *testing.T) {
 		t.Fatal("not failed")
 	}
 	// strings helpers
-	if !f["contains"].(func(string, string) bool)("hello", "ell") {
-		t.Fatal("contains failed")
-	}
 	if got := f["obfuscateAPIKey"].(func(string) string)("sk-1234567890abcdef"); got == "" {
 		t.Fatal("obfuscateAPIKey empty")
 	}

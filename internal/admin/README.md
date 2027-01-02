@@ -326,7 +326,8 @@ Note: HTML templates use the `obfuscateToken` and `obfuscateAPIKey` template hel
 | Symptom | Cause | Solution |
 |---------|-------|----------|
 | Cannot access admin UI | Server not started or wrong port | Check `ADMIN_UI_LISTEN_ADDR` and logs |
-| Login fails | Invalid management token | Verify `MANAGEMENT_TOKEN` matches |
+| Login fails with "Invalid management token" | Invalid management token | Verify `MANAGEMENT_TOKEN` matches |
+| Login fails with "does not answer correctly" | Management API unreachable or answers with an error | Check `ADMIN_UI_API_BASE_URL` and the admin log |
 | API calls fail | Management API unreachable | Check `ADMIN_UI_API_BASE_URL` |
 | Templates not found | Wrong template directory | Verify `ADMIN_UI_TEMPLATE_DIR` path |
 | Session expires immediately | Cookie not set | Check browser cookie settings |

@@ -1920,8 +1920,11 @@ func TestServer_HandleLogin(t *testing.T) {
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "login.html"))
 
 	// Inject ValidateTokenWithAPI for test
-	s.ValidateTokenWithAPI = func(_ context.Context, token string) bool {
-		return token == "valid-token"
+	s.ValidateTokenWithAPI = func(_ context.Context, token string) error {
+		if token != "valid-token" {
+			return errInvalidToken
+		}
+		return nil
 	}
 
 	s.engine.POST("/auth/login", func(c *gin.Context) {
@@ -2535,22 +2538,16 @@ func TestServer_validateTokenWithAPI(t *testing.T) {
 	defer ts.Close()
 
 	s := &Server{config: &config.Config{AdminUI: config.AdminUIConfig{APIBaseURL: ts.URL}}}
-	ok := s.validateTokenWithAPI(context.Background(), "valid-token")
-	if !ok {
-		t.Error("validateTokenWithAPI should return true for 200 OK")
-	}
+	require.NoError(t, s.validateTokenWithAPI(context.Background(), "valid-token"))
 
 	// Error case: returns 401
-	fail := s.validateTokenWithAPI(context.Background(), "bad-token")
-	if fail {
-		t.Error("validateTokenWithAPI should return false for non-2xx status")
-	}
+	require.ErrorIs(t, s.validateTokenWithAPI(context.Background(), "bad-token"), errInvalidToken)
 
 	// Error case: request creation fails (invalid URL)
 	s2 := &Server{config: &config.Config{AdminUI: config.AdminUIConfig{APIBaseURL: "://bad-url"}}}
-	if s2.validateTokenWithAPI(context.Background(), "any") {
-		t.Error("validateTokenWithAPI should return false for request error")
-	}
+	err := s2.validateTokenWithAPI(context.Background(), "any")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, errInvalidToken)
 }
 
 func TestServer_templateFuncs_EdgeCases(t *testing.T) {
@@ -2643,16 +2640,6 @@ func TestServer_templateFuncs_MoreEdgeCases(t *testing.T) {
 			t.Errorf("obfuscateToken empty: got %q, want ****", got)
 		}
 	})
-
-	t.Run("contains edge", func(t *testing.T) {
-		contains := funcs["contains"].(func(string, string) bool)
-		if contains("", "") != true {
-			t.Error("contains empty strings should be true")
-		}
-		if contains("foo", "") != true {
-			t.Error("contains any string, empty substr should be true")
-		}
-	})
 }
 
 func TestServer_templateFuncs_Int64AndTime(t *testing.T) {
@@ -2709,7 +2696,7 @@ func TestServer_HandleLogin_RememberMe(t *testing.T) {
 	s := &Server{engine: gin.New()}
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "login.html"))
-	s.ValidateTokenWithAPI = func(_ context.Context, token string) bool { return token == "valid-token" }
+	s.ValidateTokenWithAPI = func(context.Context, string) error { return nil }
 
 	s.engine.POST("/auth/login", func(c *gin.Context) { s.handleLogin(c) })
 
@@ -3053,19 +3040,9 @@ func TestServer_templateFuncs_AllFuncs(t *testing.T) {
 			t.Error("obfuscateToken short failed")
 		}
 	})
-
-	t.Run("contains", func(t *testing.T) {
-		contains := funcs["contains"].(func(string, string) bool)
-		if !contains("hello world", "world") {
-			t.Error("contains failed")
-		}
-		if contains("hello", "bye") {
-			t.Error("contains false positive")
-		}
-	})
 }
 
-func TestServer_templateFuncs_ObfuscationAndContains_Edges(t *testing.T) {
+func TestServer_templateFuncs_Obfuscation_Edges(t *testing.T) {
 	// Ensure template dir has at least one root and one nested template, otherwise NewServer panics
 	td := t.TempDir()
 	if err := os.WriteFile(filepath.Join(td, "base.html"), []byte("{{define \"base\"}}ok{{end}}"), 0o644); err != nil {
@@ -3091,9 +3068,5 @@ func TestServer_templateFuncs_ObfuscationAndContains_Edges(t *testing.T) {
 	// obfuscateToken short (<=8) → ****
 	if got := funcs["obfuscateToken"].(func(string) string)("short"); got != "****" {
 		t.Fatalf("obfuscateToken short = %q, want ****", got)
-	}
-	// contains
-	if !funcs["contains"].(func(string, string) bool)("hello", "ell") {
-		t.Fatalf("contains should be true for substring")
 	}
 }
