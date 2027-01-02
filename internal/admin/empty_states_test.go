@@ -62,7 +62,7 @@ func TestTokenForm_OffersEachProject(t *testing.T) {
 		"inactive project": {http.MethodGet, "/tokens/new?project_id=project-2", "", ""},
 		"missing duration": {http.MethodPost, "/tokens", "project_id=project-1001", "project-1001"},
 		"invalid limit":    {http.MethodPost, "/tokens", "project_id=project-1001&duration_minutes=5&max_requests=x", "project-1001"},
-		"refused token":    {http.MethodPost, "/tokens", "project_id=project-1001&duration_minutes=5", "project-1001"},
+		"refused token":    {http.MethodPost, "/tokens", "project_id=project-1001&duration_minutes=5&max_requests=7", "project-1001"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := emptyStatesPage(t, 1001, tt.method, tt.path, tt.form)
@@ -73,6 +73,9 @@ func TestTokenForm_OffersEachProject(t *testing.T) {
 				assert.NotContains(t, project, "selected>")
 			} else {
 				assert.Contains(t, project, `<option value="`+tt.selected+`" selected>`)
+			}
+			if name == "refused token" {
+				assert.Contains(t, body, `name="max_requests" min="1" placeholder="Unlimited" value="7">`)
 			}
 			assert.NotContains(t, body, "No project exists yet")
 			const inactive = `Project &lt;Name&gt; is inactive and cannot get new tokens. <a href="/projects/project-2/edit">Activate it</a> or choose another project.`
