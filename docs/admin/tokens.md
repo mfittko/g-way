@@ -125,15 +125,7 @@ Click on a token ID to view its details:
 
 ## Token Usage Metrics
 
-The Admin UI displays key usage metrics:
-
-| Metric | Description |
-|--------|-------------|
-| **REQUESTS** | Total requests made with this token |
-| **CACHED** | Requests served from cache |
-| **UPSTREAM** | Requests forwarded to OpenAI |
-| **LIMIT** | Max requests (∞ if unlimited) |
-| **REMAINING** | Requests until limit reached |
+The column **Requests & Cache** of the [tokens list](#tokens-list) shows the request counts of each token.
 
 ### Understanding Cache Statistics
 

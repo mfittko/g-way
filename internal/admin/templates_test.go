@@ -83,8 +83,9 @@ func TestTokensListTemplate_TotalResponsesServedIsSum(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, tmpl.ExecuteTemplate(&buf, "tokens/list.html", data))
 
-	expectedTotal := strconv.Itoa(upstream + cacheHits)
-	require.Contains(t, buf.String(), expectedTotal)
+	for _, want := range []string{"Upstream 12", "Cached 34", "Total 46"} {
+		assert.Contains(t, buf.String(), want)
+	}
 }
 
 // TestLists_NameEachRow checks that each row links to its details and that each action names its row.
