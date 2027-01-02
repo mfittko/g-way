@@ -42,10 +42,9 @@ The tokens list shows:
 
 | Status | Indicator | Meaning |
 |--------|-----------|---------|
-| **Active** | 🟢 Green | Token is valid and usable |
-| **Expired** | 🟠 Orange | Token has passed expiration time |
-| **Revoked** | 🔴 Red | Token was manually deactivated |
-| **Rate Limited** | 🟡 Yellow | Request limit reached |
+| **Active** | 🟢 Green | Token is not expired and not revoked. A token that reached its request limit also shows this status |
+| **Expired** | 🔴 Red | Token has passed expiration time |
+| **Inactive** | 🔴 Red | Token was revoked |
 
 ### Filtering Tokens
 
