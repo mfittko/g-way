@@ -134,6 +134,7 @@ services:
     environment:
       - MANAGEMENT_TOKEN
       - ADMIN_UI_API_BASE_URL=http://llm-proxy:8080
+      - ADMIN_UI_PROXY_URL
     depends_on:
       - llm-proxy
 

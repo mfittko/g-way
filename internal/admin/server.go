@@ -38,6 +38,7 @@ type session struct {
 	token   string
 	expires time.Time
 	notice  *atomic.Pointer[string] // result message that the next page shows once
+	sent    *sync.Map               // IDs of the sent forms for a new token
 }
 
 // errInvalidToken says that the Management API refused the management token.
@@ -608,6 +609,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 		ProjectID       string `form:"project_id" binding:"required"`
 		DurationMinutes int    `form:"duration_minutes" binding:"required,min=1,max=525600"`
 		MaxRequests     string `form:"max_requests"`
+		FormID          string `form:"form_id"`
 	}
 
 	if err := c.ShouldBind(&req); err != nil {
@@ -652,6 +654,13 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 		}
 	}
 
+	if sent, _ := c.Value("sent").(*sync.Map); sent != nil && req.FormID != "" { // without JavaScript, the form has no ID
+		if _, repeated := sent.LoadOrStore(req.FormID, true); repeated { // a reload sends the same form again
+			redirectWithNotice(c, "/tokens", "This form was already sent and is not sent again. If a token was created and you did not copy its value, revoke it and generate a new one.")
+			return
+		}
+	}
+
 	token, err := apiClient.CreateToken(ctx, req.ProjectID, req.DurationMinutes, maxRequests)
 	if err != nil {
 		// forward context as well for consistency in audit logs
@@ -666,10 +675,12 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-store") // the page holds the token
 	c.HTML(http.StatusOK, "tokens/created.html", gin.H{
-		"title":  "Token Created",
-		"active": "tokens",
-		"token":  token,
+		"title":    "Token Created",
+		"active":   "tokens",
+		"token":    token,
+		"proxyURL": strings.TrimRight(s.config.AdminUI.ProxyURL, "/"),
 	})
 }
 
@@ -1033,7 +1044,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 		maxAge = int(ttl.Seconds())
 	}
 	id := rand.Text()
-	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl), notice: new(atomic.Pointer[string])})
+	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl), notice: new(atomic.Pointer[string]), sent: new(sync.Map)})
 	setSessionCookie(c, id, maxAge)
 
 	logger.Info("session saved", zap.Bool("remember_me", req.RememberMe))
@@ -1080,6 +1091,7 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 		apiClient := NewAPIClient(s.config.AdminUI.APIBaseURL, sess.token)
 		c.Set("apiClient", apiClient)
 		c.Set("notice", sess.notice)
+		c.Set("sent", sess.sent)
 		ctx, cancel := context.WithTimeout(c.Request.Context(), s.pageTimeout)
 		defer cancel()
 		c.Request = c.Request.WithContext(ctx)

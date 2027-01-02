@@ -33,6 +33,8 @@ docker compose up admin
 
 Access at `http://localhost:8081/`
 
+To show the address of the proxy in the examples of a new token, set `ADMIN_UI_PROXY_URL=http://localhost:8080` in `.env`.
+
 ## Step 2: Log In
 
 1. Open the Admin UI URL in your browser

@@ -59,7 +59,7 @@
                         <code>{{ .project.ID }}</code>
                         <button class="btn btn-sm btn-outline-secondary ms-2" 
                                 onclick="copyToClipboard('{{ .project.ID }}')" 
-                                title="Copy to clipboard">
+                                title="Copy to clipboard" aria-label="Copy project ID">
                             <i class="bi bi-clipboard"></i>
                         </button>
                     </div>
@@ -208,7 +208,7 @@ function togglePassword(fieldId) {
     }
 }
 
-// copyToClipboard and bulkRevokeTokens functions are in /static/js/token-utils.js
+// bulkRevokeTokens is in /static/js/token-utils.js, copyToClipboard in /static/js/admin.js
 
 // confirmDelete function removed - projects cannot be deleted by design
 </script>

@@ -138,6 +138,7 @@ type Config struct {
 type AdminUIConfig struct {
 	ListenAddr      string // Address for admin UI server to listen on
 	APIBaseURL      string // Base URL of the Management API
+	ProxyURL        string // Public address of the proxy in the examples of a new token; empty shows a placeholder
 	ManagementToken string // Token for accessing Management API
 	Enabled         bool   // Whether Admin UI is enabled
 	TemplateDir     string // Directory for HTML templates (default: "web/templates")
