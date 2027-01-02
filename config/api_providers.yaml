@@ -79,6 +79,15 @@ apis:
         - gpt-4.1-*
         - gpt-5
         - gpt-5-*
+        # Newer models have exact names, because a pattern would also allow more expensive ones.
+        - gpt-5.6-sol
+        - gpt-5.6-terra
+        - gpt-5.6-luna
+        - gpt-6-sol
+        - gpt-6-luna
+        - gpt-6.1-sol
+        - gpt-6.1-terra
+        - gpt-6.2-sol
         - o4-mini
         - omni-moderation-*
         - text-embedding-3-small

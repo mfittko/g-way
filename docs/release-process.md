@@ -32,6 +32,17 @@ git diff internal/proxy/model_prices.json
 
 Check each changed price in the diff against the price page of the provider. If the script fails, the old file stays. Run it again, or release with the old file.
 
+Then check the built-in list of OpenAI models. These commands print the models that are new in the price list since the last release, with their prices:
+
+```bash
+git fetch origin --tags
+git show "$(git describe --tags --abbrev=0 origin/main)":internal/proxy/model_prices.json |
+  jq -r --slurpfile new internal/proxy/model_prices.json \
+    '.models as $old | $new[0].models | to_entries[] | select($old[.key] | not) | "\(.key) \(.value | tojson)"'
+```
+
+Compare the new general models of OpenAI with the built-in list, and ask the operator which ones to add, because a new model can be expensive. The list is in two places that must stay equal: `param_whitelist` in `config/api_providers.yaml` and `fallbackAPIConfig` in `internal/server/server.go`. Add exact names and no patterns. Also update the table in [Fallback Behavior](guides/api-configuration.md#fallback-behavior).
+
 Before you create the tag, move the entries from `changes/` into `CHANGELOG.md` with a release PR. Start its branch from the current `origin/main`, and run the script from the root of the repository:
 
 ```bash

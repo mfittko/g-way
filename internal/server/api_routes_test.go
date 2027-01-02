@@ -281,6 +281,31 @@ func TestShippedOpenAIConfigMatchesFallback(t *testing.T) {
 	}
 }
 
+func TestBuiltInConfig_Models(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(upstream.Close)
+	p := newConfiguredProxy(t, map[string]string{
+		"API_CONFIG_PATH":      filepath.Join(t.TempDir(), "missing.yaml"),
+		"DEFAULT_API_PROVIDER": "openai",
+		"OPENAI_API_URL":       upstream.URL,
+	})
+	for status, models := range map[int][]string{
+		http.StatusOK: {
+			"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna",
+			"gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol",
+		},
+		// A pattern such as gpt-6* would also allow more expensive models.
+		http.StatusBadRequest: {"gpt-5.6-cyber", "gpt-6-astra", "gpt-6.2-cyber", "gpt-6.2-sol-pro"},
+	} {
+		for _, model := range models {
+			rr := p.send(http.MethodPost, "/v1/chat/completions", p.token, `{"model":"`+model+`"}`)
+			assert.Equal(t, status, rr.Code, "%s: %s", model, rr.Body)
+		}
+	}
+}
+
 // TestAPIRoutesInitialization tests the initialization of API routes
 func TestAPIRoutesInitialization(t *testing.T) {
 	// Create a temporary API config file
