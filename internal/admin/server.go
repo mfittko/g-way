@@ -586,7 +586,7 @@ func (s *Server) handleTokensNew(c *gin.Context) {
 	apiClient := c.MustGet("apiClient").(APIClientInterface)
 
 	ctx := c.Request.Context()
-	projects, _, err := apiClient.GetProjects(ctx, 1, 100)
+	projects, _, err := apiClient.GetProjects(ctx, 1, allProjects)
 	if err != nil {
 		c.HTML(http.StatusInternalServerError, "error.html", gin.H{
 			"error": fmt.Sprintf("Failed to load projects: %v", err),
@@ -595,9 +595,10 @@ func (s *Server) handleTokensNew(c *gin.Context) {
 	}
 
 	c.HTML(http.StatusOK, "tokens/new.html", gin.H{
-		"title":    "Generate Token",
-		"active":   "tokens",
-		"projects": projects,
+		"title":      "Generate Token",
+		"active":     "tokens",
+		"projects":   projects,
+		"project_id": c.Query("project_id"),
 	})
 }
 
@@ -615,7 +616,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 	if err := c.ShouldBind(&req); err != nil {
 		// forward context as well for consistency in audit logs
 		projCtx := c.Request.Context()
-		projects, _, _ := apiClient.GetProjects(projCtx, 1, 100)
+		projects, _, _ := apiClient.GetProjects(projCtx, 1, allProjects)
 		c.HTML(http.StatusBadRequest, "tokens/new.html", gin.H{
 			"title":            "Generate Token",
 			"active":           "tokens",
@@ -630,7 +631,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	renderNewTokenFormError := func(status int, message string) {
-		projects, _, _ := apiClient.GetProjects(ctx, 1, 100)
+		projects, _, _ := apiClient.GetProjects(ctx, 1, allProjects)
 		c.HTML(status, "tokens/new.html", gin.H{
 			"title":            "Generate Token",
 			"active":           "tokens",
@@ -663,15 +664,7 @@ func (s *Server) handleTokensCreate(c *gin.Context) {
 
 	token, err := apiClient.CreateToken(ctx, req.ProjectID, req.DurationMinutes, maxRequests)
 	if err != nil {
-		// forward context as well for consistency in audit logs
-		projCtx := ctx
-		projects, _, _ := apiClient.GetProjects(projCtx, 1, 100)
-		c.HTML(http.StatusInternalServerError, "tokens/new.html", gin.H{
-			"title":    "Generate Token",
-			"active":   "tokens",
-			"projects": projects,
-			"error":    fmt.Sprintf("Failed to create token: %v", err),
-		})
+		renderNewTokenFormError(http.StatusInternalServerError, fmt.Sprintf("Failed to create token: %v", err))
 		return
 	}
 

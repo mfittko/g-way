@@ -28,22 +28,32 @@
                         <label for="project_id" class="form-label">
                             Project <span class="text-danger">*</span>
                         </label>
-                        <select class="form-select" id="project_id" name="project_id" required>
+                        <select class="form-select" id="project_id" name="project_id" aria-describedby="project_help" required>
                             <option value="">Select a project</option>
+                            {{ $inactive := "" }}
                             {{ range .projects }}
                             {{ if .IsActive }}
                                 <option value="{{ .ID }}" {{ if eq .ID $.project_id }}selected{{ end }}>
                                     {{ .Name }} ({{ .ID }})
                                 </option>
                             {{ else }}
+                                {{ if eq .ID $.project_id }}{{ $inactive = stringOr .Name .ID }}{{ end }}
                                 <option value="{{ .ID }}" disabled>
                                     {{ .Name }} ({{ .ID }}) - INACTIVE
                                 </option>
                             {{ end }}
                             {{ end }}
                         </select>
-                        <div class="form-text">
+                        <div class="form-text" id="project_help">
+                            {{/* With an error, the list can also be empty because the projects did not load. */}}
+                            {{ if $inactive }}
+                            Project {{ $inactive }} is inactive and cannot get new tokens. <a href="/projects/{{ .project_id }}/edit">Activate it</a> or choose another project.
+                            {{ else if .projects }}
                             Choose the project this token will be associated with.
+                            {{ else if .error }}
+                            {{ else }}
+                            No project exists yet. <a href="/projects/new">Create a project</a> first.
+                            {{ end }}
                         </div>
                     </div>
 
@@ -116,16 +126,5 @@
     </div>
 </div>
 
-<script>
-// Auto-select project if passed in URL
-const urlParams = new URLSearchParams(window.location.search);
-const projectId = urlParams.get('project_id');
-if (projectId) {
-    const select = document.getElementById('project_id');
-    if (select) {
-        select.value = projectId;
-    }
-}
-</script>
 {{ template "layout/end" . }}
 {{ end }}
