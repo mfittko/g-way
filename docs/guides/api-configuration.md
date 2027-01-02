@@ -210,7 +210,7 @@ OpenAI limits function calling on `/v1/chat/completions` ([migration guide](http
 
 A coding agent that needs more must use `/v1/responses`, which you [add in your own configuration file](#breaking-change-narrower-defaults). On this path, a client can also use hosted tools of OpenAI, such as web search, which the proxy does not check.
 
-The list also keeps older models, some of which OpenAI has shut down or shuts down on January 14, 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)).
+The built-in model list also keeps older models, some of which OpenAI has shut down or shuts down on January 14, 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)).
 
 An empty `allowed_endpoints` or `allowed_methods` list does not make the file invalid. The proxy loads the file, logs one warning for each provider with an empty list, and denies the requests of that provider. The other providers work. To recover, complete the list that the warning names and restart the proxy.
 
