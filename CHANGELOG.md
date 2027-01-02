@@ -8,6 +8,59 @@ New entries go to a file in [`changes/`](changes/README.md). A release moves the
 
 ---
 
+## v0.7.0 (January 02, 2027)
+
+### Changed
+
+- Breaking: MySQL is removed. With `DB_DRIVER=mysql`, the server does not start. First use v0.6.0 to [move the data to PostgreSQL](docs/database/mysql-to-postgresql.md) (#135)
+- Breaking: the chart refuses MySQL values and changes nothing. In-cluster MySQL stays until you [move the data](docs/database/mysql-to-postgresql.md#in-cluster-mysql) (#135)
+- Breaking: the build tag `mysql`, the build argument `MYSQL_SUPPORT`, the compose profile `mysql` and `make mysql-integration-test` are removed (#135)
+- A pull request that adds, changes or deletes a migration also needs a decision record in `docs/decisions/` (#135)
+- Breaking: with an unknown `DB_DRIVER` such as `postgresql` or `sqlite3`, the server and `gway migrate` stop. Until now they used the SQLite file. Set `postgres` or `sqlite` (#138)
+- The admin UI, the command help, the Grafana dashboards, the alert text, the chart and the API description show the name gway (#152)
+- Old dashboard links still open. Alert names, metric names, variables and the chart name stay the same (#152)
+- Breaking: `gway openai chat` uses `gpt-6-luna` by default. Allow it in your own model list, or set `--model`. OpenAI shuts down `gpt-4.1-mini` on January 14, 2027 (#156)
+- `gway openai chat` sends a temperature only if you set one, because newer models can refuse it. Until now it sent 0.7 (#156)
+- `gway openai chat` sends `--max-tokens` as `max_completion_tokens`. The limit now includes reasoning tokens. A provider that knows only `max_tokens` can refuse it (#156)
+- The tokens list of the admin UI shows the start of each token ID with a link to the token details, and it labels the request counts (#23)
+- The projects list of the admin UI links each project name to its page (#23)
+- The action icons in both lists have a name for screen readers that contains the token ID or the project (#23)
+- The audit event of a project update lists `is_active` in `updated_fields` if the request contains it, also if the status stays the same (#44)
+
+### Added
+
+- Events have `incomplete: true` if the answer ended in the middle, also in Helicone and Lunary, see [Incomplete Answers](docs/observability/instrumentation.md#incomplete-answers) (#141)
+- The built-in model list also allows GPT-5.6 Sol, Terra and Luna, GPT-6 Sol and Luna, GPT-6.1 Sol and Terra, and GPT-6.2 Sol. OpenAI shuts down GPT-4o and GPT-4.1 on January 14, 2027 (#154)
+
+### Fixed
+
+- SIGTERM ends a server at once during its start, for example while it waits for the migration lock. Until now it ignored the signal (#106)
+- A provider answer that ends because the request body timed out has the metric status `broken` instead of `canceled` and counts as an error (#115)
+- Reactivating a token in the admin UI keeps its request limit (#20)
+- Saving an old edit page of a token, also after "Back" in the browser, no longer overwrites a request limit that another administrator set (#20)
+- The admin UI says that a revoked token can be reactivated until it expires, and no longer says that tokens cannot be revoked individually (#20)
+- The page links in the admin UI keep the project of a token list, the search and the filters of the audit events, and the page size (#21)
+- The examples for a new token contain a complete request and the address from the new setting `ADMIN_UI_PROXY_URL`, see [Admin UI](docs/getting-started/configuration.md#admin-ui-configuration) (#22)
+- The copy buttons of the admin UI also work on plain HTTP and say when a copy failed (#22)
+- A reload after "Generate Token" no longer creates a second token (#22)
+- Screen readers announce the name of the token field and of each copy button (#22)
+- The admin UI confirms each saved, created or revoked project and token, and a revocation opens the same filtered tokens list again (#24)
+- If the Management API does not answer, the admin UI always shows a page, and it says when a change can be complete (#24)
+- Error pages of the admin UI name the reason and no longer show the internal address of the Management API (#24)
+- The admin login no longer calls a token invalid when the Management API does not answer (#24)
+- Messages in the admin UI no longer disappear after 5 seconds (#24)
+- The submit button of an admin form works again after "Back" in the browser (#24)
+- The admin UI shows an error if a redirect of `ADMIN_UI_API_BASE_URL` drops a change. Until now it could show a token as revoked that still worked (#24)
+- The form for a new token in the admin UI offers all projects, not only the first 100 (#25)
+- The form for a new token no longer selects an inactive project. It says that the project is inactive and links to its settings (#25)
+- The button above the tokens of one project selects this project in the form for a new token (#25)
+- Without a project, the form for a new token links to the form for a new project (#25)
+- A search of the audit events without a match says so and links to all events (#25)
+- Overlapping edits of a project change only their own fields, so a rename no longer restores an old provider key or undoes a deactivation (#44)
+- Saving an old edit page of a project in the admin UI no longer changes the status that another administrator set (#44)
+- After "Back" in the browser, the edit pages of projects and tokens show the current status, so a new status change is no longer dropped (#44)
+- A project change that is saved but gets an error from the database applies to the next request of the same process (#44)
+
 ## v0.6.0 (January 01, 2027)
 
 ### Changed
