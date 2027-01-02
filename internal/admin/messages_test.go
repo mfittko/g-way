@@ -71,8 +71,6 @@ func TestResultMessages(t *testing.T) {
 
 // TestLogin_NamesTheCause checks that only a refused token is called invalid.
 func TestLogin_NamesTheCause(t *testing.T) {
-	down := httptest.NewServer(nil)
-	down.Close()
 	for _, tt := range []struct {
 		status, wantStatus int
 		want               string
@@ -93,7 +91,7 @@ func TestLogin_NamesTheCause(t *testing.T) {
 			s, _ := newAdminTestServer(t)
 			s.config.AdminUI.APIBaseURL = api.URL
 			if tt.status == 0 {
-				s.config.AdminUI.APIBaseURL = down.URL
+				api.Close()
 			}
 			w := adminRequest(s, "POST", "/auth/login", "management_token=any", nil, nil)
 			assert.Equal(t, tt.wantStatus, w.Code)
@@ -116,7 +114,6 @@ func (brokenAnswer) RoundTrip(*http.Request) (*http.Response, error) {
 // TestClientErrors_Advice checks that no text asks the user to repeat a change that can be complete.
 func TestClientErrors_Advice(t *testing.T) {
 	down := httptest.NewServer(nil)
-	down.Close()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGatewayTimeout) }))
 	defer gateway.Close()
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") }))
@@ -137,6 +134,7 @@ func TestClientErrors_Advice(t *testing.T) {
 		_, _ = io.WriteString(w, `{}`)
 	}))
 	defer moved.Close()
+	down.Close() // after the other servers start, so none of them gets its port
 	require.EqualError(t, NewAPIClient(jsonError.URL+"/500", "").RevokeToken(context.Background(), "id"), "API error (500): no upstream")
 	for name, client := range map[string]*APIClient{
 		"no answer":        NewAPIClient(down.URL, ""),
