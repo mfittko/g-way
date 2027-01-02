@@ -36,7 +36,12 @@ func TestHandleLogin_LogShowsNoPartOfTheToken(t *testing.T) {
 			core, logs := observer.New(zapcore.DebugLevel)
 			s := &Server{engine: gin.New(), logger: zap.New(core)}
 			s.engine.SetHTMLTemplate(template.Must(template.New("login.html").Parse("login")))
-			s.ValidateTokenWithAPI = func(_ context.Context, token string) bool { return token == correctToken }
+			s.ValidateTokenWithAPI = func(_ context.Context, token string) error {
+				if token != correctToken {
+					return errInvalidToken
+				}
+				return nil
+			}
 			s.engine.POST("/auth/login", s.handleLogin)
 
 			form := url.Values{"management_token": {tt.token}, "remember_me": {"true"}}

@@ -24,11 +24,13 @@ func TestStoreErrors_Pages(t *testing.T) {
 	backends := []struct {
 		name, url  string
 		wantStatus int
+		wantReason string
 	}{
-		{"missing record", answer(404, `{"error":"record not found"}`), 404},
-		{"store error", answer(500, `{"error":"failed to get record"}`), 500},
-		{"no connection", down.URL, 500},
-		{"other server", answer(404, "404 page not found"), 500},
+		{"missing record", answer(404, `{"error":"record not found"}`), 404, "not found"},
+		{"store error", answer(500, `{"error":"failed to get record"}`), 500, "API error (500): failed to get record"},
+		{"no connection", down.URL, 500, "the Management API does not answer"},
+		{"other server", answer(404, "404 page not found"), 500, "API error: 404 Not Found. Check that the Management API runs"},
+		{"markup", answer(500, `{"error":"<b>x"}`), 500, "&lt;b&gt;x"},
 	}
 	down.Close() // after the other servers start, so none of them gets its port
 	s := &Server{}
@@ -62,7 +64,10 @@ func TestStoreErrors_Pages(t *testing.T) {
 
 				assert.Equal(t, backend.wantStatus, w.Code)
 				assert.Equal(t, backend.wantStatus == 404, strings.Contains(w.Body.String(), "not found"))
+				assert.Contains(t, w.Body.String(), backend.wantReason)
+				assert.Contains(t, w.Body.String(), `role="alert"`)
 				assert.NotContains(t, w.Body.String(), "127.0.0.1")
+				assert.NotContains(t, w.Body.String(), id, "the address can hold a full token")
 			})
 		}
 	}

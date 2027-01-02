@@ -89,6 +89,12 @@ Browse security audit events for compliance and debugging.
 
 ![Audit](../assets/screenshots/audit.png)
 
+## Messages
+
+After each action, the next page shows the result, for example `Token <ID> is revoked.` The message stays until you close it, reload the page or open another page. If that page does not load, the message appears on the next tokens list, token page or project page that you open, also in another tab. It names the token or the project and can then be out of date.
+
+An error message names the reason and stays until you open another page. If the Management API does not answer, the message says so. A change can be complete in this case, so look at the projects list or the tokens list before you repeat it. The technical cause is only in the log of the Admin UI.
+
 ## Quick Start Guide
 
 1. **Access the Admin UI** at `http://localhost:8080/admin/`

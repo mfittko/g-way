@@ -27,7 +27,8 @@ test.describe('Token and Project Revocation', () => {
   });
 
   test('should revoke single token from list', async ({ page }) => {
-    await page.goto('/tokens');
+    const list = `/tokens?project_id=${projectId}&size=5`;
+    await page.goto(list);
     
     // Set up dialog handler for confirmation
     page.on('dialog', async dialog => {
@@ -39,8 +40,11 @@ test.describe('Token and Project Revocation', () => {
     // Click revoke button
     await page.click(`button[onclick*="${tokenId}"]`);
     
-    // Should redirect back to tokens list or remain on token show briefly; accept either
-    await expect(page).toHaveURL(/\/tokens(\/.*)?$/);
+    // The same list opens again and shows the result once
+    await expect(page.getByRole('alert')).toHaveText(`Token ${tokenId} is revoked.`);
+    await expect(page).toHaveURL(list);
+    await page.reload();
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('should revoke single token from edit page', async ({ page }) => {
@@ -100,6 +104,7 @@ test.describe('Token and Project Revocation', () => {
     
     // Should stay on project page
     await expect(page).toHaveURL(`/projects/${projectId}`);
+    await expect(page.getByRole('alert')).toHaveText(`All tokens of project ${projectId} are revoked.`);
   });
 
   test('should cancel revocation on dialog dismiss', async ({ page }) => {

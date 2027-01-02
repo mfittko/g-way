@@ -116,17 +116,6 @@
     <script>
         // Auto-focus the token input
         document.getElementById('management_token').focus();
-        
-        // Clear any stored error after a few seconds
-        const errorAlert = document.querySelector('.alert-danger');
-        if (errorAlert) {
-            setTimeout(() => {
-                errorAlert.style.opacity = '0';
-                setTimeout(() => {
-                    errorAlert.remove();
-                }, 500);
-            }, 5000);
-        }
     </script>
 </body>
 </html>

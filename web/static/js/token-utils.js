@@ -41,11 +41,12 @@ function showCopyToast() {
     }
 }
 
+// The address of the list keeps its filter and page, so the server can open the same list again.
 function revokeToken(tokenId, projectName) {
     if (confirm('Are you sure you want to revoke token ' + tokenId + ' of project "' + projectName + '"? The token stops working. You can reactivate it until it expires.')) {
         var form = document.createElement('form');
         form.method = 'POST';
-        form.action = '/tokens/' + tokenId;
+        form.action = '/tokens/' + tokenId + window.location.search;
         var methodInput = document.createElement('input');
         methodInput.type = 'hidden';
         methodInput.name = '_method';

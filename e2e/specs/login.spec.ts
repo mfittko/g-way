@@ -55,6 +55,16 @@ test.describe('Admin UI Login', () => {
     await expect(page.locator('.alert-danger, .error')).toBeVisible();
   });
 
+  test('should keep the error message', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/auth/login');
+    await page.fill('#management_token', 'invalid-token');
+    await page.click('button[type="submit"]');
+    await expect(page.getByRole('alert')).toContainText('Invalid management token');
+    await page.clock.runFor(60_000);
+    await expect(page.getByRole('alert')).toBeVisible();
+  });
+
   test('should require management token', async ({ page }) => {
     // Navigate to login page
     await page.goto('/auth/login');

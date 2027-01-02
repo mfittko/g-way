@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -35,7 +37,11 @@ const sessionCookie = "llmproxy_session"
 type session struct {
 	token   string
 	expires time.Time
+	notice  *atomic.Pointer[string] // result message that the next page shows once
 }
+
+// errInvalidToken says that the Management API refused the management token.
+var errInvalidToken = errors.New("invalid management token")
 
 // APIClientInterface abstracts the API client for testability
 //go:generate mockgen -destination=mock_api_client.go -package=admin . APIClientInterface
@@ -74,10 +80,13 @@ type Server struct {
 	sessions sync.Map
 
 	// For testability: allow injection of token validation logic
-	ValidateTokenWithAPI func(context.Context, string) bool
+	ValidateTokenWithAPI func(context.Context, string) error
 
 	// Audit logger for admin actions
 	auditLogger *audit.Logger
+
+	// pageTimeout limits all API calls of one page together. It is below the WriteTimeout, so that the user still gets an error page.
+	pageTimeout time.Duration
 }
 
 // NewServer creates a new Admin UI server with the provided configuration.
@@ -133,11 +142,12 @@ func NewServer(cfg *config.Config) (*Server, error) {
 		logger:       logger,
 		assetVersion: strconv.FormatInt(time.Now().Unix(), 10),
 		auditLogger:  auditLogger,
+		pageTimeout:  30 * time.Second,
 		server: &http.Server{
 			Addr:         cfg.AdminUI.ListenAddr,
 			Handler:      http.NewCrossOriginProtection().Handler(utils.ResolveClientIP(http.MaxBytesHandler(engine, 1<<20), cfg.TrustedProxies)),
 			ReadTimeout:  30 * time.Second,
-			WriteTimeout: 30 * time.Second,
+			WriteTimeout: 35 * time.Second,
 			IdleTimeout:  60 * time.Second,
 		},
 	}
@@ -364,7 +374,7 @@ func (s *Server) handleProjectsCreate(c *gin.Context) {
 		return
 	}
 
-	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/projects/%s", project.ID))
+	redirectWithNotice(c, fmt.Sprintf("/projects/%s", project.ID), fmt.Sprintf("Project %s is created.", project.Name))
 }
 
 func (s *Server) handleProjectsShow(c *gin.Context) {
@@ -382,7 +392,8 @@ func (s *Server) handleProjectsShow(c *gin.Context) {
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
-				"error": "Failed to load project",
+				"error":   "Failed to load project",
+				"details": err.Error(),
 			})
 		}
 		return
@@ -390,6 +401,7 @@ func (s *Server) handleProjectsShow(c *gin.Context) {
 
 	c.HTML(http.StatusOK, "projects/show.html", gin.H{
 		"title":   "Project Details",
+		"success": takeNotice(c),
 		"active":  "projects",
 		"project": project,
 	})
@@ -410,7 +422,8 @@ func (s *Server) handleProjectsEdit(c *gin.Context) {
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
-				"error": "Failed to load project",
+				"error":   "Failed to load project",
+				"details": err.Error(),
 			})
 		}
 		return
@@ -461,7 +474,7 @@ func (s *Server) handleProjectsUpdate(c *gin.Context) {
 		return
 	}
 
-	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/projects/%s", project.ID))
+	redirectWithNotice(c, fmt.Sprintf("/projects/%s", project.ID), fmt.Sprintf("Project %s is saved.", project.Name))
 }
 
 // handleProjectsPostOverride routes POST requests with _method overrides to the appropriate handler.
@@ -555,6 +568,7 @@ func (s *Server) handleTokensList(c *gin.Context) {
 
 	c.HTML(http.StatusOK, "tokens/list.html", gin.H{
 		"title":        "Tokens",
+		"success":      takeNotice(c),
 		"active":       "tokens",
 		"tokens":       tokens,
 		"pagination":   pagination,
@@ -677,8 +691,7 @@ func (s *Server) handleTokensShow(c *gin.Context) {
 	if err != nil {
 		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Token not found",
-				"details": fmt.Sprintf("Token %s was not found", tokenID),
+				"error": "Token not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -701,6 +714,7 @@ func (s *Server) handleTokensShow(c *gin.Context) {
 
 	c.HTML(http.StatusOK, "tokens/show.html", gin.H{
 		"title":       "Token Details",
+		"success":     takeNotice(c),
 		"active":      "tokens",
 		"token":       token,
 		"project":     project,
@@ -882,9 +896,6 @@ func (s *Server) templateFuncs() template.FuncMap {
 		},
 		"obfuscateAPIKey": func(apiKey string) string { return obfuscate.ObfuscateTokenGeneric(apiKey) },
 		"obfuscateToken":  func(token string) string { return obfuscate.ObfuscateTokenSimple(token) },
-		"contains": func(s, substr string) bool {
-			return strings.Contains(s, substr)
-		},
 		"pageRange": func(current, total int) []int {
 			// Show up to 7 page numbers around current page
 			start := current - 3
@@ -990,11 +1001,15 @@ func (s *Server) handleLogin(c *gin.Context) {
 	if validate == nil {
 		validate = s.validateTokenWithAPI
 	}
-	if !validate(c.Request.Context(), req.ManagementToken) {
-		logger.Error("token validation failed")
-		c.HTML(http.StatusUnauthorized, "login.html", gin.H{
+	if err := validate(c.Request.Context(), req.ManagementToken); err != nil {
+		logger.Error("token validation failed", zap.Error(withoutAddress(err)))
+		status, message := http.StatusInternalServerError, "The Management API does not answer correctly, so the token was not checked. Check that the Management API runs, then try again."
+		if errors.Is(err, errInvalidToken) {
+			status, message = http.StatusUnauthorized, "Invalid management token. Please check your token and try again."
+		}
+		c.HTML(status, "login.html", gin.H{
 			"title": "Sign In",
-			"error": "Invalid management token. Please check your token and try again.",
+			"error": message,
 		})
 		return
 	}
@@ -1018,7 +1033,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 		maxAge = int(ttl.Seconds())
 	}
 	id := rand.Text()
-	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl)})
+	s.sessions.Store(id, session{token: req.ManagementToken, expires: now.Add(ttl), notice: new(atomic.Pointer[string])})
 	setSessionCookie(c, id, maxAge)
 
 	logger.Info("session saved", zap.Bool("remember_me", req.RememberMe))
@@ -1064,25 +1079,49 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 		// Optionally, validate token again or cache validation
 		apiClient := NewAPIClient(s.config.AdminUI.APIBaseURL, sess.token)
 		c.Set("apiClient", apiClient)
+		c.Set("notice", sess.notice)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), s.pageTimeout)
+		defer cancel()
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }
 
-// validateTokenWithAPI validates a token against the Management API
-func (s *Server) validateTokenWithAPI(ctx context.Context, token string) bool {
+// redirectWithNotice opens another page that shows the result of an action.
+// The text names the record, because the page of another tab can show it first.
+func redirectWithNotice(c *gin.Context, location, text string) {
+	if notice, _ := c.Value("notice").(*atomic.Pointer[string]); notice != nil {
+		notice.Store(&text)
+	}
+	c.Redirect(http.StatusSeeOther, location)
+}
+
+// takeNotice returns the result message of the session and removes it.
+func takeNotice(c *gin.Context) string {
+	if notice, _ := c.Value("notice").(*atomic.Pointer[string]); notice != nil {
+		if text := notice.Swap(nil); text != nil {
+			return *text
+		}
+	}
+	return ""
+}
+
+// validateTokenWithAPI validates a token against the Management API.
+// It returns errInvalidToken only if the API refuses the token.
+func (s *Server) validateTokenWithAPI(ctx context.Context, token string) error {
 	// Create a HTTP client to validate the token
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	// Try to access a simple management endpoint with the token
 	req, err := NewAPIClient(s.config.AdminUI.APIBaseURL, token).newRequest(ctx, "GET", "/manage/projects", nil)
 	if err != nil {
-		return false
+		return err
 	}
 
 	// Make the request
 	resp, err := client.Do(req)
 	if err != nil {
-		return false
+		return err
 	}
 	defer func() {
 		if err := resp.Body.Close(); err != nil {
@@ -1090,8 +1129,15 @@ func (s *Server) validateTokenWithAPI(ctx context.Context, token string) bool {
 		}
 	}()
 
-	// Valid token should return 200 OK (or other success status)
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		// A page of another server must not count as a checked token.
+		return json.NewDecoder(resp.Body).Decode(new(any))
+	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+		return errInvalidToken
+	default:
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
 }
 
 // getFormFieldNames returns a slice of form field names for logging
@@ -1206,8 +1252,7 @@ func (s *Server) handleAuditShow(c *gin.Context) {
 		log.Printf("Failed to get audit event %s: %v", id, err)
 		if strings.Contains(err.Error(), "not found") {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Audit event not found",
-				"details": fmt.Sprintf("Audit event with ID %s was not found", id),
+				"error": "Audit event not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -1245,8 +1290,7 @@ func (s *Server) handleTokensEdit(c *gin.Context) {
 	if err != nil {
 		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Token not found",
-				"details": fmt.Sprintf("Token %s was not found", tokenID),
+				"error": "Token not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -1328,17 +1372,10 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 		maxRequests = &zero
 	default:
 		parsedMaxRequests, err := strconv.Atoi(maxRequestsStr)
-		if err != nil {
+		if err != nil || parsedMaxRequests < 0 {
 			c.HTML(http.StatusBadRequest, "error.html", gin.H{
 				"error":   "Invalid form data",
-				"details": err.Error(),
-			})
-			return
-		}
-		if parsedMaxRequests < 0 {
-			c.HTML(http.StatusBadRequest, "error.html", gin.H{
-				"error":   "Invalid form data",
-				"details": "max_requests must be >= 0",
+				"details": "The request limit must be a whole number of 0 or more.",
 			})
 			return
 		}
@@ -1346,16 +1383,15 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 	}
 
 	if req.IsActive == nil && maxRequests == nil { // The Management API refuses an update without a field.
-		c.Redirect(http.StatusSeeOther, fmt.Sprintf("/tokens/%s", tokenID))
+		redirectWithNotice(c, fmt.Sprintf("/tokens/%s", tokenID), fmt.Sprintf("Token %s has no change to save.", tokenID))
 		return
 	}
 
-	_, err := apiClient.UpdateToken(ctx, tokenID, req.IsActive, maxRequests)
+	token, err := apiClient.UpdateToken(ctx, tokenID, req.IsActive, maxRequests)
 	if err != nil {
 		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Token not found",
-				"details": fmt.Sprintf("Token %s was not found", tokenID),
+				"error": "Token not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -1366,7 +1402,11 @@ func (s *Server) handleTokensUpdate(c *gin.Context) {
 		return
 	}
 
-	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/tokens/%s", tokenID))
+	result := "is saved"
+	if req.IsActive != nil && *req.IsActive && (token.ExpiresAt == nil || token.ExpiresAt.After(time.Now())) {
+		result = "is active again"
+	}
+	redirectWithNotice(c, fmt.Sprintf("/tokens/%s", tokenID), fmt.Sprintf("Token %s %s.", tokenID, result))
 }
 
 func (s *Server) handleTokensRevoke(c *gin.Context) {
@@ -1387,8 +1427,7 @@ func (s *Server) handleTokensRevoke(c *gin.Context) {
 	if err != nil {
 		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Token not found",
-				"details": fmt.Sprintf("Token %s was not found", tokenID),
+				"error": "Token not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -1399,7 +1438,9 @@ func (s *Server) handleTokensRevoke(c *gin.Context) {
 		return
 	}
 
-	c.Redirect(http.StatusSeeOther, "/tokens")
+	// The tokens list sends its own query, so the same filter and page open again.
+	list := url.URL{Path: "/tokens", RawQuery: c.Request.URL.RawQuery}
+	redirectWithNotice(c, list.String(), fmt.Sprintf("Token %s is revoked.", tokenID))
 }
 
 // handleTokensPostOverride routes POST requests with _method overrides for token actions.
@@ -1448,8 +1489,7 @@ func (s *Server) handleProjectsBulkRevoke(c *gin.Context) {
 	if err != nil {
 		if isNotFound(err) {
 			c.HTML(http.StatusNotFound, "error.html", gin.H{
-				"error":   "Project not found",
-				"details": fmt.Sprintf("Project %s was not found", projectID),
+				"error": "Project not found",
 			})
 		} else {
 			c.HTML(http.StatusInternalServerError, "error.html", gin.H{
@@ -1460,5 +1500,5 @@ func (s *Server) handleProjectsBulkRevoke(c *gin.Context) {
 		return
 	}
 
-	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/projects/%s", projectID))
+	redirectWithNotice(c, fmt.Sprintf("/projects/%s", projectID), fmt.Sprintf("All tokens of project %s are revoked.", projectID))
 }

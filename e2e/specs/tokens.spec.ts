@@ -105,6 +105,7 @@ test.describe('Tokens Management', () => {
     await page.reload();
     page.on('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Reactivate Token' }).click();
+    await expect(page.getByRole('alert')).toHaveText(`Token ${tokenId} is active again.`);
     await expect(page.getByRole('button', { name: 'Revoke Token' })).toBeVisible();
 
     const token = await seed.getToken(tokenId);

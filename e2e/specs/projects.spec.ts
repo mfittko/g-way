@@ -230,6 +230,36 @@ test.describe('Projects Management', () => {
     await expect(page).toHaveURL(new RegExp(`^.*/projects/${projectId}$`));
   });
 
+  test('should keep the error message', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/projects/new');
+    await page.fill('#name', 'Obfuscated Key');
+    await page.fill('#api_key', 'sk-12345...abcd');
+    await page.click('button:has-text("Create Project")');
+    await expect(page.getByRole('alert')).toContainText('cannot save obfuscated API key');
+    await page.clock.runFor(60_000);
+    await expect(page.getByRole('alert')).toBeVisible();
+  });
+
+  test('should restore the submit button after Back', async ({ page }) => {
+    await page.goto('/projects/new');
+    await page.fill('#name', 'Back');
+    await page.fill('#api_key', 'sk-test-key');
+    const button = page.locator('form[action="/projects"] button[type="submit"]');
+    await page.route('**/projects', route => route.fulfill({ status: 204 })); // the page stays open
+    await button.click();
+    await expect(button).toBeDisabled();
+
+    // The event of a normal page load does not enable the button while the request runs.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })));
+    await expect(button).toBeDisabled();
+
+    // Playwright switches the back-forward cache off, so the test sends its event.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(button).toBeEnabled();
+    await expect(button).toHaveText(/Create Project/);
+  });
+
   test('should show form loading/submission states', async ({ page }) => {
     await page.goto('/projects/new');
     

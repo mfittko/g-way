@@ -144,6 +144,8 @@ The Admin UI displays key usage metrics:
 2. Click the **Revoke** action button
 3. Confirm the revocation
 
+The same list opens again, with its filter and page, and shows the result.
+
 ### When a Change Applies
 
 A revocation or a new request limit applies at once on the proxy process that handles it. It applies within 30 seconds on other proxy processes. A request that already runs continues.
