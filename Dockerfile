@@ -94,8 +94,8 @@ EXPOSE 8080
 USER appuser:appgroup
 
 # Set Docker labels for documentation
-LABEL org.opencontainers.image.title="LLM Proxy" \
-      org.opencontainers.image.description="Transparent LLM Proxy for OpenAI" \
+LABEL org.opencontainers.image.title="gway" \
+      org.opencontainers.image.description="Transparent proxy for OpenAI" \
       org.opencontainers.image.vendor="sofatutor" \
       org.opencontainers.image.source="https://github.com/mfittko/gway" \
       org.opencontainers.image.documentation="https://github.com/mfittko/gway/tree/main/docs" \

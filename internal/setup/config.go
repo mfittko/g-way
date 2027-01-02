@@ -68,7 +68,7 @@ func (sc *SetupConfig) WriteConfigFile() error {
 		return fmt.Errorf("failed to create database directory: %w", err)
 	}
 
-	content := fmt.Sprintf(`# LLM Proxy Configuration
+	content := fmt.Sprintf(`# gway Configuration
 OPENAI_API_KEY=%s
 MANAGEMENT_TOKEN=%s
 DATABASE_PATH=%s

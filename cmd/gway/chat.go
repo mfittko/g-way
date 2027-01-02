@@ -32,14 +32,14 @@ type ChatResponse = client.ChatResponse
 var chatCmd = &cobra.Command{
 	Use:   "chat",
 	Short: "Interactive chat with OpenAI models",
-	Long:  `Start an interactive chat session with OpenAI models via the LLM Proxy.`,
+	Long:  `Start an interactive chat session with OpenAI models via gway.`,
 	Run:   runChat,
 }
 
 func init() {
 	// Chat command flags
-	chatCmd.Flags().StringVar(&proxyURL, "proxy", config.EnvOrDefault("PROXY_URL", "http://localhost:8080"), "LLM Proxy URL")
-	chatCmd.Flags().StringVar(&proxyToken, "token", config.EnvOrDefault("PROXY_TOKEN", ""), "LLM Proxy token")
+	chatCmd.Flags().StringVar(&proxyURL, "proxy", config.EnvOrDefault("PROXY_URL", "http://localhost:8080"), "gway URL")
+	chatCmd.Flags().StringVar(&proxyToken, "token", config.EnvOrDefault("PROXY_TOKEN", ""), "gway token")
 	hideFlagDefault(chatCmd, "token")
 	chatCmd.Flags().StringVar(&model, "model", config.EnvOrDefault("MODEL", "gpt-6-luna"), "Model to use")
 	chatCmd.Flags().Float64Var(&temperature, "temperature", config.EnvFloat64OrDefault("TEMPERATURE", -1), "Temperature for generation, which newer models can refuse (-1 = not sent)")

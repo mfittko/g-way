@@ -122,8 +122,8 @@ var (
 // Add this before init()
 var serverCmd = &cobra.Command{
 	Use:   "server",
-	Short: "Start the LLM Proxy server",
-	Long:  `Start the LLM Proxy server using the configuration from setup.`,
+	Short: "Start the gway server",
+	Long:  `Start the gway server using the configuration from setup.`,
 	Run:   runServer,
 }
 
@@ -169,7 +169,7 @@ func runServer(cmd *cobra.Command, args []string) {
 
 // runServerDaemon starts the server in daemon mode
 func runServerDaemon() {
-	fmt.Println("Starting LLM Proxy server in daemon mode...")
+	fmt.Println("Starting gway server in daemon mode...")
 
 	// Print the effective log level for daemon mode
 	if serverLogLevel != "" {

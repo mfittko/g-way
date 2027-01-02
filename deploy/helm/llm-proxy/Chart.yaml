@@ -1,6 +1,6 @@
 apiVersion: v2
 name: llm-proxy
-description: A Helm chart for LLM Proxy - Transparent OpenAI-compatible reverse proxy
+description: A Helm chart for gway - Transparent OpenAI-compatible reverse proxy
 type: application
 
 # Chart version - increment this for each chart release

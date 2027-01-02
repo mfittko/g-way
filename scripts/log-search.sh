@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Log Search Helper for LLM Proxy
+# Log Search Helper for gway
 # Usage: ./scripts/log-search.sh [OPTIONS] [FILE]
 # 
-# Filters JSON logs from LLM Proxy using jq.
+# Filters JSON logs from gway using jq.
 # Reads from stdin if no file is specified.
 
 set -euo pipefail
@@ -20,7 +20,7 @@ INPUT_FILE=""
 # Help message
 show_help() {
     cat << 'EOF'
-Log Search Helper for LLM Proxy
+Log Search Helper for gway
 
 USAGE:
     ./scripts/log-search.sh [OPTIONS] [FILE]
