@@ -136,6 +136,7 @@ func TestLists_NameEachRow(t *testing.T) {
 	body = render("projects/list.html", map[string]any{"projects": []Project{{ID: "project-1"}}})
 	assert.Contains(t, body, `<a href="/projects/project-1">project-1</a>`)
 	assert.Contains(t, labels(body), "Edit project project-1")
+	assert.Contains(t, body, `bulkRevokeTokens('project-1', 'project-1')`)
 }
 
 func TestTemplates_ExternalFilesHaveIntegrity(t *testing.T) {
