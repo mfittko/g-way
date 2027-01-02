@@ -617,7 +617,7 @@ func TestServer_HandleTokensCreate(t *testing.T) {
 		}
 	}()
 
-	s := &Server{engine: gin.New()}
+	s := &Server{engine: gin.New(), config: &config.Config{}}
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "tokens", "*.html"))
 
@@ -652,7 +652,7 @@ func TestServer_HandleTokensCreate_AllowsBlankMaxRequests(t *testing.T) {
 		}
 	}()
 
-	s := &Server{engine: gin.New()}
+	s := &Server{engine: gin.New(), config: &config.Config{}}
 	s.engine.SetFuncMap(template.FuncMap{})
 	s.engine.LoadHTMLGlob(filepath.Join(testTemplateDir(), "tokens", "*.html"))
 

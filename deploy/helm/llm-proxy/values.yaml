@@ -92,6 +92,7 @@ admin:
     tls: []
   # Optional override for the base URL the admin uses to reach the main service (e.g., https://proxy.example.com)
   apiBaseUrl: ""
+  # For the public address of the proxy in the examples of a new token, set env.ADMIN_UI_PROXY_URL
 
 autoscaling:
   enabled: false

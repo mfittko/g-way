@@ -47,7 +47,7 @@ MGMT_PID=$!
 sleep 3
 
 echo "Starting Admin UI server on port $ADMIN_PORT..."
-./bin/gway admin --listen ":$ADMIN_PORT" --api-base-url "http://localhost:$MGMT_PORT" --management-token "$MANAGEMENT_TOKEN" &
+ADMIN_UI_PROXY_URL="$MGMT_BASE_URL" ./bin/gway admin --listen ":$ADMIN_PORT" --api-base-url "http://localhost:$MGMT_PORT" --management-token "$MANAGEMENT_TOKEN" &
 ADMIN_PID=$!
 
 # Function to cleanup on exit

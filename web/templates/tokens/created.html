@@ -1,5 +1,6 @@
 {{ define "tokens/created.html" }}
 {{ template "layout/start" . }}
+{{ $proxyURL := stringOr .proxyURL "https://YOUR-PROXY-ADDRESS" }}
 <div class="row">
     <div class="col-12">
         <div class="d-flex justify-content-between align-items-center mb-4">
@@ -30,7 +31,7 @@
             </div>
             <div class="card-body">
                 <div class="mb-4">
-                    <label class="form-label fw-bold">Generated Token:</label>
+                    <label class="form-label fw-bold" for="tokenValue">Generated Token:</label>
                     <div class="input-group">
                         <input type="text" 
                                class="form-control font-monospace" 
@@ -39,8 +40,8 @@
                                readonly>
                         <button class="btn btn-outline-secondary" 
                                 type="button" 
-                                onclick="copyToken()" 
-                                id="copyBtn">
+                                onclick="copyToClipboard(document.getElementById('tokenValue').value)"
+                                aria-label="Copy token">
                             <i class="bi bi-clipboard"></i>
                             Copy
                         </button>
@@ -87,6 +88,9 @@
                 </h5>
             </div>
             <div class="card-body">
+                {{ if .proxyURL }}{{ else }}
+                <p>Replace <code>{{ $proxyURL }}</code> with the address of the proxy. If <code>ADMIN_UI_PROXY_URL</code> is set for the admin UI, this page shows the address.</p>
+                {{ end }}
                 <ul class="nav nav-tabs mb-3" id="usageTab" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link active" id="curl-tab" data-bs-toggle="tab" data-bs-target="#curl" type="button" role="tab" aria-controls="curl" aria-selected="true">curl</button>
@@ -103,33 +107,35 @@
                 </ul>
                 <div class="tab-content" id="usageTabContent">
                     <div class="tab-pane fade show active position-relative" id="curl" role="tabpanel" aria-labelledby="curl-tab">
-                        <pre class="bg-dark text-light rounded p-3 mb-0"><code class="language-bash">curl -H "Authorization: Bearer {{ .token.Token }}" \
-  http://localhost:8080/v1/chat/completions</code></pre>
-                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" onclick="copyUsage('curl')"><i class="bi bi-clipboard"></i></button>
+                        <pre class="bg-dark text-light rounded p-3 mb-0"><code class="language-bash">curl {{ $proxyURL }}/v1/chat/completions \
+  -H "Authorization: Bearer {{ .token.Token }}" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hello!"}]}'</code></pre>
+                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" aria-label="Copy curl example" onclick="copyToClipboard(document.querySelector('#curl code').textContent)"><i class="bi bi-clipboard"></i></button>
                     </div>
                     <div class="tab-pane fade position-relative" id="python" role="tabpanel" aria-labelledby="python-tab">
                         <pre class="bg-dark text-light rounded p-3 mb-0"><code class="language-python">import openai
 client = openai.OpenAI(
     api_key="{{ .token.Token }}",
-    base_url="http://localhost:8080/v1"
+    base_url="{{ $proxyURL }}/v1"
 )</code></pre>
-                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" onclick="copyUsage('python')"><i class="bi bi-clipboard"></i></button>
+                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" aria-label="Copy Python example" onclick="copyToClipboard(document.querySelector('#python code').textContent)"><i class="bi bi-clipboard"></i></button>
                     </div>
                     <div class="tab-pane fade position-relative" id="node" role="tabpanel" aria-labelledby="node-tab">
                         <pre class="bg-dark text-light rounded p-3 mb-0"><code class="language-javascript">const openai = require('openai');
 const client = new openai.OpenAI({
   apiKey: '{{ .token.Token }}',
-  baseURL: 'http://localhost:8080/v1',
+  baseURL: '{{ $proxyURL }}/v1',
 });</code></pre>
-                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" onclick="copyUsage('node')"><i class="bi bi-clipboard"></i></button>
+                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" aria-label="Copy Node.js example" onclick="copyToClipboard(document.querySelector('#node code').textContent)"><i class="bi bi-clipboard"></i></button>
                     </div>
                     <div class="tab-pane fade position-relative" id="ruby" role="tabpanel" aria-labelledby="ruby-tab">
                         <pre class="bg-dark text-light rounded p-3 mb-0"><code class="language-ruby">require 'openai'
 client = OpenAI::Client.new(
   access_token: '{{ .token.Token }}',
-  uri_base: 'http://localhost:8080/v1'
+  uri_base: '{{ $proxyURL }}/v1'
 )</code></pre>
-                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" onclick="copyUsage('ruby')"><i class="bi bi-clipboard"></i></button>
+                        <button class="btn btn-sm btn-outline-light position-absolute top-0 end-0 m-2" aria-label="Copy Ruby example" onclick="copyToClipboard(document.querySelector('#ruby code').textContent)"><i class="bi bi-clipboard"></i></button>
                     </div>
                 </div>
                 <div class="alert alert-warning mt-4">
@@ -165,66 +171,5 @@ client = OpenAI::Client.new(
 <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js" integrity="sha384-9WmlN8ABpoFSSHvBGGjhvB3E/D8UkNB9HpLJjBQFC2VSQsM1odiQDv4NbEo+7l15" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-ruby.min.js" integrity="sha384-xVcnao4LK2LGPWtbEMXzbqrmtM8Ycfrz6nH7gthLCLwCrQGhNFScUV7UGjDotjVu" crossorigin="anonymous"></script>
 
-<script>
-function copyToken() {
-    const tokenInput = document.getElementById('tokenValue');
-    const copyBtn = document.getElementById('copyBtn');
-    
-    navigator.clipboard.writeText(tokenInput.value).then(function() {
-        const originalText = copyBtn.innerHTML;
-        copyBtn.innerHTML = '<i class="bi bi-check"></i> Copied!';
-        copyBtn.classList.remove('btn-outline-secondary');
-        copyBtn.classList.add('btn-success');
-        
-        setTimeout(function() {
-            copyBtn.innerHTML = originalText;
-            copyBtn.classList.remove('btn-success');
-            copyBtn.classList.add('btn-outline-secondary');
-        }, 2000);
-    }).catch(function(err) {
-        console.error('Failed to copy: ', err);
-        // Fallback: select the text
-        tokenInput.select();
-        tokenInput.setSelectionRange(0, 99999);
-    });
-}
-
-function copyUsage(lang) {
-    let code = '';
-    if (lang === 'curl') {
-        code = `curl -H "Authorization: Bearer {{ .token.Token }}" \\n  http://localhost:8080/v1/chat/completions`;
-    } else if (lang === 'python') {
-        code = `import openai\nclient = openai.OpenAI(\n    api_key=\"{{ .token.Token }}\",\n    base_url=\"http://localhost:8080/v1\"\n)`;
-    } else if (lang === 'node') {
-        code = `const openai = require('openai');\nconst client = new openai.OpenAI({\n  apiKey: '{{ .token.Token }}',\n  baseURL: 'http://localhost:8080/v1',\n});`;
-    } else if (lang === 'ruby') {
-        code = `require 'openai'\nclient = OpenAI::Client.new(\n  access_token: '{{ .token.Token }}',\n  uri_base: 'http://localhost:8080/v1'\n)`;
-    }
-    navigator.clipboard.writeText(code).then(function() {
-        showCopySuccess();
-    });
-}
-
-function showCopySuccess() {
-    // Create a temporary toast notification
-    const toast = document.createElement('div');
-    toast.className = 'toast position-fixed top-0 end-0 m-3';
-    toast.style.zIndex = '1055';
-    toast.innerHTML = `
-        <div class="toast-body bg-success text-white">
-            <i class="bi bi-check-circle"></i>
-            Copied to clipboard!
-        </div>
-    `;
-    
-    document.body.appendChild(toast);
-    const bsToast = new bootstrap.Toast(toast);
-    bsToast.show();
-    
-    toast.addEventListener('hidden.bs.toast', function() {
-        toast.remove();
-    });
-}
-</script>
 {{ template "layout/end" . }}
 {{ end }}

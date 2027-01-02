@@ -266,12 +266,26 @@ function refreshDashboard() {
 }
 
 // Utility functions
-function copyToClipboard(text) {
-    navigator.clipboard.writeText(text).then(function() {
+async function copyToClipboard(text) {
+    let copied = true;
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch { // On plain HTTP, the browser has no navigator.clipboard.
+        const focused = document.activeElement;
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand('copy');
+        textarea.remove();
+        focused.focus();
+    }
+    if (copied) {
         showToast('Copied to clipboard!', 'success');
-    }, function(err) {
-        showToast('Failed to copy to clipboard', 'error');
-    });
+    } else {
+        showToast('Copy failed. Select the text and copy it with the keyboard.', 'error');
+    }
 }
 
 function showToast(message, type = 'info') {
@@ -280,10 +294,11 @@ function showToast(message, type = 'info') {
     const toast = document.createElement('div');
     toast.className = `toast align-items-center text-white bg-${type === 'success' ? 'success' : type === 'error' ? 'danger' : 'primary'} border-0`;
     toast.setAttribute('role', 'alert');
+    toast.dataset.bsAutohide = type !== 'error';
     toast.innerHTML = `
         <div class="d-flex">
             <div class="toast-body">${message}</div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
     `;
     

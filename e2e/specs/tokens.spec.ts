@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { AuthFixture } from '../fixtures/auth';
 import { SeedFixture } from '../fixtures/seed';
 
@@ -204,6 +204,109 @@ test.describe('Tokens Management', () => {
       await expect(page.locator(`#${tab} code .token`)).not.toHaveCount(0);
     }
     expect(integrityErrors).toEqual([]);
+  });
+
+  const generate = async (page: Page) => {
+    await page.goto('/tokens/new');
+    await page.selectOption('#project_id', projectId);
+    await page.getByRole('button', { name: 'Generate Token' }).click();
+    await page.waitForURL('/tokens'); // waits for the scripts too
+  };
+
+  const clipboard = async (page: Page) => {
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement('textarea'), { id: 'paste' })));
+    await page.focus('#paste');
+    await page.keyboard.press('ControlOrMeta+V');
+    const text = await page.inputValue('#paste');
+    await page.evaluate(() => document.getElementById('paste')!.remove());
+    return text;
+  };
+
+  for (const plainHTTP of [false, true]) {
+    test(`should copy a new token and its examples ${plainHTTP ? 'without' : 'with'} the clipboard API`, async ({ page, context }) => {
+      if (plainHTTP) {
+        // A browser has no clipboard API on plain HTTP at an address other than localhost.
+        await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+      } else {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      }
+      await generate(page);
+
+      const value = await page.getByLabel('Generated Token').inputValue();
+      const copy = page.getByRole('button', { name: 'Copy token' });
+      await copy.click();
+      await expect(page.getByRole('alert')).toContainText('Copied to clipboard!');
+      await expect(copy).toBeFocused();
+      await expect.poll(() => clipboard(page)).toBe(value);
+
+      await page.getByRole('button', { name: 'Copy curl example' }).click();
+      await expect.poll(() => clipboard(page)).toBe(`curl ${process.env.MGMT_BASE_URL}/v1/chat/completions \\
+  -H "Authorization: Bearer ${value}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hello!"}]}'`);
+
+      for (const [id, language] of [['python', 'Python'], ['node', 'Node.js'], ['ruby', 'Ruby']]) {
+        await page.getByRole('tab', { name: language }).click();
+        await page.getByRole('button', { name: `Copy ${language} example` }).click();
+        const shown = await page.locator(`#${id} code`).innerText();
+        expect(shown).toContain(`${process.env.MGMT_BASE_URL}/v1`);
+        expect(shown).toContain(value);
+        await expect.poll(() => clipboard(page)).toBe(shown);
+      }
+    });
+  }
+
+  test('should say that a copy failed', async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      document.execCommand = () => false;
+    });
+    await generate(page);
+    await page.getByRole('button', { name: 'Copy token' }).click();
+    await page.clock.runFor(60_000);
+    await expect(page.getByRole('alert')).toContainText('Copy failed');
+
+    await page.goto(`/tokens/${tokenId}`);
+    await page.getByRole('button', { name: 'Copy token ID' }).click();
+    await expect(page.getByRole('alert')).toContainText('Copy failed');
+    await page.goto(`/projects/${projectId}`);
+    await page.getByRole('button', { name: 'Copy project ID' }).click();
+    await expect(page.getByRole('alert')).toContainText('Copy failed');
+  });
+
+  test('should not create a second token on a reload', async ({ page }) => {
+    await generate(page);
+    await expect(page.locator('h1')).toContainText('Token Created Successfully');
+    await page.reload();
+
+    await expect(page).toHaveURL('/tokens');
+    await expect(page.getByRole('alert')).toContainText('This form was already sent');
+    await page.goto(`/tokens?project_id=${projectId}`);
+    await expect(page.locator('table tbody tr')).toHaveCount(2); // one of them from beforeEach
+  });
+
+  test('should create another token after Back', async ({ page }) => {
+    await generate(page);
+    const first = await page.getByLabel('Generated Token').inputValue();
+    await page.goBack();
+    await page.selectOption('#project_id', projectId);
+    await page.getByRole('button', { name: 'Generate Token' }).click();
+    await expect(page.getByLabel('Generated Token')).not.toHaveValue(first);
+  });
+
+  test('should not repeat a failed token creation on a reload', async ({ page }) => {
+    await page.goto('/tokens/new');
+    await page.selectOption('#project_id', projectId);
+    await seed.updateProject(projectId, { is_active: false });
+    await page.getByRole('button', { name: 'Generate Token' }).click();
+    await expect(page.getByRole('alert').first()).toContainText('Failed to create token');
+    await seed.updateProject(projectId, { is_active: true });
+    await page.reload();
+
+    await expect(page.getByRole('alert')).toContainText('This form was already sent');
+    await page.goto(`/tokens?project_id=${projectId}`);
+    await expect(page.locator('table tbody tr')).toHaveCount(1);
   });
 
   test('should show token details', async ({ page }) => {

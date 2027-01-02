@@ -203,6 +203,7 @@ See [Instrumentation Guide](../observability/instrumentation.md) for event syste
 | `ADMIN_UI_ENABLED` | bool | `true` | Enable/disable the Admin UI |
 | `ADMIN_UI_PATH` | string | `/admin` | Base path for Admin UI |
 | `ADMIN_UI_API_BASE_URL` | string | - | API base URL for Admin UI service |
+| `ADMIN_UI_PROXY_URL` | string | - | Public address of the proxy in the examples of a new token, for example `https://proxy.example.com`. It includes the scheme and not `/v1`. Without it, the examples show a placeholder. In the Helm chart, set `env.ADMIN_UI_PROXY_URL`. |
 
 ## Security Configuration
 

@@ -22,7 +22,8 @@
                 <h5 class="card-title mb-0">Token Configuration</h5>
             </div>
             <div class="card-body">
-                <form method="POST" action="/tokens">
+                <form method="POST" action="/tokens" onsubmit="this.form_id.value = Date.now()">
+                    <input type="hidden" name="form_id">
                     <div class="mb-3">
                         <label for="project_id" class="form-label">
                             Project <span class="text-danger">*</span>

@@ -128,6 +128,7 @@ The `Config` struct is organized into logical sections:
 |-------|------|-------------|---------|
 | `ListenAddr` | `string` | Admin UI listen address | `:8081` |
 | `APIBaseURL` | `string` | Management API base URL | `http://localhost:8080` |
+| `ProxyURL` | `string` | Public address of the proxy in the examples of a new token | A placeholder |
 | `ManagementToken` | `string` | Management API token | Same as `ManagementToken` |
 | `Enabled` | `bool` | Enable admin UI server | `true` |
 | `TemplateDir` | `string` | HTML template directory | `web/templates` |
@@ -287,6 +288,7 @@ Complete mapping of environment variables to configuration fields:
 | `ADMIN_UI_PATH` | string | `AdminUIPath` | `/admin` |
 | `ADMIN_UI_LISTEN_ADDR` | string | `AdminUI.ListenAddr` | `:8081` |
 | `ADMIN_UI_API_BASE_URL` | string | `AdminUI.APIBaseURL` | `http://localhost:8080` |
+| `ADMIN_UI_PROXY_URL` | string | `AdminUI.ProxyURL` | - (only `gway admin` reads it) |
 | `ADMIN_UI_ENABLED` | bool | `AdminUI.Enabled` | `true` |
 | `ADMIN_UI_TEMPLATE_DIR` | string | `AdminUI.TemplateDir` | `web/templates` |
 

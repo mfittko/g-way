@@ -61,6 +61,7 @@ func runAdmin(cmd *cobra.Command, args []string) {
 	if adminManagementToken != "" {
 		cfg.AdminUI.ManagementToken = adminManagementToken
 	}
+	cfg.AdminUI.ProxyURL = os.Getenv("ADMIN_UI_PROXY_URL")
 
 	// Check for management token in environment if not provided via flag
 	if cfg.AdminUI.ManagementToken == "" {

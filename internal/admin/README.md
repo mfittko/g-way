@@ -201,6 +201,7 @@ The API client forwards browser metadata to the Management API for audit logging
 | `ADMIN_UI_ENABLED` | Enable Admin UI server | `true` |
 | `ADMIN_UI_LISTEN_ADDR` | Admin server address | `:8081` |
 | `ADMIN_UI_API_BASE_URL` | Management API base URL | `http://localhost:8080` |
+| `ADMIN_UI_PROXY_URL` | Public address of the proxy in the examples of a new token | A placeholder |
 | `ADMIN_UI_TEMPLATE_DIR` | Path to HTML templates | `web/templates` |
 | `MANAGEMENT_TOKEN` | Token for Management API | Required |
 
@@ -211,6 +212,7 @@ The API client forwards browser metadata to the Management API for audit logging
 | `Enabled` | Enable admin server | `true` |
 | `ListenAddr` | Listen address | `:8081` |
 | `APIBaseURL` | Management API URL | `http://localhost:8080` |
+| `ProxyURL` | Public address of the proxy in the examples of a new token | A placeholder |
 | `ManagementToken` | API authentication token | Required |
 | `TemplateDir` | Template directory | `web/templates` |
 
