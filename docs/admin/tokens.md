@@ -89,7 +89,7 @@ Click **Generate Token**. The new token is displayed.
 
 The page also shows examples with the token for curl, Python, Node.js and Ruby. They contain the address from [`ADMIN_UI_PROXY_URL`](../getting-started/configuration.md#admin-ui-configuration). If it is not set, replace `https://YOUR-PROXY-ADDRESS` with the address of the proxy.
 
-The value is not shown again after you leave this page, also not with "Back" in the browser. A reload opens the tokens list and does not create a second token. If you did not copy the value, revoke the token and generate a new one.
+After you leave this page, do not rely on "Back" in the browser to show the value again. A reload opens the tokens list and does not create a second token. If you did not copy the value, revoke the token and generate a new one.
 
 ### Token Format
 
