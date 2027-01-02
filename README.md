@@ -143,8 +143,8 @@ apis:
   openai:
     param_whitelist:
       model:
-        - gpt-4o
-        - gpt-4.1-*
+        - gpt-6-luna
+        - gpt-6.2-sol
     allowed_origins:
       - https://www.sofatutor.com
       - http://localhost:4000
@@ -209,7 +209,7 @@ Example:
 ```bash
 curl -H "Authorization: Bearer <withering-token>" \
      -H "Content-Type: application/json" \
-     -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}' \
+     -d '{"model":"gpt-6-luna","messages":[{"role":"user","content":"Hello"}]}' \
      http://localhost:8080/v1/chat/completions
 ```
 

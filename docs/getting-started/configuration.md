@@ -455,10 +455,8 @@ apis:
       - POST
     param_whitelist:
       model:
-        - gpt-4o
-        - gpt-4o-mini
-        - gpt-4
-        - gpt-3.5-turbo
+        - gpt-6-luna
+        - gpt-6.2-sol
     timeouts:
       request: 600s  # idle limit of a call
       idle_connection: 90s

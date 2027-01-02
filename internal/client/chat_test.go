@@ -145,7 +145,7 @@ func TestChatClient_SendChatRequest_NonStreaming(t *testing.T) {
 	messages := []ChatMessage{{Role: "user", Content: "Hello"}}
 	options := ChatOptions{
 		Model:        "gpt-4.1-mini",
-		Temperature:  0.7,
+		Temperature:  new(0.7),
 		MaxTokens:    100,
 		UseStreaming: false,
 		VerboseMode:  false,

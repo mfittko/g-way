@@ -569,7 +569,7 @@ gway benchmark \
   --token "$PROXY_TOKEN" \
   --requests 10 --concurrency 1 \
   --cache --cache-ttl 3600 \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"test cache"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"test cache"}]}'
 
 # Test cache hits with GET requests
 gway benchmark \
@@ -587,7 +587,7 @@ gway benchmark \
   --token "$PROXY_TOKEN" \
   --requests 1 --concurrency 1 \
   --cache --cache-ttl 300 \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"warmup"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"warmup"}]}'
 
 gway benchmark \
   --base-url "http://localhost:8080" \
@@ -595,7 +595,7 @@ gway benchmark \
   --token "$PROXY_TOKEN" \
   --requests 50 --concurrency 10 \
   --debug \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"warmup"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"warmup"}]}'
 ```
 
 **Standard Benchmarking Examples:**
@@ -606,7 +606,7 @@ gway benchmark \
   --endpoint "/v1/chat/completions" \
   --token "$PROXY_TOKEN" \
   --requests 100 --concurrency 4 \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}'
 
 # Direct OpenAI comparison
 gway benchmark \
@@ -614,7 +614,7 @@ gway benchmark \
   --endpoint "/chat/completions" \
   --token "$OPENAI_API_KEY" \
   --requests 100 --concurrency 4 \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}'
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}'
 
 # Debug mode to inspect cache headers
 gway benchmark \
@@ -622,7 +622,7 @@ gway benchmark \
   --endpoint "/v1/chat/completions" \
   --token "$PROXY_TOKEN" \
   --requests 20 --concurrency 5 \
-  --json '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}' \
+  --json '{"model":"gpt-6-luna","messages":[{"role":"user","content":"hi"}]}' \
   --debug
 ```
 
@@ -655,8 +655,8 @@ gway openai chat [flags]
 
 **Flags:**
 - `--token string`: Withering token for proxy authentication
-- `--base-url string`: Base URL of the proxy (default: "http://localhost:8080")
-- `--model string`: OpenAI model to use (default: "gpt-4.1-mini")
+- `--proxy string`: Base URL of the proxy (default: "http://localhost:8080")
+- `--model string`: OpenAI model to use (default: "gpt-6-luna")
 
 **Examples:**
 ```bash
@@ -664,10 +664,10 @@ gway openai chat [flags]
 gway openai chat --token sk-your-withering-token
 
 # Use specific model
-gway openai chat --token sk-your-withering-token --model gpt-4o
+gway openai chat --token sk-your-withering-token --model gpt-6.2-sol
 
 # Connect to proxy on different URL
-gway openai chat --token sk-your-withering-token --base-url https://proxy.example.com
+gway openai chat --token sk-your-withering-token --proxy https://proxy.example.com
 ```
 
 ---
