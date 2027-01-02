@@ -43,7 +43,7 @@ git show "$(git describe --tags --abbrev=0 origin/main)":internal/proxy/model_pr
 
 No output means that the price list has no new model. If git prints an error, the comparison did not run.
 
-Compare the new general models of OpenAI with the built-in list, and ask the operator which ones to add, because a new model can be expensive. The list is in two places that must stay equal: `param_whitelist` in `config/api_providers.yaml` and `fallbackAPIConfig` in `internal/server/server.go`. Add exact names and no patterns. Also update the table in [Fallback Behavior](guides/api-configuration.md#fallback-behavior).
+Compare the new general models of OpenAI with the built-in list, and ask the operator which ones to add, because a new model can be expensive. The list is in two places that must stay equal: `param_whitelist` in `config/api_providers.yaml` and `fallbackAPIConfig` in `internal/server/server.go`. Add exact names and no patterns. Also update the table in [Fallback Behavior](guides/api-configuration.md#fallback-behavior). Merge a change to the list with its own pull request, including a file in `changes/`, before you start the release PR.
 
 Before you create the tag, move the entries from `changes/` into `CHANGELOG.md` with a release PR. Start its branch from the current `origin/main`, and run the script from the root of the repository:
 
